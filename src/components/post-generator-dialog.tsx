@@ -1,3 +1,4 @@
+import { useServerFn } from "@tanstack/react-start";
 import {
   Check,
   Copy,
@@ -5,11 +6,19 @@ import {
   ImagePlus,
   LoaderCircle,
   Megaphone,
+  RotateCcw,
   Share2,
+  Sparkles,
   Trash2,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
+import {
+  generateMarketingCampaignWithGemini,
+  type MarketingCampaignResult,
+  type MarketingPlatform,
+  type MarketingTone,
+} from "@/lib/ai-marketing.functions";
 import { formatPrice, type Product } from "@/lib/catalog";
 import { getProductShop } from "@/lib/mall";
 import {
@@ -31,6 +40,19 @@ const FORMAT_DIMENSIONS: Record<PosterFormat, { width: number; height: number; l
   square: { width: 1080, height: 1080, label: "إنستغرام / فيسبوك (1:1)" },
   story: { width: 1080, height: 1920, label: "ستوري واتساب / إنستغرام (9:16)" },
 };
+
+const PLATFORM_OPTIONS: Array<{ id: MarketingPlatform; label: string }> = [
+  { id: "instagram", label: "إنستغرام" },
+  { id: "facebook", label: "فيسبوك" },
+  { id: "tiktok", label: "تيك توك / ريلز" },
+  { id: "whatsapp", label: "واتساب" },
+];
+
+const TONE_OPTIONS: Array<{ id: MarketingTone; label: string }> = [
+  { id: "arabic", label: "فصحى راقية" },
+  { id: "darija", label: "دارجة جزائرية" },
+  { id: "french", label: "فرنسي" },
+];
 
 function drawRoundedRect(
   ctx: CanvasRenderingContext2D,
@@ -222,9 +244,10 @@ function drawPosterCanvas(
     theme: PosterTheme;
     img: HTMLImageElement | null;
     logoImg: HTMLImageElement | null;
+    promoBadge?: string | undefined;
   },
 ) {
-  const { product, shopName, format, theme, img, logoImg } = params;
+  const { product, shopName, format, theme, img, logoImg, promoBadge } = params;
   const { width, height } = FORMAT_DIMENSIONS[format];
   canvas.width = width;
   canvas.height = height;
@@ -382,6 +405,41 @@ function drawPosterCanvas(
   ctx.fillText(product.code, badgeX + badgeW / 2, badgeY + badgeH / 2 + 1);
   ctx.restore();
 
+  // Optional AI promo badge stamped cleanly on top-right corner of product photo
+  const cleanPromo = promoBadge?.trim();
+  if (cleanPromo) {
+    ctx.save();
+    ctx.font = `800 ${isStory ? 26 : 21}px ${fontFamily}`;
+    ctx.direction = "rtl";
+    const measured = Math.min(
+      frameW * 0.56,
+      ctx.measureText(cleanPromo).width + (isStory ? 56 : 44),
+    );
+    const promoW = Math.max(isStory ? 170 : 140, measured);
+    const promoH = isStory ? 60 : 48;
+    const promoX = frameX + frameW - promoW - 22;
+    const promoY = frameY + 22;
+    drawRoundedRect(ctx, promoX, promoY, promoW, promoH, 999);
+    const promoGrad = ctx.createLinearGradient(promoX, promoY, promoX + promoW, promoY + promoH);
+    promoGrad.addColorStop(0, "#E4C98B");
+    promoGrad.addColorStop(0.55, "#C6A15B");
+    promoGrad.addColorStop(1, "#A8823B");
+    ctx.fillStyle = promoGrad;
+    ctx.fill();
+    ctx.strokeStyle = "#14110D";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = "#14110D";
+    ctx.fillText(
+      truncateToWidth(ctx, cleanPromo, promoW - 26),
+      promoX + promoW / 2,
+      promoY + promoH / 2 + 1,
+    );
+    ctx.restore();
+  }
+
   // Product name
   const nameStartY = frameY + frameH + (isStory ? 88 : 50);
   ctx.save();
@@ -467,13 +525,16 @@ export function PostGeneratorDialog({
   product,
   shopName,
   shopId,
+  token,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   product: Product | null;
   shopName?: string | undefined;
   shopId?: string | null | undefined;
+  token?: string | undefined;
 }) {
+  const generateCampaignFn = useServerFn(generateMarketingCampaignWithGemini);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const logoInputRef = useRef<HTMLInputElement | null>(null);
   const [format, setFormat] = useState<PosterFormat>("square");
@@ -487,6 +548,13 @@ export function PostGeneratorDialog({
   const [captionCopied, setCaptionCopied] = useState(false);
   const [showShareFallback, setShowShareFallback] = useState(false);
   const [busyAction, setBusyAction] = useState<"download" | "share" | null>(null);
+  const [aiPlatform, setAiPlatform] = useState<MarketingPlatform>("instagram");
+  const [aiTone, setAiTone] = useState<MarketingTone>("arabic");
+  const [aiOfferHint, setAiOfferHint] = useState("");
+  const [aiLoading, setAiLoading] = useState(false);
+  const [aiResult, setAiResult] = useState<MarketingCampaignResult | null>(null);
+  const [customCaption, setCustomCaption] = useState<string | null>(null);
+  const [stampPromoBadge, setStampPromoBadge] = useState(true);
 
   const resolvedShopName = useMemo(() => {
     if (shopName && shopName.trim()) return shopName.trim();
@@ -534,16 +602,22 @@ export function PostGeneratorDialog({
     return `${origin}/p/${encodeURIComponent(product.code)}`;
   }, [product]);
 
-  const caption = useMemo(() => {
+  const defaultCaption = useMemo(() => {
     if (!product) return "";
     return buildAdCaption(product, resolvedShopName, productUrl);
   }, [product, resolvedShopName, productUrl]);
+
+  const caption = customCaption ?? defaultCaption;
 
   useEffect(() => {
     if (!open || !product) return;
     setExportError("");
     setCaptionCopied(false);
     setShowShareFallback(false);
+    setAiResult(null);
+    setCustomCaption(null);
+    setAiOfferHint("");
+    setStampPromoBadge(true);
     const src = product.images[0] ?? "";
     if (!src) {
       setLoadedImage(null);
@@ -574,6 +648,9 @@ export function PostGeneratorDialog({
     };
   }, [open, product]);
 
+  const activePromoBadge =
+    stampPromoBadge && aiResult?.promoBadge ? aiResult.promoBadge : undefined;
+
   const renderPoster = useCallback(() => {
     if (!product || !canvasRef.current) return;
     drawPosterCanvas(canvasRef.current, {
@@ -583,8 +660,9 @@ export function PostGeneratorDialog({
       theme,
       img: loadedImage,
       logoImg: loadedLogoImg,
+      promoBadge: activePromoBadge,
     });
-  }, [product, resolvedShopName, format, theme, loadedImage, loadedLogoImg]);
+  }, [product, resolvedShopName, format, theme, loadedImage, loadedLogoImg, activePromoBadge]);
 
   useEffect(() => {
     if (open && product) renderPoster();
@@ -630,6 +708,53 @@ export function PostGeneratorDialog({
       window.setTimeout(() => setCaptionCopied(false), 2200);
     } catch {
       toast.info("يرجى نسخ النص يدوياً من المربع");
+    }
+  };
+
+  const handleGenerateAiCampaign = async () => {
+    if (!product || aiLoading) return;
+    if (!token) {
+      toast.error("يرجى تسجيل الدخول إلى لوحة التاجر لاستخدام منشئ الحملات الذكي.");
+      return;
+    }
+    setAiLoading(true);
+    try {
+      const result = await generateCampaignFn({
+        data: {
+          token,
+          platform: aiPlatform,
+          tone: aiTone,
+          shopName: resolvedShopName,
+          productCode: product.code,
+          productName: product.name,
+          unitPrice: product.unit_price,
+          saleMode: product.sale_mode,
+          piecesPerSeries: product.pieces_per_series,
+          fabric: product.fabric,
+          ...(aiOfferHint.trim() ? { offerHint: aiOfferHint.trim() } : {}),
+          productUrl,
+        },
+      });
+      setAiResult(result);
+      if (result.caption) {
+        const hashLine = result.hashtags.length > 0 ? `\n\n${result.hashtags.join(" ")}` : "";
+        setCustomCaption(`${result.caption}${hashLine}`);
+      }
+      setStampPromoBadge(Boolean(result.promoBadge));
+      toast.success("تم تجهيز الحملة الإعلانية الذكية بنجاح");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "تعذر توليد الحملة الإعلانية حالياً");
+    } finally {
+      setAiLoading(false);
+    }
+  };
+
+  const handleCopyText = async (text: string, successMessage: string) => {
+    try {
+      await navigator.clipboard?.writeText(text);
+      toast.success(successMessage);
+    } catch {
+      toast.info("يرجى النسخ يدوياً");
     }
   };
 
@@ -856,32 +981,182 @@ export function PostGeneratorDialog({
               </div>
             </div>
 
-            <div className="space-y-2 rounded-2xl border border-gold/30 bg-card p-3.5">
+            {/* Gemini AI Campaign Studio */}
+            <div className="space-y-2.5 rounded-2xl border border-gold/45 bg-gradient-to-l from-champagne/25 via-champagne/10 to-card p-3.5">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-bold text-ink">نص إعلاني جاهز للنسخ</span>
+                <p className="flex items-center gap-1.5 text-xs font-extrabold text-ink">
+                  <Sparkles className="size-4 text-gold" />
+                  <span>استوديو الحملات الذكي بـ Gemini</span>
+                </p>
+                {aiResult?.promoBadge && (
+                  <button
+                    type="button"
+                    aria-pressed={stampPromoBadge}
+                    onClick={() => setStampPromoBadge((prev) => !prev)}
+                    className={cn(
+                      "rounded-full border px-2.5 py-0.5 text-[10px] font-bold transition",
+                      stampPromoBadge
+                        ? "border-gold bg-ink text-champagne"
+                        : "border-gold/40 bg-background text-muted-foreground",
+                    )}
+                  >
+                    {stampPromoBadge ? "✓ شارة العرض مفعّلة" : "إظهار الشارة على التصميم"}
+                  </button>
+                )}
+              </div>
+
+              <div className="flex flex-wrap gap-1.5">
+                {PLATFORM_OPTIONS.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => setAiPlatform(item.id)}
+                    className={cn(
+                      "rounded-full border px-2.5 py-1 text-[10px] font-bold transition",
+                      aiPlatform === item.id
+                        ? "border-gold bg-ink text-champagne"
+                        : "border-gold/35 bg-background text-muted-foreground hover:border-gold",
+                    )}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex flex-wrap gap-1.5">
+                {TONE_OPTIONS.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => setAiTone(item.id)}
+                    className={cn(
+                      "rounded-full border px-2.5 py-1 text-[10px] font-bold transition",
+                      aiTone === item.id
+                        ? "border-gold bg-gold text-ink"
+                        : "border-gold/35 bg-background text-muted-foreground hover:border-gold",
+                    )}
+                  >
+                    {item.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={aiOfferHint}
+                  onChange={(e) => setAiOfferHint(e.target.value)}
+                  maxLength={180}
+                  placeholder="زاوية العرض (اختياري): توصيل مجاني، كمية محدودة..."
+                  className="h-9 min-w-0 flex-1 rounded-full border border-gold/40 bg-background px-3 text-[11px] text-foreground placeholder:text-muted-foreground focus:border-gold focus:outline-none"
+                />
                 <Button
                   type="button"
                   size="sm"
-                  variant="outline"
-                  onClick={() => void handleCopyCaption()}
-                  className="h-8 rounded-full border-gold/45 px-3 text-[11px] hover:bg-champagne/30"
+                  disabled={aiLoading || !token}
+                  data-testid="post-ai-generate-btn"
+                  onClick={() => void handleGenerateAiCampaign()}
+                  className="h-9 shrink-0 gap-1.5 rounded-full border border-gold bg-ink px-3.5 text-[11px] font-extrabold text-champagne hover:bg-ink/90 disabled:opacity-50"
                 >
-                  {captionCopied ? (
-                    <>
-                      <Check className="size-3.5 text-success" /> تم النسخ
-                    </>
+                  {aiLoading ? (
+                    <LoaderCircle className="size-3.5 animate-spin text-gold" />
                   ) : (
-                    <>
-                      <Copy className="size-3.5 text-gold" /> نسخ النص
-                    </>
+                    <Sparkles className="size-3.5 text-gold" />
                   )}
+                  <span>توليد الحملة</span>
                 </Button>
               </div>
+
+              {aiResult && (
+                <div
+                  data-testid="post-ai-result-box"
+                  className="space-y-2 rounded-xl border border-gold/35 bg-background/90 p-2.5 text-[11px]"
+                >
+                  {aiResult.hook && (
+                    <div className="flex items-start justify-between gap-2">
+                      <p className="font-bold text-ink">
+                        <span className="text-gold">جملة الجذب: </span>
+                        {aiResult.hook}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => void handleCopyText(aiResult.hook, "تم نسخ جملة الجذب")}
+                        className="shrink-0 text-[10px] font-bold text-gold hover:underline"
+                      >
+                        نسخ
+                      </button>
+                    </div>
+                  )}
+                  {aiResult.campaignIdeas.length > 0 && (
+                    <div className="space-y-1 border-t border-gold/20 pt-2">
+                      <p className="text-[10px] font-extrabold text-gold">أفكار حملة لـ 3 أيام:</p>
+                      <ul className="space-y-1 text-[10px] leading-4 text-foreground">
+                        {aiResult.campaignIdeas.map((idea) => (
+                          <li key={idea} className="flex items-start gap-1.5">
+                            <span className="text-gold">✦</span>
+                            <span>{idea}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                  {aiResult.hashtags.length > 0 && (
+                    <div className="flex flex-wrap gap-1 border-t border-gold/20 pt-2">
+                      {aiResult.hashtags.map((tag) => (
+                        <button
+                          key={tag}
+                          type="button"
+                          onClick={() => void handleCopyText(tag, `تم نسخ ${tag}`)}
+                          className="rounded-full border border-gold/35 bg-champagne/20 px-2 py-0.5 text-[10px] font-semibold text-ink hover:bg-gold/25"
+                        >
+                          {tag}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+
+            <div className="space-y-2 rounded-2xl border border-gold/30 bg-card p-3.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-bold text-ink">نص إعلاني جاهز للنسخ</span>
+                <div className="flex items-center gap-1.5">
+                  {customCaption !== null && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => setCustomCaption(null)}
+                      className="h-8 rounded-full px-2.5 text-[10px] text-muted-foreground hover:text-ink"
+                    >
+                      <RotateCcw className="size-3" /> الافتراضي
+                    </Button>
+                  )}
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => void handleCopyCaption()}
+                    className="h-8 rounded-full border-gold/45 px-3 text-[11px] hover:bg-champagne/30"
+                  >
+                    {captionCopied ? (
+                      <>
+                        <Check className="size-3.5 text-success" /> تم النسخ
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="size-3.5 text-gold" /> نسخ النص
+                      </>
+                    )}
+                  </Button>
+                </div>
+              </div>
               <textarea
-                readOnly
                 value={caption}
+                onChange={(e) => setCustomCaption(e.target.value)}
                 rows={7}
-                className="w-full resize-none rounded-xl border border-border bg-background p-3 text-xs leading-6 text-foreground focus:outline-none"
+                className="w-full resize-none rounded-xl border border-border bg-background p-3 text-xs leading-6 text-foreground focus:border-gold focus:outline-none"
               />
             </div>
 

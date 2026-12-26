@@ -1,4 +1,4 @@
-import { Heart, ShoppingBag, Truck, Users } from "lucide-react";
+import { Heart, MessageCircle, ShoppingBag, Truck, Users } from "lucide-react";
 import type { Product } from "@/lib/catalog";
 import { getProductPavilion, normalizeProductImages, type MallShop } from "@/lib/mall";
 import { formatMarketPrice } from "@/lib/pricing";
@@ -22,10 +22,12 @@ export function ProductCard({
   product,
   shop,
   onOpen,
+  onChat,
 }: {
   product: Product;
   shop?: MallShop | undefined;
   onOpen: () => void;
+  onChat?: (() => void) | undefined;
 }) {
   const { locale, t } = useLanguage();
   const { isFavorite, toggleFavorite } = useStore();
@@ -146,17 +148,36 @@ export function ProductCard({
               <span className="hidden sm:inline">{desktopMetaLabel}</span>
             </p>
           </div>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={onOpen}
-            disabled={unavailable}
-            aria-label={`${t("addToCartAriaPrefix")} ${product.name} ${t("addToCartAriaSuffix")}`}
-            className="h-9 w-full shrink-0 rounded-full border-gold/45 bg-ink px-3 text-xs font-bold text-champagne hover:bg-ink/90"
-          >
-            <ShoppingBag className="size-3.5 shrink-0 text-gold" />{" "}
-            <span>{unavailable ? t("soldOutShort") : t("addShort")}</span>
-          </Button>
+          <div className="flex items-center gap-1.5">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={onOpen}
+              disabled={unavailable}
+              aria-label={`${t("addToCartAriaPrefix")} ${product.name} ${t("addToCartAriaSuffix")}`}
+              className="h-9 min-w-0 flex-1 rounded-full border-gold/45 bg-ink px-3 text-xs font-bold text-champagne hover:bg-ink/90"
+            >
+              <ShoppingBag className="size-3.5 shrink-0 text-gold" />{" "}
+              <span className="truncate">{unavailable ? t("soldOutShort") : t("addShort")}</span>
+            </Button>
+            {onChat && (
+              <Button
+                type="button"
+                variant="outline"
+                size="icon-sm"
+                data-testid={`product-chat-btn-${product.code}`}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  onChat();
+                }}
+                title={t("contactSeller")}
+                aria-label={`${t("contactSeller")}: ${localizeProductName(product, locale)}`}
+                className="size-9 shrink-0 rounded-full border-gold/60 bg-champagne/30 text-ink shadow-xs transition hover:border-gold hover:bg-champagne/60"
+              >
+                <MessageCircle className="size-4 text-gold" />
+              </Button>
+            )}
+          </div>
         </div>
       </div>
     </article>

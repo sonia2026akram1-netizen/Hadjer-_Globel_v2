@@ -1,9 +1,35 @@
-import { Camera, Crown, Search, Store, X } from "lucide-react";
+import { useServerFn } from "@tanstack/react-start";
+import { Camera, Crown, LoaderCircle, Mic, Search, Sparkles, Square, Store, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { getCategoryLabel, type Product } from "@/lib/catalog-core";
-import { getProductShop, sortShopsVipFirst, type MallShop } from "@/lib/mall";
+import { useVoiceRecorder } from "@/hooks/use-voice-recorder";
+import {
+  smartSearchWithGemini,
+  voiceSearchWithGemini,
+  type SmartSearchResponse,
+} from "@/lib/ai-search.functions";
+import { clothingSubcategoryOptions, getCategoryLabel, type Product } from "@/lib/catalog-core";
+import { compressImageFile } from "@/lib/image-compress";
+import { getProductShop, type MallShop } from "@/lib/mall";
 import { formatMarketPrice } from "@/lib/pricing";
-import { localizeCategory, localizeProductName, localizeShop } from "@/lib/translations";
+import {
+  localizeCategory,
+  localizeProductName,
+  localizeShop,
+  type AppLocale,
+} from "@/lib/translations";
+
+function normalizeSearchText(value: string, locale: AppLocale): string {
+  return value
+    .trim()
+    .toLocaleLowerCase(locale)
+    .replace(/[أإآ]/g, "ا")
+    .replace(/ى/g, "ي")
+    .replace(/[ةه](?=$|\s)/g, "ا");
+}
+
+function getSubcategoryLabelAr(subcategory: string): string {
+  return clothingSubcategoryOptions.find((opt) => opt.value === subcategory)?.label ?? subcategory;
+}
 import { cn } from "@/lib/utils";
 import { useLanguage } from "./language-provider";
 import { useMarket } from "./market-provider";
@@ -33,48 +59,206 @@ export function SmartMallSearchBar({
   const { marketCurrency } = useMarket();
   const { getProductCurrencyPrice } = useShippingConfig();
 
+  const smartSearchFn = useServerFn(smartSearchWithGemini);
+  const voiceSearchFn = useServerFn(voiceSearchWithGemini);
+
   const [imagePreview, setImagePreview] = useState<string | null>(null);
   const [imageFileName, setImageFileName] = useState("");
   const [dropdownOpen, setDropdownOpen] = useState(false);
+  const [aiLoading, setAiLoading] = useState(false);
+  const [aiError, setAiError] = useState<string | null>(null);
+  const [aiErrorVersion, setAiErrorVersion] = useState(0);
+  const [aiResult, setAiResult] = useState<SmartSearchResponse | null>(null);
+  const [voiceTranscript, setVoiceTranscript] = useState("");
 
   const containerRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const aiRequestIdRef = useRef(0);
 
   const normalizedQuery = queryValue.trim().toLocaleLowerCase(locale);
   const normalizedImageHint = imageFileName.trim().toLocaleLowerCase(locale);
 
+  const showAiError = (msg: string) => {
+    setAiError(msg);
+    setAiErrorVersion((v) => v + 1);
+  };
+
   useEffect(() => {
-    const handleOutside = (event: PointerEvent) => {
-      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
+    const handleOutside = (event: Event) => {
+      const target = event.target as Node | null;
+      if (
+        containerRef.current &&
+        target &&
+        target.isConnected &&
+        !containerRef.current.contains(target)
+      ) {
         setDropdownOpen(false);
+        setAiError(null);
       }
     };
     const handleKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setDropdownOpen(false);
+      if (event.key === "Escape") {
+        setDropdownOpen(false);
+        setAiError(null);
+      }
     };
-    document.addEventListener("pointerdown", handleOutside);
+    document.addEventListener("pointerdown", handleOutside, true);
+    document.addEventListener("mousedown", handleOutside, true);
+    document.addEventListener("touchstart", handleOutside, { capture: true, passive: true });
+    document.addEventListener("click", handleOutside, true);
     document.addEventListener("keydown", handleKey);
     return () => {
-      document.removeEventListener("pointerdown", handleOutside);
+      document.removeEventListener("pointerdown", handleOutside, true);
+      document.removeEventListener("mousedown", handleOutside, true);
+      document.removeEventListener("touchstart", handleOutside, true);
+      document.removeEventListener("click", handleOutside, true);
       document.removeEventListener("keydown", handleKey);
     };
   }, []);
 
-  const handleImageSelected = (file: File | undefined) => {
+  useEffect(() => {
+    if (!dropdownOpen) {
+      setAiError(null);
+    }
+  }, [dropdownOpen]);
+
+  useEffect(() => {
+    if (!aiError) return;
+    const timer = window.setTimeout(() => {
+      setAiError(null);
+    }, 4000);
+    return () => window.clearTimeout(timer);
+  }, [aiError, aiErrorVersion]);
+
+  const clearAiState = () => {
+    aiRequestIdRef.current += 1;
+    setAiLoading(false);
+    setAiError(null);
+    setAiResult(null);
+    setVoiceTranscript("");
+  };
+
+  const runVoiceSearch = async (audioDataUrl: string) => {
+    const reqId = ++aiRequestIdRef.current;
+    setDropdownOpen(true);
+    setAiLoading(true);
+    setAiError(null);
+    setAiResult(null);
+    setVoiceTranscript("");
+
+    try {
+      const result = await voiceSearchFn({ data: { audioDataUrl, locale } });
+      if (reqId !== aiRequestIdRef.current) return;
+      if (result.transcript) {
+        setVoiceTranscript(result.transcript);
+        onQueryChange(result.transcript);
+      }
+      setAiResult({
+        summary: result.summary,
+        detectedAttributes: result.detectedAttributes,
+        matchedProductCodes: result.matchedProductCodes,
+        matchedShopIds: result.matchedShopIds,
+      });
+    } catch (err) {
+      if (reqId !== aiRequestIdRef.current) return;
+      showAiError(
+        err instanceof Error
+          ? err.message
+          : locale === "fr"
+            ? "Impossible d'analyser votre recherche vocale."
+            : locale === "en"
+              ? "Unable to process your voice search right now."
+              : "تعذر فهم البحث الصوتي حالياً، يرجى إعادة المحاولة.",
+      );
+    } finally {
+      if (reqId === aiRequestIdRef.current) {
+        setAiLoading(false);
+      }
+    }
+  };
+
+  const voice = useVoiceRecorder({
+    maxDurationMs: 18_000,
+    onRecorded: (dataUrl) => void runVoiceSearch(dataUrl),
+    onError: (msg) => {
+      setDropdownOpen(true);
+      showAiError(msg);
+    },
+  });
+
+  const runGeminiSearch = async (params: { query?: string; imageDataUrl?: string }) => {
+    const q = params.query?.trim();
+    const img = params.imageDataUrl?.trim();
+    if (!q && !img) return;
+
+    const reqId = ++aiRequestIdRef.current;
+    setDropdownOpen(true);
+    setAiLoading(true);
+    setAiError(null);
+    setAiResult(null);
+
+    try {
+      const result = await smartSearchFn({
+        data: {
+          ...(q ? { query: q } : {}),
+          ...(img ? { imageDataUrl: img } : {}),
+          locale,
+        },
+      });
+      if (reqId !== aiRequestIdRef.current) return;
+      setAiResult(result);
+    } catch (err) {
+      if (reqId !== aiRequestIdRef.current) return;
+      showAiError(
+        err instanceof Error
+          ? err.message
+          : locale === "fr"
+            ? "Impossible d'analyser la recherche intelligente pour le moment."
+            : locale === "en"
+              ? "Unable to run smart AI search right now."
+              : "تعذر تنفيذ البحث الذكي حالياً، يرجى المحاولة مجدداً.",
+      );
+    } finally {
+      if (reqId === aiRequestIdRef.current) {
+        setAiLoading(false);
+      }
+    }
+  };
+
+  const handleImageSelected = async (file: File | undefined) => {
     if (!file) return;
     setImageFileName(file.name.replace(/\.[^.]+$/, "").replace(/[-_]+/g, " "));
+    setDropdownOpen(true);
+    setAiError(null);
+    setAiResult(null);
+
+    const compressed = await compressImageFile(file, { maxDimension: 960, quality: 0.8 });
     const reader = new FileReader();
     reader.onload = (e) => {
       const dataUrl = typeof e.target?.result === "string" ? e.target.result : null;
       if (dataUrl) {
         setImagePreview(dataUrl);
         setDropdownOpen(true);
+        void runGeminiSearch({
+          imageDataUrl: dataUrl,
+          ...(queryValue.trim() ? { query: queryValue.trim() } : {}),
+        });
       }
     };
-    reader.readAsDataURL(file);
+    reader.readAsDataURL(compressed.file);
   };
 
   const handleExecuteSearch = () => {
+    if (
+      queryValue.trim().split(/\s+/).length >= 2 &&
+      dropdownResults.matchingProducts.length === 0
+    ) {
+      void runGeminiSearch({
+        query: queryValue.trim(),
+        ...(imagePreview ? { imageDataUrl: imagePreview } : {}),
+      });
+      return;
+    }
     setDropdownOpen(false);
     if (dropdownResults.matchingShops.length > 0 && dropdownResults.matchingProducts.length === 0) {
       document.getElementById("mall-shops")?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -94,40 +278,80 @@ export function SmartMallSearchBar({
         : ["فستان", "بيجامة", "أطفال", "مئزر", "إسطنبول", "باريس"];
 
   const dropdownResults = useMemo(() => {
-    if (!normalizedQuery && !imagePreview) {
-      return { matchingShops: [] as MallShop[], matchingProducts: [] as Product[] };
+    const emptyCounts = new Map<string, number>();
+    if (!normalizedQuery && !imagePreview && !aiResult) {
+      return {
+        matchingShops: [] as MallShop[],
+        matchingProducts: [] as Product[],
+        shopMatchCounts: emptyCounts,
+      };
     }
 
-    const filteredShops = shops.filter((rawShop) => {
-      if (!normalizedQuery) return Boolean(imagePreview);
-      const shop = localizeShop(rawShop, locale);
-      return (
-        rawShop.name.toLocaleLowerCase("ar").includes(normalizedQuery) ||
-        shop.name.toLocaleLowerCase(locale).includes(normalizedQuery) ||
-        rawShop.specialty.toLocaleLowerCase("ar").includes(normalizedQuery) ||
-        shop.specialty.toLocaleLowerCase(locale).includes(normalizedQuery) ||
-        rawShop.city.toLocaleLowerCase("ar").includes(normalizedQuery) ||
-        shop.city.toLocaleLowerCase(locale).includes(normalizedQuery)
-      );
-    });
-    const matchingShops = sortShopsVipFirst(filteredShops).map((s) => localizeShop(s, locale));
+    // Prioritize real Gemini visual/semantic matches when available
+    if (aiResult) {
+      const aiShopOrder = new Map(aiResult.matchedShopIds.map((id, idx) => [id, idx]));
+      const aiProductOrder = new Map(aiResult.matchedProductCodes.map((code, idx) => [code, idx]));
 
+      const matchedAiProducts = products
+        .filter((p) => aiProductOrder.has(p.code))
+        .sort((a, b) => (aiProductOrder.get(a.code) ?? 99) - (aiProductOrder.get(b.code) ?? 99));
+
+      const aiShopCounts = new Map<string, number>();
+      for (const p of matchedAiProducts) {
+        const owner = getProductShop(p.code, shops);
+        if (owner) {
+          aiShopCounts.set(owner.id, (aiShopCounts.get(owner.id) ?? 0) + 1);
+        }
+      }
+
+      const matchedAiShops = shops
+        .filter((s) => aiShopOrder.has(s.id) || (aiShopCounts.get(s.id) ?? 0) > 0)
+        .sort((a, b) => {
+          const orderDiff = (aiShopOrder.get(a.id) ?? 999) - (aiShopOrder.get(b.id) ?? 999);
+          if (orderDiff !== 0) return orderDiff;
+          const vipDiff = Number(Boolean(b.isVip)) - Number(Boolean(a.isVip));
+          if (vipDiff !== 0) return vipDiff;
+          return (aiShopCounts.get(b.id) ?? 0) - (aiShopCounts.get(a.id) ?? 0);
+        })
+        .map((s) => localizeShop(s, locale));
+
+      if (matchedAiShops.length > 0 || matchedAiProducts.length > 0) {
+        return {
+          matchingShops: matchedAiShops,
+          matchingProducts: matchedAiProducts,
+          shopMatchCounts: aiShopCounts,
+        };
+      }
+    }
+
+    const normQuery = normalizeSearchText(queryValue, locale);
     const hintTokens = normalizedImageHint.split(/\s+/).filter((tok) => tok.length >= 2);
+
     const filteredProducts = products.filter((product) => {
+      if (!normQuery) return Boolean(imagePreview);
       const rawShop = getProductShop(product.code, shops);
       const localizedShop = rawShop ? localizeShop(rawShop, locale) : undefined;
-      if (!normalizedQuery) return Boolean(imagePreview);
-      return (
-        product.name.toLocaleLowerCase("ar").includes(normalizedQuery) ||
-        product.code.toLocaleLowerCase().includes(normalizedQuery) ||
-        product.fabric.toLocaleLowerCase("ar").includes(normalizedQuery) ||
-        getCategoryLabel(product.category).toLocaleLowerCase("ar").includes(normalizedQuery) ||
-        localizeCategory(product.category, locale)
-          .toLocaleLowerCase(locale)
-          .includes(normalizedQuery) ||
-        (rawShop?.name.toLocaleLowerCase("ar").includes(normalizedQuery) ?? false) ||
-        (localizedShop?.name.toLocaleLowerCase(locale).includes(normalizedQuery) ?? false)
-      );
+      const haystacks = [
+        product.name,
+        product.name_fr ?? "",
+        product.name_en ?? "",
+        localizeProductName(product, locale),
+        product.code,
+        product.fabric,
+        product.subcategory,
+        getSubcategoryLabelAr(product.subcategory),
+        getCategoryLabel(product.category),
+        localizeCategory(product.category, locale),
+        ...product.colors,
+        ...product.tags,
+        rawShop?.name ?? "",
+        rawShop?.specialty ?? "",
+        rawShop?.city ?? "",
+        localizedShop?.name ?? "",
+        localizedShop?.specialty ?? "",
+        localizedShop?.city ?? "",
+      ];
+      return haystacks.some((entry) => normalizeSearchText(entry, locale).includes(normQuery));
     });
 
     const matchingProducts = [...filteredProducts].sort((a, b) => {
@@ -147,8 +371,51 @@ export function SmartMallSearchBar({
       return a.sort_order - b.sort_order;
     });
 
-    return { matchingShops, matchingProducts };
-  }, [normalizedQuery, imagePreview, normalizedImageHint, shops, products, locale]);
+    const shopMatchCounts = new Map<string, number>();
+    for (const product of matchingProducts) {
+      const owner = getProductShop(product.code, shops);
+      if (owner) {
+        shopMatchCounts.set(owner.id, (shopMatchCounts.get(owner.id) ?? 0) + 1);
+      }
+    }
+
+    const filteredShops = shops.filter((rawShop) => {
+      if ((shopMatchCounts.get(rawShop.id) ?? 0) > 0) return true;
+      if (!normQuery) return Boolean(imagePreview);
+      const shop = localizeShop(rawShop, locale);
+      return [
+        rawShop.name,
+        shop.name,
+        rawShop.specialty,
+        shop.specialty,
+        rawShop.city,
+        shop.city,
+        rawShop.description,
+        shop.description,
+      ].some((entry) => normalizeSearchText(entry, locale).includes(normQuery));
+    });
+
+    const matchingShops = [...filteredShops]
+      .sort((a, b) => {
+        const vipDiff = Number(Boolean(b.isVip)) - Number(Boolean(a.isVip));
+        if (vipDiff !== 0) return vipDiff;
+        const countDiff = (shopMatchCounts.get(b.id) ?? 0) - (shopMatchCounts.get(a.id) ?? 0);
+        if (countDiff !== 0) return countDiff;
+        return Number(Boolean(b.isVerified)) - Number(Boolean(a.isVerified));
+      })
+      .map((s) => localizeShop(s, locale));
+
+    return { matchingShops, matchingProducts, shopMatchCounts };
+  }, [
+    normalizedQuery,
+    queryValue,
+    imagePreview,
+    normalizedImageHint,
+    shops,
+    products,
+    locale,
+    aiResult,
+  ]);
 
   const hasTyped = Boolean(normalizedQuery || imagePreview);
   const totalMatches =
@@ -173,6 +440,7 @@ export function SmartMallSearchBar({
             onFocus={() => setDropdownOpen(true)}
             onChange={(event) => {
               onQueryChange(event.target.value);
+              if (aiResult || aiError) clearAiState();
               setDropdownOpen(true);
             }}
             onKeyDown={(event) => {
@@ -185,7 +453,7 @@ export function SmartMallSearchBar({
             aria-label={t("searchInputAria")}
             className={cn(
               "h-13 rounded-2xl border-2 border-gold/45 bg-card ps-12 text-base font-medium shadow-md focus-visible:ring-gold sm:h-14 sm:ps-13",
-              imagePreview ? "pe-28 sm:pe-32" : queryValue ? "pe-24 sm:pe-26" : "pe-14 sm:pe-16",
+              imagePreview ? "pe-36 sm:pe-42" : queryValue ? "pe-32 sm:pe-36" : "pe-24 sm:pe-28",
             )}
           />
           <div className="absolute end-2 flex items-center gap-1.5 sm:end-2.5">
@@ -202,6 +470,7 @@ export function SmartMallSearchBar({
                   onClick={() => {
                     setImagePreview(null);
                     setImageFileName("");
+                    clearAiState();
                   }}
                   className="absolute -end-1 -top-1 grid size-4 place-items-center rounded-full bg-ink text-ink-foreground shadow-xs"
                 >
@@ -215,6 +484,7 @@ export function SmartMallSearchBar({
                 aria-label={t("searchClear")}
                 onClick={() => {
                   onQueryChange("");
+                  clearAiState();
                   if (!imagePreview) setDropdownOpen(false);
                 }}
                 className="grid size-8 place-items-center rounded-full text-muted-foreground hover:bg-muted"
@@ -222,6 +492,44 @@ export function SmartMallSearchBar({
                 <X className="size-4" />
               </button>
             )}
+            <button
+              type="button"
+              data-testid="search-voice-btn"
+              aria-pressed={voice.recording}
+              aria-label={
+                voice.recording
+                  ? locale === "fr"
+                    ? "Arrêter l'enregistrement vocal"
+                    : locale === "en"
+                      ? "Stop voice search recording"
+                      : "إيقاف التسجيل الصوتي"
+                  : locale === "fr"
+                    ? "Recherche vocale"
+                    : locale === "en"
+                      ? "Voice search"
+                      : "البحث الصوتي بالذكاء الاصطناعي"
+              }
+              title={
+                locale === "fr"
+                  ? "Parler pour chercher"
+                  : locale === "en"
+                    ? "Speak to search"
+                    : "تحدث للبحث بالدارجة أو العربية أو الفرنسية"
+              }
+              onClick={() => void voice.start()}
+              className={cn(
+                "grid size-10 place-items-center rounded-xl border shadow-sm transition-colors",
+                voice.recording
+                  ? "animate-pulse border-destructive bg-destructive text-white"
+                  : "border-gold/45 bg-champagne/30 text-ink hover:bg-gold hover:text-ink",
+              )}
+            >
+              {voice.recording ? (
+                <Square className="size-3.5 fill-current" />
+              ) : (
+                <Mic className="size-4" />
+              )}
+            </button>
             <button
               type="button"
               aria-label={t("searchCameraAria")}
@@ -237,7 +545,7 @@ export function SmartMallSearchBar({
               accept="image/*"
               className="sr-only"
               onChange={(e) => {
-                handleImageSelected(e.target.files?.[0]);
+                void handleImageSelected(e.target.files?.[0]);
                 e.target.value = "";
               }}
             />
@@ -248,10 +556,42 @@ export function SmartMallSearchBar({
         {showDropdown && (
           <div
             data-testid="search-results-dropdown"
-            className="absolute inset-x-0 top-full z-50 mt-1.5 max-h-72 overflow-y-auto rounded-2xl border border-gold/45 bg-card p-3 shadow-2xl backdrop-blur-md sm:mt-2 sm:max-h-96"
+            className="absolute inset-x-0 top-full z-50 mt-1.5 max-h-80 overflow-y-auto rounded-2xl border border-gold/45 bg-card p-3 shadow-2xl backdrop-blur-md sm:mt-2 sm:max-h-[420px]"
             role="region"
             aria-label={t("searchResultsAria")}
           >
+            {voice.recording && (
+              <div
+                data-testid="search-voice-recording-banner"
+                className="mb-2.5 flex items-center justify-between gap-2 rounded-xl border border-destructive/40 bg-destructive/10 px-3 py-2 text-[11px] font-bold text-destructive"
+              >
+                <span className="flex items-center gap-2">
+                  <span className="size-2 animate-ping rounded-full bg-destructive" />
+                  <span>
+                    {locale === "fr"
+                      ? `Écoute en cours... (${voice.seconds}s)`
+                      : locale === "en"
+                        ? `Listening... (${voice.seconds}s)`
+                        : `جارٍ الاستماع لصوتك... (${voice.seconds} ث)`}
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  onClick={voice.stop}
+                  className="rounded-full bg-destructive px-2.5 py-0.5 text-[10px] font-extrabold text-white"
+                >
+                  {locale === "fr" ? "Rechercher" : locale === "en" ? "Search" : "ابحث الآن"}
+                </button>
+              </div>
+            )}
+
+            {voiceTranscript && !aiLoading && (
+              <div className="mb-2 flex items-center gap-1.5 rounded-xl border border-gold/30 bg-background px-3 py-1.5 text-[11px] text-foreground">
+                <Mic className="size-3.5 shrink-0 text-gold" />
+                <span className="truncate font-semibold">«{voiceTranscript}»</span>
+              </div>
+            )}
+
             {imagePreview && (
               <div className="mb-2.5 flex items-center justify-between gap-2 rounded-xl border border-gold/40 bg-ink px-3 py-2 text-[11px] font-bold text-champagne">
                 <div className="flex min-w-0 items-center gap-2">
@@ -270,6 +610,7 @@ export function SmartMallSearchBar({
                   onClick={() => {
                     setImagePreview(null);
                     setImageFileName("");
+                    clearAiState();
                     setDropdownOpen(false);
                   }}
                   className="shrink-0 text-gold hover:underline"
@@ -279,15 +620,129 @@ export function SmartMallSearchBar({
               </div>
             )}
 
+            {/* Gemini Visual / Semantic Search Bar */}
+            {(queryValue.trim() || imagePreview) && (
+              <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-gold/35 bg-champagne/20 px-3 py-2">
+                <div className="flex min-w-0 flex-1 items-center gap-2 text-[11px] font-bold text-ink">
+                  {aiLoading ? (
+                    <>
+                      <LoaderCircle className="size-3.5 shrink-0 animate-spin text-gold" />
+                      <span className="truncate">
+                        {locale === "fr"
+                          ? "Analyse intelligente par Gemini..."
+                          : locale === "en"
+                            ? "Analyzing with Gemini AI..."
+                            : "جارٍ التحليل الذكي بالذكاء الاصطناعي..."}
+                      </span>
+                    </>
+                  ) : aiResult ? (
+                    <div className="min-w-0 space-y-1">
+                      <p className="flex items-center gap-1.5 text-[11px] font-extrabold text-ink">
+                        <Sparkles className="size-3.5 shrink-0 text-gold" />
+                        <span className="truncate">{aiResult.summary}</span>
+                      </p>
+                      {aiResult.detectedAttributes.length > 0 && (
+                        <div className="flex flex-wrap gap-1">
+                          {aiResult.detectedAttributes.map((attr) => (
+                            <span
+                              key={attr}
+                              className="rounded-full border border-gold/40 bg-background px-2 py-0.5 text-[10px] font-bold text-ink"
+                            >
+                              {attr}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    <span className="flex items-center gap-1.5 truncate text-ink/85">
+                      <Sparkles className="size-3.5 shrink-0 text-gold" />
+                      <span>
+                        {locale === "fr"
+                          ? "Recherche sémantique & visuelle Gemini"
+                          : locale === "en"
+                            ? "Smart visual & semantic search"
+                            : "جرّب البحث الدلالي والبصري بالذكاء الاصطناعي"}
+                      </span>
+                    </span>
+                  )}
+                </div>
+                {!aiLoading && (
+                  <button
+                    type="button"
+                    data-testid="smart-search-ai-btn"
+                    onClick={() =>
+                      void runGeminiSearch({
+                        ...(queryValue.trim() ? { query: queryValue.trim() } : {}),
+                        ...(imagePreview ? { imageDataUrl: imagePreview } : {}),
+                      })
+                    }
+                    className="inline-flex shrink-0 items-center gap-1 rounded-full border border-gold bg-ink px-3 py-1 text-[10px] font-extrabold text-champagne transition hover:bg-ink/90"
+                  >
+                    <Sparkles className="size-3 text-gold" />
+                    <span>
+                      {locale === "fr"
+                        ? "Recherche IA"
+                        : locale === "en"
+                          ? "AI Search"
+                          : aiResult
+                            ? "تحديث التحليل"
+                            : "بحث ذكي"}
+                    </span>
+                  </button>
+                )}
+              </div>
+            )}
+
+            {aiError && (
+              <div
+                role="alert"
+                data-testid="smart-search-ai-error"
+                className="mb-2.5 flex items-center justify-between gap-2 rounded-xl border border-destructive/30 bg-destructive/10 px-3 py-2 text-[11px] font-semibold text-destructive"
+              >
+                <span className="min-w-0 flex-1 leading-relaxed">{aiError}</span>
+                <button
+                  type="button"
+                  data-testid="smart-search-ai-error-close"
+                  aria-label={
+                    locale === "fr"
+                      ? "Fermer l'alerte"
+                      : locale === "en"
+                        ? "Dismiss alert"
+                        : "إغلاق التنبيه"
+                  }
+                  onClick={() => setAiError(null)}
+                  className="grid size-5 shrink-0 place-items-center rounded-full text-destructive/80 transition-colors hover:bg-destructive/15 hover:text-destructive"
+                >
+                  <X className="size-3.5" aria-hidden="true" />
+                </button>
+              </div>
+            )}
+
             {!hasTyped ? (
               <div className="space-y-2 px-1 py-1">
-                <p className="text-[11px] font-extrabold text-gold">
-                  {locale === "fr"
-                    ? "Suggestions rapides"
-                    : locale === "en"
-                      ? "Quick suggestions"
-                      : "اقتراحات بحث سريعة:"}
-                </p>
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-[11px] font-extrabold text-gold">
+                    {locale === "fr"
+                      ? "Suggestions rapides"
+                      : locale === "en"
+                        ? "Quick suggestions"
+                        : "اقتراحات بحث سريعة:"}
+                  </p>
+                  <button
+                    type="button"
+                    data-testid="search-dropdown-close-btn"
+                    aria-label={t("searchClose")}
+                    title={t("searchClose")}
+                    onClick={() => {
+                      setDropdownOpen(false);
+                      setAiError(null);
+                    }}
+                    className="grid size-6 shrink-0 place-items-center rounded-full border border-gold/30 bg-background/80 text-muted-foreground transition-colors hover:border-gold hover:bg-muted hover:text-foreground"
+                  >
+                    <X className="size-3.5" aria-hidden="true" />
+                  </button>
+                </div>
                 <div className="flex flex-wrap gap-1.5">
                   {quickSuggestions.map((keyword) => (
                     <button
@@ -295,6 +750,7 @@ export function SmartMallSearchBar({
                       type="button"
                       onClick={() => {
                         onQueryChange(keyword);
+                        clearAiState();
                         setDropdownOpen(true);
                       }}
                       className="rounded-full border border-gold/40 bg-champagne/25 px-3 py-1 text-xs font-bold text-ink transition hover:border-gold hover:bg-gold/25"
@@ -302,20 +758,6 @@ export function SmartMallSearchBar({
                       {keyword}
                     </button>
                   ))}
-                  <button
-                    type="button"
-                    onClick={() => fileInputRef.current?.click()}
-                    className="inline-flex items-center gap-1 rounded-full border border-gold/55 bg-ink px-3 py-1 text-xs font-bold text-champagne transition hover:bg-ink/90"
-                  >
-                    <Camera className="size-3.5 text-gold" />
-                    <span>
-                      {locale === "fr"
-                        ? "Chercher par photo"
-                        : locale === "en"
-                          ? "Search by image"
-                          : "ابحث بصورة"}
-                    </span>
-                  </button>
                 </div>
               </div>
             ) : totalMatches === 0 ? (
@@ -327,89 +769,155 @@ export function SmartMallSearchBar({
                       ? "Désolé, aucun produit correspondant trouvé, essayez d'autres mots"
                       : "Sorry, no matching products found, try other keywords"}
                 </p>
-                <Button
-                  type="button"
-                  onClick={() => {
-                    onQueryChange("");
-                    setImagePreview(null);
-                    setImageFileName("");
-                    setDropdownOpen(false);
-                  }}
-                  className="mt-3 rounded-full border border-gold bg-ink px-4 py-1.5 text-xs font-bold text-champagne hover:bg-ink/90"
-                >
-                  {locale === "ar"
-                    ? "عرض كل المنتجات"
-                    : locale === "fr"
-                      ? "Voir tous les produits"
-                      : "View all products"}
-                </Button>
+                <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
+                  {!aiLoading && (
+                    <Button
+                      type="button"
+                      onClick={() =>
+                        void runGeminiSearch({
+                          ...(queryValue.trim() ? { query: queryValue.trim() } : {}),
+                          ...(imagePreview ? { imageDataUrl: imagePreview } : {}),
+                        })
+                      }
+                      className="rounded-full border border-gold bg-gold px-4 py-1.5 text-xs font-extrabold text-ink hover:bg-champagne"
+                    >
+                      <Sparkles className="size-3.5" />
+                      {locale === "ar"
+                        ? "بحث ذكي بـ Gemini"
+                        : locale === "fr"
+                          ? "Essayer la recherche IA"
+                          : "Try AI Search"}
+                    </Button>
+                  )}
+                  <Button
+                    type="button"
+                    onClick={() => {
+                      onQueryChange("");
+                      setImagePreview(null);
+                      setImageFileName("");
+                      clearAiState();
+                      setDropdownOpen(false);
+                    }}
+                    className="rounded-full border border-gold bg-ink px-4 py-1.5 text-xs font-bold text-champagne hover:bg-ink/90"
+                  >
+                    {locale === "ar"
+                      ? "عرض كل المنتجات"
+                      : locale === "fr"
+                        ? "Voir tous les produits"
+                        : "View all products"}
+                  </Button>
+                </div>
               </div>
             ) : (
               <>
+                <div className="mb-2 flex items-center justify-between gap-2 px-1">
+                  <p className="text-[11px] font-bold text-muted-foreground">
+                    {locale === "fr"
+                      ? `${dropdownResults.matchingShops.length} boutique(s) • ${dropdownResults.matchingProducts.length} article(s)`
+                      : locale === "en"
+                        ? `${dropdownResults.matchingShops.length} shop(s) • ${dropdownResults.matchingProducts.length} item(s)`
+                        : `${dropdownResults.matchingShops.length} محل متوفر • ${dropdownResults.matchingProducts.length} قطعة مطابقة`}
+                  </p>
+                  <button
+                    type="button"
+                    data-testid="search-dropdown-close-btn"
+                    aria-label={t("searchClose")}
+                    title={t("searchClose")}
+                    onClick={() => {
+                      setDropdownOpen(false);
+                      setAiError(null);
+                    }}
+                    className="grid size-6 shrink-0 place-items-center rounded-full border border-gold/30 bg-background/80 text-muted-foreground transition-colors hover:border-gold hover:bg-muted hover:text-foreground"
+                  >
+                    <X className="size-3.5" aria-hidden="true" />
+                  </button>
+                </div>
+
                 {dropdownResults.matchingShops.length > 0 && (
-                  <div className="mb-3">
+                  <div className="mb-3" data-testid="search-matching-shops-section">
                     <p className="px-2 pb-1.5 text-[11px] font-extrabold text-gold">
-                      {t("searchMatchingShops")}
+                      {locale === "fr"
+                        ? `Boutiques proposant cet article (${dropdownResults.matchingShops.length})`
+                        : locale === "en"
+                          ? `Shops selling matching items (${dropdownResults.matchingShops.length})`
+                          : `المحلات التي تبيع هذه السلعة (${dropdownResults.matchingShops.length})`}
                     </p>
                     <div className="space-y-1">
-                      {dropdownResults.matchingShops.slice(0, 6).map((shop) => (
-                        <button
-                          key={shop.id}
-                          type="button"
-                          onClick={() => {
-                            onSelectShop(shop.id);
-                            setImagePreview(null);
-                            setImageFileName("");
-                            setDropdownOpen(false);
-                          }}
-                          className="flex w-full items-center justify-between gap-3 rounded-xl p-2 text-start transition-colors hover:bg-champagne/20"
-                        >
-                          <div className="flex min-w-0 items-center gap-2.5">
-                            <img
-                              src={shop.image}
-                              alt={shop.name}
-                              className="size-9 shrink-0 rounded-lg border object-cover"
-                            />
-                            <div className="min-w-0">
-                              <div className="flex flex-wrap items-center gap-1.5">
-                                <p className="truncate text-xs font-bold text-foreground">
-                                  {localizeShop(shop, locale).name}
+                      {dropdownResults.matchingShops.map((shop) => {
+                        const matchCount = dropdownResults.shopMatchCounts.get(shop.id) ?? 0;
+                        return (
+                          <button
+                            key={shop.id}
+                            type="button"
+                            onClick={() => {
+                              onSelectShop(shop.id);
+                              setImagePreview(null);
+                              setImageFileName("");
+                              setDropdownOpen(false);
+                            }}
+                            className="flex w-full items-center justify-between gap-3 rounded-xl p-2 text-start transition-colors hover:bg-champagne/20"
+                          >
+                            <div className="flex min-w-0 items-center gap-2.5">
+                              <img
+                                src={shop.image}
+                                alt={shop.name}
+                                className="size-9 shrink-0 rounded-lg border object-cover"
+                              />
+                              <div className="min-w-0">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <p className="truncate text-xs font-bold text-foreground">
+                                    {localizeShop(shop, locale).name}
+                                  </p>
+                                  {shop.isVip && (
+                                    <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-gold px-1.5 py-0.5 text-[9px] font-extrabold text-ink">
+                                      <Crown className="size-2.5" /> {t("vipBadge")}
+                                    </span>
+                                  )}
+                                  {(shop.isVerified ||
+                                    shop.isLifetimeLicense ||
+                                    shop.planId === "lifetime") && (
+                                    <VerifiedMerchantBadge
+                                      compact
+                                      className="px-1.5 py-0 text-[8.5px]"
+                                    />
+                                  )}
+                                  {matchCount > 0 && (
+                                    <span className="inline-flex shrink-0 items-center rounded-full border border-gold/45 bg-champagne/40 px-1.5 py-0.5 text-[9px] font-extrabold text-ink tabular-nums">
+                                      {locale === "fr"
+                                        ? `${matchCount} article${matchCount > 1 ? "s" : ""}`
+                                        : locale === "en"
+                                          ? `${matchCount} item${matchCount > 1 ? "s" : ""}`
+                                          : `${matchCount} ${matchCount === 1 ? "قطعة" : matchCount === 2 ? "قطعتان" : matchCount <= 10 ? "قطع" : "قطعة"}`}
+                                    </span>
+                                  )}
+                                </div>
+                                <p className="truncate text-[10px] text-muted-foreground">
+                                  {localizeShop(shop, locale).specialty} •{" "}
+                                  {localizeShop(shop, locale).city}
                                 </p>
-                                {shop.isVip && (
-                                  <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-gold px-1.5 py-0.5 text-[9px] font-extrabold text-ink">
-                                    <Crown className="size-2.5" /> {t("vipBadge")}
-                                  </span>
-                                )}
-                                {(shop.isVerified ||
-                                  shop.isLifetimeLicense ||
-                                  shop.planId === "lifetime") && (
-                                  <VerifiedMerchantBadge
-                                    compact
-                                    className="px-1.5 py-0 text-[8.5px]"
-                                  />
-                                )}
                               </div>
-                              <p className="truncate text-[10px] text-muted-foreground">
-                                {localizeShop(shop, locale).specialty}
-                              </p>
                             </div>
-                          </div>
-                          <span className="inline-flex shrink-0 items-center gap-1 text-[10px] font-semibold text-ink">
-                            <Store className="size-3 text-gold" /> {t("enterShop")}
-                          </span>
-                        </button>
-                      ))}
+                            <span className="inline-flex shrink-0 items-center gap-1 text-[10px] font-semibold text-ink">
+                              <Store className="size-3 text-gold" /> {t("enterShop")}
+                            </span>
+                          </button>
+                        );
+                      })}
                     </div>
                   </div>
                 )}
 
                 {dropdownResults.matchingProducts.length > 0 && (
-                  <div>
+                  <div data-testid="search-matching-products-section">
                     <p className="px-2 pb-1.5 text-[11px] font-extrabold text-gold">
-                      {t("searchMatchingProducts")}
+                      {locale === "fr"
+                        ? `Pièces & modèles disponibles (${dropdownResults.matchingProducts.length})`
+                        : locale === "en"
+                          ? `Available pieces (${dropdownResults.matchingProducts.length})`
+                          : `القطع المتوفرة (${dropdownResults.matchingProducts.length})`}
                     </p>
                     <div className="space-y-1">
-                      {dropdownResults.matchingProducts.slice(0, 8).map((product) => {
+                      {dropdownResults.matchingProducts.map((product) => {
                         const rawShop = getProductShop(product.code, shops);
                         const shop = rawShop ? localizeShop(rawShop, locale) : undefined;
                         const displayPrice = getProductCurrencyPrice(

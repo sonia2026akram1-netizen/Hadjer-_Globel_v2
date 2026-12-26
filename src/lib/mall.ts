@@ -360,6 +360,13 @@ export function getPavilionInfo(id: string): PavilionInfo {
   return MALL_PAVILIONS.find((pavilion) => pavilion.id === id) ?? MALL_PAVILIONS[0]!;
 }
 
+export function getShopById(
+  id: string,
+  shops: MallShop[] = INITIAL_MALL_SHOPS,
+): MallShop | undefined {
+  return shops.find((shop) => shop.id === id);
+}
+
 export function getProductShop(
   code: string,
   shops: MallShop[] = INITIAL_MALL_SHOPS,

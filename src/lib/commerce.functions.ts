@@ -298,6 +298,7 @@ export const listEnrichedOrders = createServerFn({ method: "POST" })
         sheets_sync_status: attr?.sheetsSyncStatus ?? order.sheets_sync_status ?? "idle",
         facture_number: inv?.factureNumber ?? order.facture_number,
         sender_name: orderShop?.name,
+        sender_commercial_register: orderShop?.commercialRegister,
         sender_phone: orderShop?.phone,
         sender_city: orderShop?.city,
       };

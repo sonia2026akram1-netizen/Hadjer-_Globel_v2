@@ -5,6 +5,7 @@ import {
   Camera,
   CheckCheck,
   Copy,
+  Languages,
   LoaderCircle,
   LockKeyhole,
   LogOut,
@@ -12,11 +13,17 @@ import {
   Package,
   Receipt,
   Send,
+  Sparkles,
   UserRound,
   X,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { toast } from "sonner";
+import {
+  suggestSellerReplyWithGemini,
+  translateChatMessageWithGemini,
+  type SellerReplySuggestion,
+} from "@/lib/ai-chat.functions";
 import { formatPrice } from "@/lib/catalog";
 import {
   SELLER_QUICK_REPLIES,
@@ -69,12 +76,18 @@ export function AdminChatInbox({
   const listLocalThreadsFn = useServerFn(listAdminChatThreads);
   const replyLocalThreadFn = useServerFn(replyAdminChatThread);
   const markLocalReadFn = useServerFn(markAdminChatThreadRead);
+  const translateFn = useServerFn(translateChatMessageWithGemini);
+  const suggestReplyFn = useServerFn(suggestSellerReplyWithGemini);
 
   const [selectedThreadId, setSelectedThreadId] = useState<string | null>(null);
   const [replyDraft, setReplyDraft] = useState("");
   const [pendingImage, setPendingImage] = useState<string | null>(null);
   const [preparingImage, setPreparingImage] = useState(false);
   const [zoomImageUrl, setZoomImageUrl] = useState<string | null>(null);
+  const [translatedByMsgId, setTranslatedByMsgId] = useState<Record<string, string>>({});
+  const [translatingMsgId, setTranslatingMsgId] = useState<string | null>(null);
+  const [aiSuggestLoading, setAiSuggestLoading] = useState(false);
+  const [aiSuggestion, setAiSuggestion] = useState<SellerReplySuggestion | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -243,6 +256,7 @@ export function AdminChatInbox({
   const handleOpenThread = (thread: ChatThread) => {
     setSelectedThreadId(thread.id);
     setInvoiceOpen(false);
+    setAiSuggestion(null);
     setInvProductName(thread.product?.name ?? "");
     setInvUnitPrice(String(thread.product?.unitPrice ?? 0));
     setInvQuantity("1");
@@ -250,6 +264,59 @@ export function AdminChatInbox({
     setInvNote("");
     if (thread.unreadBySeller > 0) {
       markReadMutation.mutate(thread.id);
+    }
+  };
+
+  const handleTranslateCustomerMsg = async (msgId: string, text: string) => {
+    if (!text.trim() || translatingMsgId) return;
+    setTranslatingMsgId(msgId);
+    try {
+      const res = await translateFn({ data: { text, targetLocale: locale } });
+      setTranslatedByMsgId((prev) => ({ ...prev, [msgId]: res.translatedText }));
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "تعذر ترجمة الرسالة حالياً");
+    } finally {
+      setTranslatingMsgId(null);
+    }
+  };
+
+  const handleSuggestSellerReply = async () => {
+    if (!activeThread || aiSuggestLoading) return;
+    const recentMsgs = activeThread.messages
+      .filter((m) => m.text.trim().length > 0 && !parseInvoiceMessage(m.text))
+      .slice(-15)
+      .map((m) => ({
+        role: m.senderRole,
+        text: m.text.slice(0, 1000),
+      }));
+    if (recentMsgs.length === 0) {
+      toast.info("لا توجد رسائل نصية لتحليلها بعد.");
+      return;
+    }
+    setAiSuggestLoading(true);
+    setAiSuggestion(null);
+    try {
+      const res = await suggestReplyFn({
+        data: {
+          token,
+          shopName: sellerDisplayName,
+          ...(activeThread.product?.code ? { productCode: activeThread.product.code } : {}),
+          ...(activeThread.product?.name ? { productName: activeThread.product.name } : {}),
+          ...(typeof activeThread.product?.unitPrice === "number"
+            ? { productPrice: activeThread.product.unitPrice }
+            : {}),
+          messages: recentMsgs,
+          locale,
+        },
+      });
+      setAiSuggestion(res);
+      if (res.suggestedReply) {
+        setReplyDraft(res.suggestedReply);
+      }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "تعذر اقتراح رد ذكي حالياً");
+    } finally {
+      setAiSuggestLoading(false);
     }
   };
 
@@ -722,10 +789,30 @@ export function AdminChatInbox({
                             {msg.text && (
                               <p className="whitespace-pre-wrap break-words">{msg.text}</p>
                             )}
+                            {!isSeller && msg.text && translatedByMsgId[msg.id] && (
+                              <p className="mt-1.5 border-t border-gold/25 pt-1.5 text-[11px] font-medium text-ink">
+                                {translatedByMsgId[msg.id]}
+                              </p>
+                            )}
                           </div>
                         )}
-                        <span className="mt-1 flex items-center gap-1 px-1 text-[10px] text-muted-foreground tabular-nums">
+                        <span className="mt-1 flex items-center gap-1.5 px-1 text-[10px] text-muted-foreground tabular-nums">
                           <span>{formatChatTime(msg.createdAt)}</span>
+                          {!isSeller && msg.text && !invoice && (
+                            <button
+                              type="button"
+                              disabled={translatingMsgId === msg.id}
+                              onClick={() => void handleTranslateCustomerMsg(msg.id, msg.text)}
+                              className="inline-flex items-center gap-0.5 font-bold text-gold hover:underline disabled:opacity-50"
+                            >
+                              {translatingMsgId === msg.id ? (
+                                <LoaderCircle className="size-3 animate-spin" />
+                              ) : (
+                                <Languages className="size-3" />
+                              )}
+                              <span>{translatedByMsgId[msg.id] ? "مترجمة" : "ترجمة"}</span>
+                            </button>
+                          )}
                           {isSeller && (
                             <CheckCheck
                               data-testid="seller-read-receipt"
@@ -853,7 +940,76 @@ export function AdminChatInbox({
 
                 {/* Quick Replies + Composer */}
                 <div className="space-y-2 border-t bg-card p-3">
+                  {aiSuggestion && (
+                    <div
+                      data-testid="inbox-ai-suggestion-box"
+                      className="space-y-2 rounded-2xl border border-gold/45 bg-champagne/20 p-2.5 text-xs"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="flex items-center gap-1.5 text-[11px] font-extrabold text-ink">
+                          <Sparkles className="size-3.5 text-gold" />
+                          <span>اقتراح الرد الذكي بـ Gemini (تم وضعه في خانة الكتابة)</span>
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => setAiSuggestion(null)}
+                          className="grid size-5 place-items-center rounded-full bg-ink/10 text-ink hover:bg-ink/20"
+                          aria-label="إغلاق"
+                        >
+                          <X className="size-3" />
+                        </button>
+                      </div>
+                      {aiSuggestion.quickReplies.length > 0 && (
+                        <div className="flex flex-wrap gap-1.5">
+                          {aiSuggestion.quickReplies.map((opt) => (
+                            <button
+                              key={opt}
+                              type="button"
+                              onClick={() => setReplyDraft(opt)}
+                              className="rounded-full border border-gold/40 bg-background px-2.5 py-0.5 text-[10px] font-bold text-ink hover:bg-gold/20"
+                            >
+                              {opt}
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                      {aiSuggestion.invoiceSuggestion && (
+                        <Button
+                          type="button"
+                          size="sm"
+                          onClick={() => {
+                            const s = aiSuggestion.invoiceSuggestion!;
+                            setInvProductName(s.productName);
+                            setInvQuantity(String(s.quantity));
+                            setInvUnitPrice(String(s.unitPrice));
+                            setInvShipping(String(s.shippingCost));
+                            setInvNote(s.note);
+                            setInvoiceOpen(true);
+                          }}
+                          className="h-7 rounded-full border border-gold bg-ink px-3 text-[10px] font-extrabold text-champagne hover:bg-ink/90"
+                        >
+                          <Receipt className="size-3 text-gold" />
+                          <span>تجهيز الفاتورة المقترحة تلقائياً</span>
+                        </Button>
+                      )}
+                    </div>
+                  )}
+
                   <div className="scrollbar-none flex items-center gap-1.5 overflow-x-auto pb-1">
+                    <button
+                      type="button"
+                      disabled={aiSuggestLoading || replyMutation.isPending}
+                      data-testid="inbox-ai-suggest-btn"
+                      onClick={() => void handleSuggestSellerReply()}
+                      className="inline-flex shrink-0 items-center gap-1 rounded-full border border-gold bg-ink px-3 py-1 text-[10px] font-extrabold text-champagne transition hover:bg-ink/90 disabled:opacity-50"
+                    >
+                      {aiSuggestLoading ? (
+                        <LoaderCircle className="size-3 animate-spin text-gold" />
+                      ) : (
+                        <Sparkles className="size-3 text-gold" />
+                      )}
+                      <span>اقتراح رد ذكي</span>
+                    </button>
                     {SELLER_QUICK_REPLIES.map((prompt) => (
                       <button
                         key={prompt}

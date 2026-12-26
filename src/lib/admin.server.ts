@@ -4,6 +4,7 @@ import type { z } from "zod";
 import type { productInputSchema } from "./catalog";
 import { hasSupabaseAdminEnv, mockImages, mockProducts, sortProducts } from "./mock-store.server";
 import { getProductShop, normalizeProductImages } from "./mall";
+import { attachProductDescriptions, saveProductDescriptions } from "./product-descriptions.server";
 
 // Tracks ownership of newly created products in demo/in-memory mode.
 const productShopOverrides = new Map<string, string>();
@@ -110,12 +111,25 @@ export async function fetchAdminProducts(shopId?: string): Promise<Product[]> {
       .parse(data ?? [])
       .map(normalizeProductImages);
   }
-  if (!shopId) return all;
-  return all.filter((product) => resolveProductOwnerShopId(product.code) === shopId);
+  const withDescriptions = all.map(attachProductDescriptions);
+  if (!shopId) return withDescriptions;
+  return withDescriptions.filter((product) => resolveProductOwnerShopId(product.code) === shopId);
 }
 
 export async function saveAdminProduct(input: z.infer<typeof productInputSchema>, shopId?: string) {
-  const { id, weight_kg: _weightKg, ...values } = input;
+  const {
+    id,
+    weight_kg: _weightKg,
+    description,
+    description_fr: descriptionFr,
+    description_en: descriptionEn,
+    ...values
+  } = input;
+  const descPayload = {
+    description: description ?? null,
+    description_fr: descriptionFr ?? null,
+    description_en: descriptionEn ?? null,
+  };
   const now = new Date().toISOString();
 
   if (!hasSupabaseAdminEnv()) {
@@ -129,8 +143,9 @@ export async function saveAdminProduct(input: z.infer<typeof productInputSchema>
       if (shopId && resolveProductOwnerShopId(existing.code) !== shopId) {
         throw new Error("لا يمكنك تعديل منتج تابع لمحل آخر");
       }
-      const updated: Product = { ...existing, ...values, updated_at: now };
+      const updated: Product = { ...existing, ...values, ...descPayload, updated_at: now };
       mockProducts[index] = updated;
+      saveProductDescriptions(updated.code, descPayload);
       if (shopId) {
         productShopOverrides.set(updated.code.toUpperCase(), shopId);
       }
@@ -139,11 +154,13 @@ export async function saveAdminProduct(input: z.infer<typeof productInputSchema>
     const created: Product = {
       id: crypto.randomUUID(),
       ...values,
+      ...descPayload,
       is_active: true,
       created_at: now,
       updated_at: now,
     };
     mockProducts.push(created);
+    saveProductDescriptions(created.code, descPayload);
     if (shopId) {
       productShopOverrides.set(created.code.toUpperCase(), shopId);
     }
@@ -174,10 +191,11 @@ export async function saveAdminProduct(input: z.infer<typeof productInputSchema>
     throw new Error("تعذر حفظ المنتج");
   }
   const saved = productSchema.parse(data);
+  saveProductDescriptions(saved.code, descPayload);
   if (shopId) {
     productShopOverrides.set(saved.code.toUpperCase(), shopId);
   }
-  return saved;
+  return attachProductDescriptions({ ...saved, ...descPayload });
 }
 
 export async function changeProductVisibility(id: string, isActive: boolean, shopId?: string) {

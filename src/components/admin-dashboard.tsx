@@ -695,6 +695,7 @@ export function AdminDashboard({
         product={posterProduct}
         shopId={session.shopId}
         shopName={session.shopName}
+        token={session.token}
         onOpenChange={(open) => !open && setPosterProduct(null)}
       />
       <BarcodeLabelDialog

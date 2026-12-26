@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { ProductCard } from "@/components/product-card";
 import { LanguageProvider } from "@/components/language-provider";
@@ -248,5 +249,167 @@ describe("VIP shops, continuous 30% referral discount, dual search bar & product
       globalThis.IntersectionObserver = prevIO;
       globalThis.ResizeObserver = prevRO;
     }
+  });
+
+  it("auto-dismisses mic error alert after 4s, allows manual X close, and clears on outside click or Escape", async () => {
+    const prevMediaDevices = navigator.mediaDevices;
+    const prevMediaRecorder = globalThis.MediaRecorder;
+
+    Object.defineProperty(navigator, "mediaDevices", {
+      configurable: true,
+      value: {
+        getUserMedia: vi.fn().mockRejectedValue(new Error("Permission denied")),
+      },
+    });
+    globalThis.MediaRecorder = class {} as unknown as typeof MediaRecorder;
+
+    vi.useFakeTimers();
+    try {
+      renderWithProviders(
+        <div>
+          <button type="button" data-testid="outside-area">
+            خارج البحث
+          </button>
+          <SmartMallSearchBar
+            shops={INITIAL_MALL_SHOPS}
+            products={SAMPLE_PRODUCTS}
+            queryValue=""
+            onQueryChange={vi.fn()}
+            onSelectShop={vi.fn()}
+            onSelectProduct={vi.fn()}
+          />
+        </div>,
+      );
+
+      const voiceBtn = screen.getByTestId("search-voice-btn");
+
+      // 1) Auto-dismisses after 4 seconds
+      await act(async () => {
+        fireEvent.click(voiceBtn);
+        await Promise.resolve();
+      });
+      expect(screen.getByTestId("smart-search-ai-error").textContent).toContain(
+        "يرجى السماح باستخدام الميكروفون",
+      );
+
+      act(() => {
+        vi.advanceTimersByTime(3900);
+      });
+      expect(screen.queryByTestId("smart-search-ai-error")).toBeTruthy();
+
+      act(() => {
+        vi.advanceTimersByTime(200);
+      });
+      expect(screen.queryByTestId("smart-search-ai-error")).toBeNull();
+
+      // 2) Dismisses immediately when clicking the small (X) button
+      await act(async () => {
+        fireEvent.click(voiceBtn);
+        await Promise.resolve();
+      });
+      expect(screen.getByTestId("smart-search-ai-error")).toBeTruthy();
+      fireEvent.click(screen.getByTestId("smart-search-ai-error-close"));
+      expect(screen.queryByTestId("smart-search-ai-error")).toBeNull();
+
+      // 3) Clears immediately on outside click and stays cleared on re-focus
+      await act(async () => {
+        fireEvent.click(voiceBtn);
+        await Promise.resolve();
+      });
+      expect(screen.getByTestId("smart-search-ai-error")).toBeTruthy();
+
+      fireEvent.mouseDown(screen.getByTestId("outside-area"));
+      expect(screen.queryByTestId("search-results-dropdown")).toBeNull();
+      expect(screen.queryByTestId("smart-search-ai-error")).toBeNull();
+
+      const input = screen.getByPlaceholderText("ابحث عن منتج، محل، أو بصورة...");
+      fireEvent.focus(input);
+      expect(screen.getByTestId("search-results-dropdown")).toBeTruthy();
+      expect(screen.queryByTestId("smart-search-ai-error")).toBeNull();
+
+      // 4) Clears immediately on Escape
+      await act(async () => {
+        fireEvent.click(voiceBtn);
+        await Promise.resolve();
+      });
+      expect(screen.getByTestId("smart-search-ai-error")).toBeTruthy();
+      fireEvent.keyDown(document, { key: "Escape" });
+      expect(screen.queryByTestId("search-results-dropdown")).toBeNull();
+      expect(screen.queryByTestId("smart-search-ai-error")).toBeNull();
+    } finally {
+      vi.useRealTimers();
+      Object.defineProperty(navigator, "mediaDevices", {
+        configurable: true,
+        value: prevMediaDevices,
+      });
+      globalThis.MediaRecorder = prevMediaRecorder;
+    }
+  });
+
+  it("shows all shops selling searched item & all matching pieces in dropdown, removes duplicate image button, and closes on X or outside click", () => {
+    const dressFromIstanbul: Product = {
+      ...SAMPLE_PRODUCTS[1]!,
+      id: "00000000-0000-4000-8000-000000000006",
+      code: "HH-06",
+      name: "فستان قميص كحلي",
+      sort_order: 6,
+    };
+
+    function ControlledSearch() {
+      const [query, setQuery] = useState("");
+      return (
+        <div>
+          <div data-testid="outside-blank-area">مساحة فارغة</div>
+          <SmartMallSearchBar
+            shops={INITIAL_MALL_SHOPS}
+            products={[...SAMPLE_PRODUCTS, dressFromIstanbul]}
+            queryValue={query}
+            onQueryChange={setQuery}
+            onSelectShop={vi.fn()}
+            onSelectProduct={vi.fn()}
+          />
+        </div>
+      );
+    }
+
+    renderWithProviders(<ControlledSearch />);
+
+    const input = screen.getByPlaceholderText("ابحث عن منتج، محل، أو بصورة...");
+
+    // Open quick suggestions
+    fireEvent.focus(input);
+    expect(screen.getByTestId("search-results-dropdown")).toBeTruthy();
+
+    // Duplicate "ابحث بصورة" button inside quick suggestions must NOT exist
+    expect(screen.queryByText("ابحث بصورة")).toBeNull();
+    // Main search bar camera button still exists
+    expect(screen.getByLabelText("البحث بالصورة أو الكاميرا")).toBeTruthy();
+
+    // 1) Closes when clicking the (X) button inside quick suggestions
+    fireEvent.click(screen.getByTestId("search-dropdown-close-btn"));
+    expect(screen.queryByTestId("search-results-dropdown")).toBeNull();
+
+    // 2) Re-open and close when clicking outside
+    fireEvent.focus(input);
+    expect(screen.getByTestId("search-results-dropdown")).toBeTruthy();
+    fireEvent.click(screen.getByTestId("outside-blank-area"));
+    expect(screen.queryByTestId("search-results-dropdown")).toBeNull();
+
+    // 3) Re-open and pick "فستان": shows ALL shops selling dresses + all matching dress items
+    fireEvent.focus(input);
+    fireEvent.click(screen.getByRole("button", { name: "فستان" }));
+    expect((input as HTMLInputElement).value).toBe("فستان");
+
+    const shopsSection = screen.getByTestId("search-matching-shops-section");
+    expect(shopsSection.textContent).toContain("دار هاجر للأزياء");
+    expect(shopsSection.textContent).toContain("بوتيك إسطنبول الراقي");
+
+    const productsSection = screen.getByTestId("search-matching-products-section");
+    expect(productsSection.textContent).toContain("فستان سهرة ساتان فاخر");
+    expect(productsSection.textContent).toContain("فستان قميص كحلي");
+
+    // 4) Can close results dropdown cleanly with X
+    fireEvent.click(screen.getByTestId("search-dropdown-close-btn"));
+    expect(screen.queryByTestId("search-results-dropdown")).toBeNull();
   });
 });

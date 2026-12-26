@@ -3,15 +3,22 @@ import { useServerFn } from "@tanstack/react-start";
 import {
   Camera,
   CheckCheck,
+  Languages,
   LoaderCircle,
   LogOut,
   MessageCircle,
   Send,
   ShieldCheck,
+  Sparkles,
   X,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { toast } from "sonner";
+import {
+  askBuyerAssistantWithGemini,
+  translateChatMessageWithGemini,
+  type BuyerAssistantResult,
+} from "@/lib/ai-chat.functions";
 import { formatPrice } from "@/lib/catalog";
 import {
   CUSTOMER_QUICK_REPLIES,
@@ -67,6 +74,8 @@ export function SellerChatDialog({
   const queryClient = useQueryClient();
   const getThreadFn = useServerFn(getCustomerChatThread);
   const sendLocalMessageFn = useServerFn(sendCustomerChatMessage);
+  const translateFn = useServerFn(translateChatMessageWithGemini);
+  const buyerAssistantFn = useServerFn(askBuyerAssistantWithGemini);
 
   const [localCustomerId, setLocalCustomerId] = useState("server-guest");
   const [localCustomerName, setLocalCustomerName] = useState("");
@@ -83,6 +92,10 @@ export function SellerChatDialog({
   const [zoomImageUrl, setZoomImageUrl] = useState<string | null>(null);
   const [shopLogoUrl, setShopLogoUrl] = useState<string | null>(null);
   const [confirmedInvoiceRefs, setConfirmedInvoiceRefs] = useState<string[]>([]);
+  const [translatedByMsgId, setTranslatedByMsgId] = useState<Record<string, string>>({});
+  const [translatingMsgId, setTranslatingMsgId] = useState<string | null>(null);
+  const [assistantLoading, setAssistantLoading] = useState(false);
+  const [assistantReply, setAssistantReply] = useState<BuyerAssistantResult | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -310,6 +323,43 @@ export function SellerChatDialog({
     handleSend();
   };
 
+  const handleTranslateMessage = async (msgId: string, text: string) => {
+    if (!text.trim() || translatingMsgId) return;
+    setTranslatingMsgId(msgId);
+    try {
+      const res = await translateFn({ data: { text, targetLocale: locale } });
+      setTranslatedByMsgId((prev) => ({ ...prev, [msgId]: res.translatedText }));
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "تعذر ترجمة الرسالة حالياً");
+    } finally {
+      setTranslatingMsgId(null);
+    }
+  };
+
+  const handleAskBuyerAssistant = async (overrideQuestion?: string) => {
+    const q = (overrideQuestion ?? draft).trim() || "أعطني ملخصاً عن هذا المنتج والتوصيل والسعر";
+    if (assistantLoading) return;
+    setAssistantLoading(true);
+    setAssistantReply(null);
+    try {
+      const res = await buyerAssistantFn({
+        data: {
+          shopName,
+          ...(product?.code ? { productCode: product.code } : {}),
+          ...(product?.name ? { productName: product.name } : {}),
+          ...(typeof product?.unitPrice === "number" ? { productPrice: product.unitPrice } : {}),
+          question: q,
+          locale,
+        },
+      });
+      setAssistantReply(res);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "تعذر تشغيل المساعد الذكي حالياً");
+    } finally {
+      setAssistantLoading(false);
+    }
+  };
+
   const handleAuthSubmit = async (event: FormEvent) => {
     event.preventDefault();
     setAuthError(null);
@@ -381,21 +431,23 @@ export function SellerChatDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         dir={dir}
-        className="flex max-h-[86dvh] w-[calc(100%-1rem)] max-w-md flex-col gap-0 overflow-hidden rounded-3xl border-gold/45 bg-background p-0 shadow-2xl sm:max-h-[90dvh]"
+        className="flex h-[min(86dvh,700px)] max-h-[86dvh] w-[calc(100%-1rem)] max-w-md flex-col gap-0 overflow-hidden rounded-3xl border-gold/45 bg-background p-0 shadow-2xl sm:h-[min(88dvh,720px)] sm:max-h-[90dvh]"
       >
         {/* Header */}
         <DialogHeader className="shrink-0 border-b border-gold/30 bg-ink px-4 py-3.5 text-start text-champagne">
           <div className="flex items-center gap-3 ps-6">
-            <div className="relative grid size-11 shrink-0 place-items-center overflow-hidden rounded-full border-2 border-gold bg-ink text-base font-extrabold text-champagne">
-              {shopLogoUrl ? (
-                <img src={shopLogoUrl} alt={shopName} className="size-full object-cover" />
-              ) : (
-                <span>{getShopInitial(shopName)}</span>
-              )}
+            <div className="relative shrink-0">
+              <div className="grid size-11 place-items-center overflow-hidden rounded-full border-2 border-gold bg-ink text-base font-extrabold text-champagne">
+                {shopLogoUrl ? (
+                  <img src={shopLogoUrl} alt={shopName} className="size-full object-cover" />
+                ) : (
+                  <span>{getShopInitial(shopName)}</span>
+                )}
+              </div>
               {sellerUnreadCount > 0 && (
                 <span
                   data-testid="chat-header-unread-badge"
-                  className="absolute -end-0.5 -top-0.5 grid h-4.5 min-w-4.5 place-items-center rounded-full bg-red-600 px-1 text-[9px] font-extrabold text-white ring-2 ring-ink tabular-nums"
+                  className="absolute -end-1 -top-1 grid h-4.5 min-w-4.5 place-items-center rounded-full bg-red-600 px-1 text-[9px] font-extrabold text-white ring-2 ring-ink tabular-nums"
                 >
                   {sellerUnreadCount}
                 </span>
@@ -656,17 +708,17 @@ export function SellerChatDialog({
         ) : (
           <>
             {/* Messages Area */}
-            <div className="flex min-h-[240px] flex-1 flex-col gap-2.5 overflow-y-auto bg-muted/25 px-4 py-4">
+            <div className="flex min-h-0 flex-1 flex-col gap-2.5 overflow-y-auto bg-muted/25 px-4 py-3">
               {threadQuery.isLoading ? (
                 <div className="flex flex-1 items-center justify-center">
                   <LoaderCircle className="size-6 animate-spin text-gold" />
                 </div>
               ) : messages.length === 0 ? (
-                <div className="flex flex-1 flex-col items-center justify-center py-6 text-center">
-                  <span className="grid size-12 place-items-center rounded-full border border-gold/40 bg-champagne/25">
-                    <MessageCircle className="size-6 text-gold" />
+                <div className="flex flex-1 flex-col items-center justify-center py-3 text-center">
+                  <span className="grid size-11 place-items-center rounded-full border border-gold/40 bg-champagne/25">
+                    <MessageCircle className="size-5 text-gold" />
                   </span>
-                  <p className="mt-3 text-xs font-bold text-ink">
+                  <p className="mt-2.5 text-xs font-bold text-ink">
                     {t("chatStartWith")} «{shopName}»
                   </p>
                   <p className="mt-1 max-w-xs text-[11px] leading-5 text-muted-foreground">
@@ -727,10 +779,30 @@ export function SellerChatDialog({
                           {msg.text && (
                             <p className="whitespace-pre-wrap break-words px-0.5">{msg.text}</p>
                           )}
+                          {!isCustomer && msg.text && translatedByMsgId[msg.id] && (
+                            <p className="mt-1.5 border-t border-gold/25 pt-1.5 text-[11px] font-medium text-ink">
+                              {translatedByMsgId[msg.id]}
+                            </p>
+                          )}
                         </div>
                       )}
-                      <span className="mt-1 flex items-center gap-1 px-1 text-[10px] text-muted-foreground tabular-nums">
+                      <span className="mt-1 flex items-center gap-1.5 px-1 text-[10px] text-muted-foreground tabular-nums">
                         <span>{formatChatTime(msg.createdAt)}</span>
+                        {!isCustomer && msg.text && !invoice && (
+                          <button
+                            type="button"
+                            disabled={translatingMsgId === msg.id}
+                            onClick={() => void handleTranslateMessage(msg.id, msg.text)}
+                            className="inline-flex items-center gap-0.5 font-bold text-gold hover:underline disabled:opacity-50"
+                          >
+                            {translatingMsgId === msg.id ? (
+                              <LoaderCircle className="size-3 animate-spin" />
+                            ) : (
+                              <Languages className="size-3" />
+                            )}
+                            <span>{translatedByMsgId[msg.id] ? "مترجمة" : "ترجمة"}</span>
+                          </button>
+                        )}
                         {isCustomer && (
                           <CheckCheck
                             data-testid="message-read-receipt"
@@ -775,18 +847,85 @@ export function SellerChatDialog({
             )}
 
             {/* Composer with Quick Replies & Photo Attachment */}
-            <div className="shrink-0 space-y-2 border-t border-gold/30 bg-card px-3.5 pb-[max(1.75rem,calc(env(safe-area-inset-bottom)+1rem))] pt-3 shadow-[0_-8px_20px_rgba(0,0,0,0.06)] sm:p-4 sm:pb-5">
-              <div className="scrollbar-none flex items-center gap-1.5 overflow-x-auto pb-1 text-nowrap">
-                {CUSTOMER_QUICK_REPLIES.map((replyText) => (
-                  <button
-                    key={replyText}
-                    type="button"
-                    onClick={() => setDraft(replyText)}
-                    className="inline-flex shrink-0 items-center rounded-full border border-gold/40 bg-champagne/30 px-3 py-1 text-[11px] font-bold text-ink transition hover:bg-gold/25 active:scale-95"
-                  >
-                    {replyText}
-                  </button>
-                ))}
+            <div className="shrink-0 space-y-2 border-t border-gold/30 bg-card px-3 pb-[max(0.875rem,env(safe-area-inset-bottom))] pt-2.5 shadow-[0_-8px_20px_rgba(0,0,0,0.06)] sm:p-4 sm:pb-4">
+              {(assistantLoading || assistantReply) && (
+                <div
+                  data-testid="chat-ai-assistant-box"
+                  className="max-h-36 overflow-y-auto rounded-2xl border border-gold/45 bg-champagne/20 p-2.5 text-xs"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="flex items-center gap-1.5 text-[11px] font-extrabold text-ink">
+                      <Sparkles className="size-3.5 text-gold" />
+                      <span>رد المساعد الذكي للمول</span>
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setAssistantReply(null)}
+                      aria-label="إغلاق"
+                      className="grid size-5 place-items-center rounded-full bg-ink/10 text-ink hover:bg-ink/20"
+                    >
+                      <X className="size-3" />
+                    </button>
+                  </div>
+                  {assistantLoading ? (
+                    <p className="mt-1.5 flex items-center gap-1.5 text-[11px] text-muted-foreground">
+                      <LoaderCircle className="size-3.5 animate-spin text-gold" />
+                      <span>جارٍ تجهيز الإجابة الفورية من بيانات المنتج...</span>
+                    </p>
+                  ) : (
+                    assistantReply && (
+                      <>
+                        <p className="mt-1.5 whitespace-pre-wrap text-[11px] leading-5 text-foreground">
+                          {assistantReply.answer}
+                        </p>
+                        {assistantReply.suggestedFollowUps.length > 0 && (
+                          <div className="mt-2 flex flex-wrap gap-1.5">
+                            {assistantReply.suggestedFollowUps.map((followUp) => (
+                              <button
+                                key={followUp}
+                                type="button"
+                                onClick={() => void handleAskBuyerAssistant(followUp)}
+                                className="rounded-full border border-gold/40 bg-background px-2.5 py-0.5 text-[10px] font-bold text-ink hover:bg-gold/20"
+                              >
+                                {followUp}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </>
+                    )
+                  )}
+                </div>
+              )}
+
+              <div className="space-y-1.5">
+                <button
+                  type="button"
+                  disabled={assistantLoading}
+                  data-testid="chat-ask-ai-btn"
+                  onClick={() => void handleAskBuyerAssistant()}
+                  className="flex w-full items-center justify-center gap-1.5 rounded-full border border-gold bg-ink px-4 py-1.5 text-[11px] font-extrabold text-champagne shadow-xs transition hover:bg-ink/90 active:scale-[0.99] disabled:opacity-50"
+                >
+                  {assistantLoading ? (
+                    <LoaderCircle className="size-3.5 animate-spin text-gold" />
+                  ) : (
+                    <Sparkles className="size-3.5 text-gold" />
+                  )}
+                  <span>مساعد ذكي</span>
+                </button>
+
+                <div className="grid grid-cols-2 gap-1.5">
+                  {CUSTOMER_QUICK_REPLIES.map((replyText) => (
+                    <button
+                      key={replyText}
+                      type="button"
+                      onClick={() => setDraft(replyText)}
+                      className="flex items-center justify-center rounded-full border border-gold/40 bg-champagne/30 px-2.5 py-1 text-center text-[11px] font-bold leading-tight text-ink transition hover:bg-gold/25 active:scale-95"
+                    >
+                      {replyText}
+                    </button>
+                  ))}
+                </div>
               </div>
 
               {pendingImage && (
@@ -829,12 +968,12 @@ export function SellerChatDialog({
                   onClick={() => fileInputRef.current?.click()}
                   aria-label="إرسال صورة"
                   title="إرسال صورة أو التقاط صورة"
-                  className="grid size-11 shrink-0 place-items-center rounded-full border-2 border-gold/55 bg-champagne/25 text-ink transition hover:bg-champagne/50 active:scale-95 disabled:opacity-50"
+                  className="grid size-10 shrink-0 place-items-center rounded-full border-2 border-gold/55 bg-champagne/25 text-ink transition hover:bg-champagne/50 active:scale-95 disabled:opacity-50 sm:size-11"
                 >
                   {preparingImage ? (
-                    <LoaderCircle className="size-5 animate-spin text-gold" />
+                    <LoaderCircle className="size-4.5 animate-spin text-gold sm:size-5" />
                   ) : (
-                    <Camera className="size-5 text-gold" />
+                    <Camera className="size-4.5 text-gold sm:size-5" />
                   )}
                 </button>
                 <Input
@@ -850,13 +989,13 @@ export function SellerChatDialog({
                   placeholder={t("chatPlaceholder")}
                   aria-label={t("chatPlaceholder")}
                   disabled={sendMutation.isPending}
-                  className="h-11 min-w-0 flex-1 rounded-full border-2 border-gold/50 bg-background px-4 text-base text-foreground placeholder:text-muted-foreground focus-visible:border-gold focus-visible:ring-gold/30 sm:text-xs"
+                  className="h-10 min-w-0 flex-1 rounded-full border-2 border-gold/50 bg-background px-3.5 text-base text-foreground placeholder:text-muted-foreground focus-visible:border-gold focus-visible:ring-gold/30 sm:h-11 sm:px-4 sm:text-xs"
                 />
                 <Button
                   type="submit"
                   disabled={!canSend}
                   aria-label={t("chatSendBtn")}
-                  className="h-11 shrink-0 gap-1.5 rounded-full border-2 border-gold bg-ink px-4 text-xs font-extrabold text-champagne shadow-md transition hover:bg-ink/90 active:scale-95 disabled:opacity-50"
+                  className="h-10 shrink-0 gap-1.5 rounded-full border-2 border-gold bg-ink px-3.5 text-xs font-extrabold text-champagne shadow-md transition hover:bg-ink/90 active:scale-95 disabled:opacity-50 sm:h-11 sm:px-4"
                 >
                   {sendMutation.isPending ? (
                     <LoaderCircle className="size-4 animate-spin text-gold" />

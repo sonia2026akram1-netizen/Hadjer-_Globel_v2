@@ -3376,3 +3376,20 @@ export function localizeProductName(
   }
   return product.name;
 }
+
+export function localizeProductDescription(
+  product: {
+    description?: string | null;
+    description_fr?: string | null;
+    description_en?: string | null;
+  },
+  locale: AppLocale,
+): string {
+  if (locale === "fr" && product.description_fr?.trim()) {
+    return product.description_fr.trim();
+  }
+  if (locale === "en" && product.description_en?.trim()) {
+    return product.description_en.trim();
+  }
+  return product.description?.trim() ?? "";
+}

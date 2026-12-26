@@ -1,6 +1,15 @@
 import { useMutation } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { AlertTriangle, Printer, Receipt, RefreshCw, Sheet, Tag, Truck } from "lucide-react";
+import {
+  AlertTriangle,
+  FileText,
+  Printer,
+  Receipt,
+  RefreshCw,
+  Sheet,
+  Tag,
+  Truck,
+} from "lucide-react";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import {
@@ -9,12 +18,14 @@ import {
   updateOrderStatusAuthorized,
 } from "@/lib/commerce.functions";
 import type { TrackingRecord } from "@/lib/commerce-shared";
+import { INVOICE_COPY, buildOfficialInvoiceFromTracking } from "@/lib/official-invoice";
 import { CORE_ORDER_STATUSES, type ShipmentStatus } from "@/lib/shipping";
 import { localizeOrderSource, localizeShipmentStatus } from "@/lib/translations";
 import { cn } from "@/lib/utils";
 import { BonDeVenteDialog } from "./bon-de-vente-dialog";
 import { BordereauDialog } from "./bordereau-dialog";
 import { useLanguage } from "./language-provider";
+import { PrintableInvoiceDialog } from "./printable-invoice-dialog";
 import { Button } from "./ui/button";
 
 export function AdminOrdersWorkbench({
@@ -37,6 +48,7 @@ export function AdminOrdersWorkbench({
   const [loading, setLoading] = useState(true);
   const [selected, setSelected] = useState<string[]>([]);
   const [bonOrder, setBonOrder] = useState<string | null>(null);
+  const [invoiceOrder, setInvoiceOrder] = useState<TrackingRecord | null>(null);
   const [bordereauOrders, setBordereauOrders] = useState<TrackingRecord[]>([]);
   const [bordereauOpen, setBordereauOpen] = useState(false);
 
@@ -252,6 +264,15 @@ export function AdminOrdersWorkbench({
                     <Button
                       type="button"
                       size="sm"
+                      onClick={() => setInvoiceOrder(order)}
+                      data-testid={`admin-invoice-btn-${order.order_number}`}
+                      className="h-9 rounded-full border border-gold bg-champagne/30 px-4 text-xs font-bold text-ink hover:bg-champagne/60"
+                    >
+                      <FileText className="size-3.5 text-gold" /> {INVOICE_COPY[locale].triggerBtn}
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
                       onClick={() => setBonOrder(order.order_number)}
                       className="h-9 rounded-full border border-gold/55 bg-ink px-4 text-xs font-bold text-champagne"
                     >
@@ -308,6 +329,12 @@ export function AdminOrdersWorkbench({
         open={bordereauOpen}
         orders={bordereauOrders}
         onOpenChange={setBordereauOpen}
+      />
+
+      <PrintableInvoiceDialog
+        open={Boolean(invoiceOrder)}
+        invoice={invoiceOrder ? buildOfficialInvoiceFromTracking(invoiceOrder, locale) : null}
+        onOpenChange={(open) => !open && setInvoiceOrder(null)}
       />
     </div>
   );

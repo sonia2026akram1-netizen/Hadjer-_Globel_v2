@@ -3,7 +3,12 @@ import { Suspense, lazy, useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { getCategoryLabel, type Product } from "@/lib/catalog-core";
 import { getProductShop, type MallShop, type PavilionId } from "@/lib/mall";
-import { localizeCategory, localizePavilion, localizeShop } from "@/lib/translations";
+import {
+  localizeCategory,
+  localizePavilion,
+  localizeProductName,
+  localizeShop,
+} from "@/lib/translations";
 import { useLanguage } from "./language-provider";
 import { ProductCard } from "./product-card";
 import { SmartMallSearchBar } from "./smart-mall-search";
@@ -111,6 +116,7 @@ export function CatalogSection({
   const visible = filtered.slice(0, visibleCount);
   const activeShopPavilion = activeShop ? localizePavilion(activeShop.pavilion, locale) : null;
   const [chatShopOpen, setChatShopOpen] = useState(false);
+  const [chatProduct, setChatProduct] = useState<Product | null>(null);
 
   return (
     <section id="catalog" className="mx-auto max-w-7xl px-4 py-8 sm:px-8 sm:py-12">
@@ -222,6 +228,7 @@ export function CatalogSection({
               product={product}
               shop={getProductShop(product.code, shops)}
               onOpen={() => setSelected(product)}
+              onChat={() => setChatProduct(product)}
             />
           ))}
         </div>
@@ -282,6 +289,27 @@ export function CatalogSection({
           />
         </Suspense>
       )}
+      {chatProduct &&
+        (() => {
+          const productShopRaw = getProductShop(chatProduct.code, shops);
+          const productShop = productShopRaw ? localizeShop(productShopRaw, locale) : null;
+          return (
+            <Suspense fallback={null}>
+              <SellerChatDialog
+                open={Boolean(chatProduct)}
+                onOpenChange={(open) => !open && setChatProduct(null)}
+                shopId={productShop?.id ?? activeShop?.id ?? "dar-hadjer-dz"}
+                shopName={productShop?.name ?? activeShop?.name ?? t("mallBrandName")}
+                product={{
+                  code: chatProduct.code,
+                  name: localizeProductName(chatProduct, locale),
+                  image: chatProduct.images[0] ?? "",
+                  unitPrice: chatProduct.unit_price,
+                }}
+              />
+            </Suspense>
+          );
+        })()}
     </section>
   );
 }

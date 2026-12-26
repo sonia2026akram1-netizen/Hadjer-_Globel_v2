@@ -3,11 +3,17 @@ import { useServerFn } from "@tanstack/react-start";
 import {
   Ban,
   BarChart3,
+  Copy,
   Download,
+  ExternalLink,
+  Globe2,
+  LoaderCircle,
+  MessageCircle,
   RefreshCw,
   Save,
   ShieldCheck,
   ShoppingCart,
+  Sparkles,
   Trash2,
   TrendingUp,
 } from "lucide-react";
@@ -21,6 +27,13 @@ import {
   saveAdminPixels,
   unblockAdminPhone,
 } from "@/lib/admin.functions";
+import {
+  analyzeMarketTrendsWithGemini,
+  draftAbandonedCartMessageWithGemini,
+  generateBusinessInsightsWithGemini,
+  type BusinessInsightsResult,
+  type MarketTrendsResult,
+} from "@/lib/ai-advisor.functions";
 import { buildArabicCsv, downloadCsvFile } from "@/lib/csv";
 import { formatMarketPrice } from "@/lib/pricing";
 import { localizeCategory, localizeShipmentStatus } from "@/lib/translations";
@@ -48,6 +61,9 @@ export function AdminOperationsPanel({
   const unblockFn = useServerFn(unblockAdminPhone);
   const deleteCartFn = useServerFn(removeAdminAbandonedCart);
   const savePixelsFn = useServerFn(saveAdminPixels);
+  const insightsFn = useServerFn(generateBusinessInsightsWithGemini);
+  const marketTrendsFn = useServerFn(analyzeMarketTrendsWithGemini);
+  const recoverCartFn = useServerFn(draftAbandonedCartMessageWithGemini);
 
   const [data, setData] = useState<OperationsData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -60,8 +76,77 @@ export function AdminOperationsPanel({
   const [metaPixelId, setMetaPixelId] = useState("");
   const [tiktokPixelId, setTiktokPixelId] = useState("");
   const [searchInv, setSearchInv] = useState("");
+  const [insightsLoading, setInsightsLoading] = useState(false);
+  const [insights, setInsights] = useState<BusinessInsightsResult | null>(null);
+  const [trendTopic, setTrendTopic] = useState("");
+  const [trendsLoading, setTrendsLoading] = useState(false);
+  const [trends, setTrends] = useState<MarketTrendsResult | null>(null);
+  const [recoveringCartId, setRecoveringCartId] = useState<string | null>(null);
+  const [cartDrafts, setCartDrafts] = useState<Record<string, string>>({});
 
   const fmtDzdPrice = (val: number) => formatMarketPrice(val, "DZD", locale);
+
+  const handleGenerateInsights = async () => {
+    if (insightsLoading) return;
+    setInsightsLoading(true);
+    try {
+      const res = await insightsFn({ data: { token, locale } });
+      setInsights(res);
+      toast.success("تم تجهيز تقرير المستشار الذكي بنجاح");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "تعذر تحليل تقارير المتجر حالياً");
+    } finally {
+      setInsightsLoading(false);
+    }
+  };
+
+  const handleAnalyzeMarketTrends = async () => {
+    if (trendsLoading) return;
+    setTrendsLoading(true);
+    try {
+      const res = await marketTrendsFn({
+        data: {
+          token,
+          ...(trendTopic.trim() ? { topic: trendTopic.trim() } : {}),
+          locale,
+        },
+      });
+      setTrends(res);
+      toast.success("تم تحديث رادار اتجاهات السوق من بحث جوجل الحي");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "تعذر جلب اتجاهات السوق حالياً");
+    } finally {
+      setTrendsLoading(false);
+    }
+  };
+
+  const handleDraftCartRecovery = async (cartId: string) => {
+    if (recoveringCartId) return;
+    setRecoveringCartId(cartId);
+    try {
+      const res = await recoverCartFn({ data: { token, cartId } });
+      setCartDrafts((prev) => ({ ...prev, [cartId]: res.message }));
+      toast.success("تمت صياغة رسالة الاسترجاع عبر واتساب");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "تعذر صياغة رسالة الاسترجاع حالياً");
+    } finally {
+      setRecoveringCartId(null);
+    }
+  };
+
+  const handleCopyMessage = async (text: string) => {
+    try {
+      await navigator.clipboard?.writeText(text);
+      toast.success("تم نسخ الرسالة بنجاح");
+    } catch {
+      toast.info("يرجى نسخ الرسالة يدوياً");
+    }
+  };
+
+  const buildSafeWaUrl = (phone: string, text: string): string => {
+    const digits = phone.replace(/\D/g, "");
+    return `https://wa.me/${digits}?text=${encodeURIComponent(text)}`;
+  };
 
   const loadData = async () => {
     setLoading(true);
@@ -411,6 +496,56 @@ export function AdminOperationsPanel({
                       .map((item) => `${item.name} (${item.total_pieces} ${t("pieceUnitWord")})`)
                       .join(" · ")}
                   </p>
+
+                  <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-gold/20 pt-2.5">
+                    <Button
+                      type="button"
+                      size="sm"
+                      disabled={recoveringCartId === cart.id}
+                      data-testid={`cart-ai-recover-${cart.id}`}
+                      onClick={() => void handleDraftCartRecovery(cart.id)}
+                      className="h-8 gap-1.5 rounded-full border border-gold bg-ink px-3 text-[11px] font-bold text-champagne hover:bg-ink/90 disabled:opacity-50"
+                    >
+                      {recoveringCartId === cart.id ? (
+                        <LoaderCircle className="size-3.5 animate-spin text-gold" />
+                      ) : (
+                        <Sparkles className="size-3.5 text-gold" />
+                      )}
+                      <span>صياغة رسالة استرجاع ذكية</span>
+                    </Button>
+                  </div>
+
+                  {cartDrafts[cart.id] && (
+                    <div className="mt-2.5 space-y-2 rounded-xl border border-gold/35 bg-background p-2.5">
+                      <textarea
+                        rows={4}
+                        value={cartDrafts[cart.id]}
+                        onChange={(e) =>
+                          setCartDrafts((prev) => ({ ...prev, [cart.id]: e.target.value }))
+                        }
+                        className="w-full resize-none rounded-lg border border-border bg-card p-2 text-[11px] leading-5 text-foreground focus:border-gold focus:outline-none"
+                      />
+                      <div className="flex flex-wrap gap-2">
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={() => void handleCopyMessage(cartDrafts[cart.id] ?? "")}
+                          className="h-7 gap-1 rounded-full border-gold/45 px-3 text-[10px] font-bold"
+                        >
+                          <Copy className="size-3 text-gold" /> نسخ الرسالة
+                        </Button>
+                        <a
+                          href={buildSafeWaUrl(cart.phone, cartDrafts[cart.id] ?? "")}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex h-7 items-center gap-1 rounded-full bg-[#1f8a4c] px-3 text-[10px] font-bold text-white hover:opacity-90"
+                        >
+                          <MessageCircle className="size-3" /> إرسال عبر واتساب
+                        </a>
+                      </div>
+                    </div>
+                  )}
                 </div>
               ))}
             </div>
@@ -475,6 +610,187 @@ export function AdminOperationsPanel({
           </p>
         </div>
       </div>
+
+      {/* Gemini AI Business & Restock Advisor */}
+      <section className="rounded-2xl border border-gold/45 bg-gradient-to-l from-champagne/25 via-champagne/10 to-card p-4 shadow-sm sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 className="flex items-center gap-2 text-sm font-extrabold text-ink">
+              <Sparkles className="size-4 text-gold" />
+              <span>مستشار المبيعات والتسعير الذكي بـ Gemini</span>
+            </h3>
+            <p className="mt-0.5 text-[11px] text-muted-foreground">
+              يحلل مؤشرات الأرباح والمخزون والسلات المتروكة لتقديم توصيات عملية لإعادة التزويد
+              وزيادة المبيعات.
+            </p>
+          </div>
+          <Button
+            type="button"
+            size="sm"
+            disabled={insightsLoading}
+            data-testid="advisor-generate-btn"
+            onClick={() => void handleGenerateInsights()}
+            className="h-9 gap-1.5 rounded-full border border-gold bg-ink px-4 text-xs font-extrabold text-champagne hover:bg-ink/90 disabled:opacity-50"
+          >
+            {insightsLoading ? (
+              <LoaderCircle className="size-3.5 animate-spin text-gold" />
+            ) : (
+              <Sparkles className="size-3.5 text-gold" />
+            )}
+            <span>{insights ? "تحديث التحليل الذكي" : "تحليل الأداء والمخزون"}</span>
+          </Button>
+        </div>
+
+        {insights && (
+          <div data-testid="advisor-insights-box" className="mt-4 space-y-3.5">
+            {insights.executiveSummary && (
+              <div className="rounded-xl border border-gold/35 bg-background/90 p-3.5">
+                <p className="text-[10px] font-extrabold text-gold">الملخص التنفيذي</p>
+                <p className="mt-1 text-xs leading-6 text-foreground">
+                  {insights.executiveSummary}
+                </p>
+              </div>
+            )}
+
+            <div className="grid gap-3 md:grid-cols-2">
+              {insights.restockAlerts.length > 0 && (
+                <div className="space-y-2 rounded-xl border border-gold/30 bg-background/90 p-3.5">
+                  <p className="text-[11px] font-extrabold text-ink">تنبيهات إعادة التزويد</p>
+                  <ul className="space-y-2">
+                    {insights.restockAlerts.map((alert) => (
+                      <li
+                        key={alert.code}
+                        className="rounded-lg border border-gold/25 bg-card p-2.5 text-[11px]"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="truncate font-bold text-ink">{alert.name}</span>
+                          <span
+                            className={cn(
+                              "shrink-0 rounded-full px-2 py-0.5 text-[9px] font-extrabold",
+                              alert.priority === "high"
+                                ? "bg-destructive/15 text-destructive"
+                                : "bg-champagne/40 text-ink",
+                            )}
+                          >
+                            {alert.priority === "high" ? "أولوية عالية" : "متابعة"}
+                          </span>
+                        </div>
+                        <p dir="ltr" className="mt-0.5 text-start font-mono text-[10px] text-gold">
+                          {alert.code}
+                        </p>
+                        <p className="mt-1 text-[10px] leading-4 text-muted-foreground">
+                          {alert.reason}
+                        </p>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              <div className="space-y-3">
+                {insights.pricingAndBundleTips.length > 0 && (
+                  <div className="space-y-1.5 rounded-xl border border-gold/30 bg-background/90 p-3.5">
+                    <p className="text-[11px] font-extrabold text-ink">توصيات التسعير والباقات</p>
+                    <ul className="space-y-1.5 text-[11px] leading-5 text-foreground">
+                      {insights.pricingAndBundleTips.map((tip) => (
+                        <li key={tip} className="flex items-start gap-1.5">
+                          <span className="text-gold">✦</span>
+                          <span>{tip}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
+                {insights.actionChecklist.length > 0 && (
+                  <div className="space-y-1.5 rounded-xl border border-gold/30 bg-ink p-3.5 text-champagne">
+                    <p className="text-[11px] font-extrabold text-gold">خطة عمل فورية اليوم</p>
+                    <ul className="space-y-1.5 text-[11px] leading-5">
+                      {insights.actionChecklist.map((step) => (
+                        <li key={step} className="flex items-start gap-1.5">
+                          <span className="text-gold">✓</span>
+                          <span>{step}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+      </section>
+
+      {/* Google Search Grounding: Market Trends & Price Radar */}
+      <section className="rounded-2xl border border-gold/45 bg-card p-4 shadow-sm sm:p-5">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h3 className="flex items-center gap-2 text-sm font-extrabold text-ink">
+              <Globe2 className="size-4 text-gold" />
+              <span>رادار اتجاهات السوق والأسعار (بحث جوجل الحي)</span>
+            </h3>
+            <p className="mt-0.5 text-[11px] text-muted-foreground">
+              يقارن صيحات الموسم وأسعار السوق الفعلية عبر الويب مباشرة لمساعدتك على التسعير الذكي
+              وتوسيع تشكيلتك.
+            </p>
+          </div>
+        </div>
+        <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+          <Input
+            value={trendTopic}
+            onChange={(event) => setTrendTopic(event.target.value)}
+            placeholder="مثال: قفاطين سهرة جزائرية 2026 أو ملابس أطفال شتوية..."
+            className="h-9 flex-1 text-xs"
+            data-testid="market-trends-input"
+          />
+          <Button
+            type="button"
+            size="sm"
+            disabled={trendsLoading}
+            data-testid="market-trends-btn"
+            onClick={() => void handleAnalyzeMarketTrends()}
+            className="h-9 shrink-0 gap-1.5 rounded-full border border-gold bg-ink px-4 text-xs font-extrabold text-champagne hover:bg-ink/90"
+          >
+            {trendsLoading ? (
+              <LoaderCircle className="size-3.5 animate-spin text-gold" />
+            ) : (
+              <Globe2 className="size-3.5 text-gold" />
+            )}
+            <span>{trendsLoading ? "جارٍ البحث..." : "رصد السوق والأسعار"}</span>
+          </Button>
+        </div>
+
+        {trends && (
+          <div
+            data-testid="market-trends-result"
+            className="mt-4 space-y-3 rounded-xl border border-gold/30 bg-champagne/10 p-3.5"
+          >
+            <p className="text-[10px] font-extrabold text-gold">نتيجة الرصد لـ: {trends.query}</p>
+            <div className="whitespace-pre-line text-xs leading-6 text-foreground">
+              {trends.report}
+            </div>
+            {trends.sources.length > 0 && (
+              <div className="border-t border-gold/25 pt-2.5">
+                <p className="mb-1.5 text-[10px] font-extrabold text-ink">المصادر من بحث جوجل:</p>
+                <div className="flex flex-wrap gap-1.5">
+                  {trends.sources.map((src) => (
+                    <a
+                      key={src.url}
+                      href={src.url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex max-w-full items-center gap-1 rounded-full border border-gold/40 bg-background px-2.5 py-1 text-[10px] font-semibold text-ink hover:border-gold hover:bg-champagne/30"
+                    >
+                      <ExternalLink className="size-3 shrink-0 text-gold" />
+                      <span className="truncate max-w-[200px]">{src.title}</span>
+                    </a>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+      </section>
 
       {Object.keys(data.report.summary.revenueByCurrency).length > 0 && (
         <div className="rounded-2xl border border-gold/35 bg-ink p-4 text-champagne">

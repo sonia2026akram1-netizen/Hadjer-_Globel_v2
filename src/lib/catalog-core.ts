@@ -130,6 +130,10 @@ export type OrderReceipt = {
   intl_shipping_method?: "qoffa_traveler" | "intl_cargo" | undefined;
   intl_payment_method?: "intl_card" | "mall_escrow" | undefined;
   intl_payment_method_label?: string | undefined;
+  seller_shop_name?: string | undefined;
+  seller_commercial_register?: string | undefined;
+  seller_phone?: string | undefined;
+  seller_city?: string | undefined;
 };
 
 export const wilayas = ALGERIA_69_WILAYAS;

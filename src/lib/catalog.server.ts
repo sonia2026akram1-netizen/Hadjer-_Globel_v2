@@ -47,6 +47,7 @@ import {
   recordOrderPhonePlaced,
 } from "./operations-store.server";
 import { commerceRepo, resolveOrderShopId } from "./commerce-repository.server";
+import { attachProductDescriptions } from "./product-descriptions.server";
 import { buildSheetsPayloadFromReceipt, postOrderToGoogleSheets } from "./sheets.server";
 
 function getPublicClient() {
@@ -72,7 +73,9 @@ function getPublicClient() {
 export async function fetchPublicProducts(): Promise<Product[]> {
   if (!hasSupabasePublicEnv()) {
     console.warn("[AI Studio] Supabase not configured — serving in-memory catalog");
-    return sortProducts(mockProducts.filter((product) => product.is_active));
+    return sortProducts(mockProducts.filter((product) => product.is_active)).map(
+      attachProductDescriptions,
+    );
   }
 
   const { data, error } = await getPublicClient()
@@ -90,7 +93,8 @@ export async function fetchPublicProducts(): Promise<Product[]> {
   return productSchema
     .array()
     .parse(data ?? [])
-    .map(normalizeProductImages);
+    .map(normalizeProductImages)
+    .map(attachProductDescriptions);
 }
 
 export async function placeOrder(input: z.infer<typeof orderInputSchema>): Promise<OrderReceipt> {
@@ -352,8 +356,15 @@ export async function placeOrder(input: z.infer<typeof orderInputSchema>): Promi
       "system",
       shopId,
     );
+    const orderShop = commerceRepo.getShop(shopId);
     receipt.source = orderSource;
     receipt.facture_number = invoice.factureNumber;
+    if (orderShop) {
+      receipt.seller_shop_name = orderShop.name;
+      receipt.seller_commercial_register = orderShop.commercialRegister;
+      receipt.seller_phone = orderShop.phone;
+      receipt.seller_city = orderShop.city;
+    }
     commerceRepo.recordAttribution(receipt.order_number, orderSource, shopId);
 
     const productByCode = new Map(products.map((p) => [p.code.toUpperCase(), p]));
@@ -431,8 +442,15 @@ export async function placeOrder(input: z.infer<typeof orderInputSchema>): Promi
     "system",
     shopId,
   );
+  const orderShop = commerceRepo.getShop(shopId);
   receipt.source = orderSource;
   receipt.facture_number = invoice.factureNumber;
+  if (orderShop) {
+    receipt.seller_shop_name = orderShop.name;
+    receipt.seller_commercial_register = orderShop.commercialRegister;
+    receipt.seller_phone = orderShop.phone;
+    receipt.seller_city = orderShop.city;
+  }
   commerceRepo.recordAttribution(receipt.order_number, orderSource, shopId);
 
   const productByCode = new Map(products.map((p) => [p.code.toUpperCase(), p]));

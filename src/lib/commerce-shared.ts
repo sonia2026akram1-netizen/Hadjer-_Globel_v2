@@ -241,6 +241,7 @@ export type TrackingRecord = {
     | undefined;
   shop_id?: string | undefined;
   sender_name?: string | undefined;
+  sender_commercial_register?: string | undefined;
   sender_phone?: string | undefined;
   sender_city?: string | undefined;
   created_at: string;

@@ -20,10 +20,12 @@ import {
   type ShipmentStatus,
   type ShippingCurrency,
 } from "@/lib/shipping";
+import { INVOICE_COPY, buildOfficialInvoiceFromReceipt } from "@/lib/official-invoice";
 import { localizeShipmentStatus } from "@/lib/translations";
 import { getWhatsAppUrl } from "@/lib/whatsapp";
 import { Brand } from "./brand";
 import { useLanguage } from "./language-provider";
+import { PrintableInvoiceDialog } from "./printable-invoice-dialog";
 import { TrackShipmentDialog } from "./track-shipment-dialog";
 import { Button } from "./ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "./ui/dialog";
@@ -37,6 +39,7 @@ export function ReceiptDialog({
 }) {
   const { locale, dir, t } = useLanguage();
   const [trackOpen, setTrackOpen] = useState(false);
+  const [invoiceOpen, setInvoiceOpen] = useState(false);
   if (!receipt) return null;
   const currency = (receipt.currency ?? "DZD") as MarketCurrency & ShippingCurrency;
   const shippingCost = receipt.shipping_cost ?? 0;
@@ -244,8 +247,14 @@ export function ReceiptDialog({
               <MessageCircle /> {t("sendOrderWhatsapp")}
             </a>
           </Button>
-          <Button variant="ghost" className="w-full rounded-full" onClick={() => window.print()}>
-            <Printer /> {t("printReceipt")}
+          <Button
+            type="button"
+            variant="outline"
+            data-testid="receipt-open-invoice-btn"
+            className="h-11 w-full rounded-full border-gold/60 bg-champagne/25 text-xs font-extrabold text-ink hover:bg-champagne/55"
+            onClick={() => setInvoiceOpen(true)}
+          >
+            <Printer className="size-4 text-gold" /> {INVOICE_COPY[locale].triggerBtn}
           </Button>
         </DialogContent>
       </Dialog>
@@ -253,6 +262,11 @@ export function ReceiptDialog({
         open={trackOpen}
         initialCode={receipt.tracking_number ?? receipt.order_number}
         onOpenChange={setTrackOpen}
+      />
+      <PrintableInvoiceDialog
+        open={invoiceOpen}
+        invoice={buildOfficialInvoiceFromReceipt(receipt, locale)}
+        onOpenChange={setInvoiceOpen}
       />
     </>
   );

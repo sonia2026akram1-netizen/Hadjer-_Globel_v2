@@ -1,5 +1,8 @@
+import { useServerFn } from "@tanstack/react-start";
 import { Check, ImagePlus, LoaderCircle, RotateCcw, Sparkles, Sun, Layers } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { toast } from "sonner";
+import { suggestPhotoStudioPresetWithGemini } from "@/lib/ai-marketing.functions";
 import { canvasToCompressedFile, formatBytesCompact } from "@/lib/image-compress";
 import { cn } from "@/lib/utils";
 import { Button } from "./ui/button";
@@ -448,6 +451,7 @@ export function ProductPhotoStudioDialog({
   imageSrc,
   availableImages = [],
   productName,
+  token,
   onSave,
 }: {
   open: boolean;
@@ -455,8 +459,10 @@ export function ProductPhotoStudioDialog({
   imageSrc: string;
   availableImages?: string[];
   productName?: string;
+  token?: string | undefined;
   onSave: (file: File, info: string) => void;
 }) {
+  const suggestStudioFn = useServerFn(suggestPhotoStudioPresetWithGemini);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const localFileInputRef = useRef<HTMLInputElement | null>(null);
   const [preset, setPreset] = useState<StudioPresetId>("marble");
@@ -473,6 +479,8 @@ export function ProductPhotoStudioDialog({
   const [loadingImage, setLoadingImage] = useState(false);
   const [corsBlocked, setCorsBlocked] = useState(false);
   const [loadError, setLoadError] = useState("");
+  const [aiSuggesting, setAiSuggesting] = useState(false);
+  const [aiTip, setAiTip] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open) return;
@@ -481,6 +489,7 @@ export function ProductPhotoStudioDialog({
     setCorsBlocked(false);
     setLoadError("");
     setSaving(false);
+    setAiTip(null);
   }, [open, imageSrc, availableImages]);
 
   useEffect(() => {
@@ -658,6 +667,50 @@ export function ProductPhotoStudioDialog({
     setScalePct(76);
     setBlendWhiteBg(false);
     setGoldFrame(true);
+    setAiTip(null);
+  };
+
+  const handleAiSuggestPreset = async () => {
+    if (!loadedImage || aiSuggesting) return;
+    if (!token) {
+      toast.error("يرجى تسجيل الدخول إلى لوحة التاجر لاستخدام التحليل الذكي.");
+      return;
+    }
+    setAiSuggesting(true);
+    setAiTip(null);
+    try {
+      const iw = loadedImage.naturalWidth || loadedImage.width || 1;
+      const ih = loadedImage.naturalHeight || loadedImage.height || 1;
+      const maxDim = 512;
+      const ratio = Math.min(1, maxDim / Math.max(iw, ih));
+      const tmp = document.createElement("canvas");
+      tmp.width = Math.max(1, Math.round(iw * ratio));
+      tmp.height = Math.max(1, Math.round(ih * ratio));
+      const tCtx = tmp.getContext("2d");
+      if (!tCtx) throw new Error("تعذر قراءة الصورة للتحليل");
+      tCtx.drawImage(loadedImage, 0, 0, tmp.width, tmp.height);
+      const imageDataUrl = tmp.toDataURL("image/jpeg", 0.8);
+
+      const advice = await suggestStudioFn({
+        data: {
+          token,
+          imageDataUrl,
+          ...(productName ? { productName } : {}),
+        },
+      });
+      setPreset(advice.preset);
+      setBrightness(advice.brightness);
+      setContrast(advice.contrast);
+      setShadowIntensity(advice.shadowIntensity);
+      setGoldFrame(advice.goldFrame);
+      setBlendWhiteBg(advice.blendWhiteBg);
+      setAiTip(advice.tip);
+      toast.success("تم تطبيق أفضل إضاءة وخلفية مقترحة بواسطة Gemini");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "تعذر تحليل إضاءة الصورة حالياً");
+    } finally {
+      setAiSuggesting(false);
+    }
   };
 
   const handleSave = async () => {
@@ -790,6 +843,45 @@ export function ProductPhotoStudioDialog({
 
           {/* Studio Controls */}
           <div className="space-y-4">
+            {token && (
+              <div className="space-y-2 rounded-2xl border border-gold/45 bg-gradient-to-l from-champagne/25 via-champagne/10 to-card p-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="flex items-center gap-1.5 text-xs font-extrabold text-ink">
+                      <Sparkles className="size-3.5 text-gold" />
+                      <span>مخرج تصوير ذكي بـ Gemini</span>
+                    </p>
+                    <p className="mt-0.5 text-[10px] text-muted-foreground">
+                      يحلل ألوان المنتج ويختار الخلفية والإضاءة الأنسب تلقائياً.
+                    </p>
+                  </div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={!loadedImage || loadingImage || aiSuggesting}
+                    data-testid="studio-ai-suggest-btn"
+                    onClick={() => void handleAiSuggestPreset()}
+                    className="h-8 shrink-0 gap-1.5 rounded-full border border-gold bg-ink px-3 text-[11px] font-bold text-champagne hover:bg-ink/90 disabled:opacity-50"
+                  >
+                    {aiSuggesting ? (
+                      <LoaderCircle className="size-3.5 animate-spin text-gold" />
+                    ) : (
+                      <Sparkles className="size-3.5 text-gold" />
+                    )}
+                    <span>ضبط تلقائي</span>
+                  </Button>
+                </div>
+                {aiTip && (
+                  <p
+                    data-testid="studio-ai-tip"
+                    className="rounded-xl border border-gold/30 bg-background/90 px-2.5 py-1.5 text-[11px] font-medium text-ink"
+                  >
+                    {aiTip}
+                  </p>
+                )}
+              </div>
+            )}
+
             <div className="space-y-2">
               <p className="text-xs font-bold text-ink">اختر الخلفية الاحترافية</p>
               <div className="grid grid-cols-2 gap-2">

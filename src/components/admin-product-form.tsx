@@ -4,13 +4,25 @@ import {
   Camera,
   ImagePlus,
   LoaderCircle,
+  Mic,
   Plus,
   QrCode,
   RefreshCw,
+  ShieldCheck,
   Sparkles,
+  Square,
   X,
 } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { toast } from "sonner";
+import { useVoiceRecorder } from "@/hooks/use-voice-recorder";
+import {
+  analyzeProductImageWithGemini,
+  analyzeProductVoiceWithGemini,
+  auditProductQualityWithGemini,
+  generateProductDescriptionWithGemini,
+  type QualityAuditResult,
+} from "@/lib/ai-listing.functions";
 import {
   getAdminProductCostMap,
   upsertAdminProduct,
@@ -76,6 +88,9 @@ type FormState = {
   name: string;
   name_fr: string;
   name_en: string;
+  description: string;
+  description_fr: string;
+  description_en: string;
   category: ProductCategory;
   subcategory: string;
   fabric: string;
@@ -125,6 +140,9 @@ function makeForm(
       name: "",
       name_fr: "",
       name_en: "",
+      description: "",
+      description_fr: "",
+      description_en: "",
       category: "clothing",
       subcategory: "women",
       fabric: "",
@@ -152,6 +170,9 @@ function makeForm(
     name: product.name,
     name_fr: product.name_fr ?? "",
     name_en: product.name_en ?? "",
+    description: product.description ?? "",
+    description_fr: product.description_fr ?? "",
+    description_en: product.description_en ?? "",
     category,
     subcategory,
     fabric: product.fabric,
@@ -205,8 +226,16 @@ export function AdminProductForm({
   const [compressing, setCompressing] = useState(false);
   const [compressionNote, setCompressionNote] = useState("");
   const [qrPreviewUrl, setQrPreviewUrl] = useState("");
+  const [aiAnalyzing, setAiAnalyzing] = useState(false);
+  const [aiVoiceLoading, setAiVoiceLoading] = useState(false);
+  const [aiDescribing, setAiDescribing] = useState(false);
+  const [aiAuditing, setAiAuditing] = useState(false);
+  const [qualityAudit, setQualityAudit] = useState<QualityAuditResult | null>(null);
+  const [aiListingNote, setAiListingNote] = useState("");
   const cameraInputRef = useRef<HTMLInputElement | null>(null);
+  const smartPhotoInputRef = useRef<HTMLInputElement | null>(null);
   const saveAsPrimaryRef = useRef(false);
+  const lastImageDataUrlRef = useRef<string>("");
 
   useEffect(() => {
     const cleaned = form.code.trim().toUpperCase();
@@ -230,6 +259,10 @@ export function AdminProductForm({
   const saveFn = useServerFn(upsertAdminProduct);
   const uploadFn = useServerFn(uploadAdminProductImage);
   const costMapFn = useServerFn(getAdminProductCostMap);
+  const analyzeListingFn = useServerFn(analyzeProductImageWithGemini);
+  const analyzeVoiceFn = useServerFn(analyzeProductVoiceWithGemini);
+  const generateDescriptionFn = useServerFn(generateProductDescriptionWithGemini);
+  const auditQualityFn = useServerFn(auditProductQualityWithGemini);
   const save = useMutation({
     mutationFn: saveFn,
     onSuccess: (savedProduct) => {
@@ -261,7 +294,14 @@ export function AdminProductForm({
       setCompressionNote("");
       setCameraOpen(false);
       setStudioOpen(false);
+      setAiAnalyzing(false);
+      setAiVoiceLoading(false);
+      setAiDescribing(false);
+      setAiAuditing(false);
+      setQualityAudit(null);
+      setAiListingNote("");
       saveAsPrimaryRef.current = false;
+      lastImageDataUrlRef.current = "";
       save.reset();
       upload.reset();
       if (product) {
@@ -309,6 +349,13 @@ export function AdminProductForm({
     setCompressing(true);
     try {
       const result = await compressImageFile(rawFile, { maxDimension: 1280, quality: 0.82 });
+      const reader = new FileReader();
+      reader.onload = () => {
+        if (typeof reader.result === "string") {
+          lastImageDataUrlRef.current = reader.result;
+        }
+      };
+      reader.readAsDataURL(result.file);
       const note = result.wasCompressed
         ? `${formatBytesCompact(result.originalBytes)} → ${formatBytesCompact(result.compressedBytes)}`
         : `${formatBytesCompact(result.compressedBytes)}`;
@@ -317,6 +364,231 @@ export function AdminProductForm({
       setLocalError(err instanceof Error ? err.message : t("uploadingLabel"));
     } finally {
       setCompressing(false);
+    }
+  };
+
+  const applySmartListingData = (result: Awaited<ReturnType<typeof analyzeListingFn>>) => {
+    setForm((current) => ({
+      ...current,
+      name: result.name || current.name,
+      name_fr: result.name_fr || current.name_fr,
+      name_en: result.name_en || current.name_en,
+      category: result.category,
+      subcategory: result.category === "clothing" ? result.subcategory || "women" : "",
+      fabric: result.fabric || current.fabric,
+      colorsText:
+        result.colors.length > 0
+          ? result.colors.map((c) => `${c.name}:${c.hex}`).join(", ")
+          : current.colorsText,
+      series_sizes: result.series_sizes || current.series_sizes,
+      weight_kg: String(result.estimated_weight_kg),
+      tags: result.suggested_tags.length > 0 ? result.suggested_tags : current.tags,
+      retail_price:
+        !current.retail_price.trim() && result.suggested_retail_price_dzd
+          ? String(result.suggested_retail_price_dzd)
+          : current.retail_price,
+    }));
+    setAiListingNote(result.marketing_note || "");
+    toast.success("تمت التعبئة الذكية بـ Gemini ✓ — يمكنك مراجعة الحقول والأسعار قبل الحفظ");
+  };
+
+  const handleSmartPhotoFill = async (rawFile: File | undefined) => {
+    if (!rawFile) return;
+    setLocalError("");
+    setAiListingNote("");
+    setAiAnalyzing(true);
+    try {
+      const compressed = await compressImageFile(rawFile, { maxDimension: 1080, quality: 0.82 });
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () =>
+          typeof reader.result === "string"
+            ? resolve(reader.result)
+            : reject(new Error("تعذر قراءة الصورة"));
+        reader.onerror = () => reject(new Error("تعذر قراءة الصورة"));
+        reader.readAsDataURL(compressed.file);
+      });
+
+      lastImageDataUrlRef.current = dataUrl;
+      const note = compressed.wasCompressed
+        ? `${formatBytesCompact(compressed.originalBytes)} → ${formatBytesCompact(compressed.compressedBytes)}`
+        : `${formatBytesCompact(compressed.compressedBytes)}`;
+      uploadProcessedFile(compressed.file, note, true);
+
+      const aiResult = await analyzeListingFn({
+        data: {
+          token,
+          imageDataUrl: dataUrl,
+          ...(form.name.trim() ? { hint: form.name.trim() } : {}),
+        },
+      });
+      applySmartListingData(aiResult);
+    } catch (err) {
+      setLocalError(err instanceof Error ? err.message : "تعذر تحليل صورة المنتج بـ Gemini حالياً.");
+    } finally {
+      setAiAnalyzing(false);
+    }
+  };
+
+  const handleVoiceProductFill = async (audioDataUrl: string) => {
+    setLocalError("");
+    setAiListingNote("");
+    setAiVoiceLoading(true);
+    try {
+      const res = await analyzeVoiceFn({ data: { token, audioDataUrl } });
+      setForm((current) => ({
+        ...current,
+        name: res.name || current.name,
+        name_fr: res.name_fr || current.name_fr,
+        name_en: res.name_en || current.name_en,
+        description: res.description || current.description,
+        description_fr: res.description_fr || current.description_fr,
+        description_en: res.description_en || current.description_en,
+        category: res.category,
+        subcategory: res.category === "clothing" ? res.subcategory || "women" : "",
+        fabric: res.fabric || current.fabric,
+        colorsText:
+          res.colors.length > 0
+            ? res.colors.map((c) => `${c.name}:${c.hex}`).join(", ")
+            : current.colorsText,
+        series_sizes: res.series_sizes || current.series_sizes,
+        weight_kg: String(res.estimated_weight_kg),
+        tags: res.suggested_tags.length > 0 ? res.suggested_tags : current.tags,
+        ...(res.sale_mode ? { sale_mode: res.sale_mode } : {}),
+        ...(res.pieces_per_series ? { pieces_per_series: String(res.pieces_per_series) } : {}),
+        retail_price: res.retail_price_dzd
+          ? String(res.retail_price_dzd)
+          : !current.retail_price.trim() && res.suggested_retail_price_dzd
+            ? String(res.suggested_retail_price_dzd)
+            : current.retail_price,
+        wholesale_price: res.wholesale_price_dzd
+          ? String(res.wholesale_price_dzd)
+          : current.wholesale_price,
+        unit_price:
+          !current.unit_price.trim() && (res.retail_price_dzd ?? res.suggested_retail_price_dzd)
+            ? String(res.retail_price_dzd ?? res.suggested_retail_price_dzd)
+            : current.unit_price,
+      }));
+      setAiListingNote(res.transcript ? `🎙️ «${res.transcript}»` : res.marketing_note);
+      toast.success("تمت تعبئة المنتج من تسجيلك الصوتي بـ Gemini ✓");
+    } catch (err) {
+      setLocalError(
+        err instanceof Error ? err.message : "تعذر تحويل التسجيل الصوتي إلى بيانات منتج.",
+      );
+    } finally {
+      setAiVoiceLoading(false);
+    }
+  };
+
+  const productVoice = useVoiceRecorder({
+    maxDurationMs: 25_000,
+    onRecorded: (dataUrl) => void handleVoiceProductFill(dataUrl),
+    onError: (msg) => setLocalError(msg),
+  });
+
+  const handleQualityAudit = async () => {
+    setLocalError("");
+    setAiAuditing(true);
+    try {
+      const colorsCount = form.colorsText
+        .split(/[,،\n]/)
+        .map((p) => p.trim())
+        .filter(Boolean).length;
+      const firstImage = form.images[0] ?? "";
+      const imageForAudit = firstImage.startsWith("data:image/")
+        ? firstImage
+        : lastImageDataUrlRef.current || undefined;
+      const res = await auditQualityFn({
+        data: {
+          token,
+          name: form.name.trim(),
+          ...(form.description.trim() ? { description: form.description.trim() } : {}),
+          category: form.category,
+          ...(form.fabric.trim() ? { fabric: form.fabric.trim() } : {}),
+          colorsCount,
+          ...(form.series_sizes.trim() ? { seriesSizes: form.series_sizes.trim() } : {}),
+          saleMode: form.sale_mode,
+          unitPrice: Math.max(0, Number(form.unit_price) || 0),
+          retailPrice: form.retail_price.trim() ? Number(form.retail_price) : null,
+          wholesalePrice: form.wholesale_price.trim() ? Number(form.wholesale_price) : null,
+          purchaseCostDzd: form.purchase_cost_dzd.trim() ? Number(form.purchase_cost_dzd) : null,
+          piecesPerSeries: Math.max(1, Math.round(Number(form.pieces_per_series) || 1)),
+          imageCount: form.images.length,
+          ...(imageForAudit ? { imageDataUrl: imageForAudit } : {}),
+        },
+      });
+      setQualityAudit(res);
+      toast.success(
+        res.verdict === "ready"
+          ? `فحص الجودة: ممتاز (${res.score}/100) — جاهز للنشر ✓`
+          : `فحص الجودة: ${res.score}/100 — يُنصح بمراجعة الملاحظات قبل النشر`,
+      );
+    } catch (err) {
+      setLocalError(err instanceof Error ? err.message : "تعذر إتمام فحص الجودة حالياً.");
+    } finally {
+      setAiAuditing(false);
+    }
+  };
+
+  const handleGenerateMagicDescription = async () => {
+    const productName = form.name.trim();
+    if (!productName) {
+      setLocalError(
+        locale === "fr"
+          ? "Veuillez d'abord saisir le nom du produit."
+          : locale === "en"
+            ? "Please enter the product name first."
+            : "يرجى إدخال اسم المنتج أولاً ليتمكن الذكاء الاصطناعي من كتابة الوصف.",
+      );
+      return;
+    }
+    setLocalError("");
+    setAiDescribing(true);
+    try {
+      const colors = form.colorsText
+        .split(/[,،\n]/)
+        .map((part) => part.split(":")[0]?.trim() ?? "")
+        .filter(Boolean)
+        .slice(0, 8);
+      const firstImage = form.images[0] ?? "";
+      const result = await generateDescriptionFn({
+        data: {
+          token,
+          name: productName,
+          category: form.category,
+          ...(form.fabric.trim() ? { fabric: form.fabric.trim() } : {}),
+          ...(colors.length > 0 ? { colors } : {}),
+          ...(form.series_sizes.trim() ? { seriesSizes: form.series_sizes.trim() } : {}),
+          saleMode: form.sale_mode,
+          ...(form.description.trim() ? { existingDescription: form.description.trim() } : {}),
+          ...(firstImage.startsWith("data:image/") ? { imageDataUrl: firstImage } : {}),
+        },
+      });
+      setForm((current) => ({
+        ...current,
+        description: result.description || current.description,
+        description_fr: result.description_fr || current.description_fr,
+        description_en: result.description_en || current.description_en,
+      }));
+      toast.success(
+        locale === "fr"
+          ? "Description marketing générée en 3 langues ✓"
+          : locale === "en"
+            ? "Marketing description generated in 3 languages ✓"
+            : "تمت كتابة الوصف التسويقي باللغات الثلاث (العربية، الفرنسية، الإنجليزية) ✓",
+      );
+    } catch (err) {
+      setLocalError(
+        err instanceof Error
+          ? err.message
+          : locale === "fr"
+            ? "Impossible de générer la description pour le moment."
+            : locale === "en"
+              ? "Could not generate description right now."
+              : "تعذر كتابة الوصف بالذكاء الاصطناعي حالياً.",
+      );
+    } finally {
+      setAiDescribing(false);
     }
   };
 
@@ -369,6 +641,9 @@ export function AdminProductForm({
           name: form.name,
           name_fr: form.name_fr.trim() ? form.name_fr.trim() : null,
           name_en: form.name_en.trim() ? form.name_en.trim() : null,
+          description: form.description.trim() ? form.description.trim() : null,
+          description_fr: form.description_fr.trim() ? form.description_fr.trim() : null,
+          description_en: form.description_en.trim() ? form.description_en.trim() : null,
           category: form.category,
           subcategory: form.category === "clothing" ? form.subcategory : "",
           fabric: form.fabric,
@@ -413,6 +688,105 @@ export function AdminProductForm({
             <DialogDescription>{t("productFormDesc")}</DialogDescription>
           </DialogHeader>
           <form onSubmit={submit} className="grid gap-4 sm:grid-cols-2">
+            {/* Gemini One-Photo Smart Listing */}
+            <div className="col-span-full flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-gold/55 bg-champagne/20 px-4 py-3">
+              <div className="min-w-0 flex-1">
+                <p className="flex items-center gap-1.5 text-xs font-extrabold text-ink">
+                  <Sparkles className="size-4 shrink-0 text-gold" />
+                  <span>
+                    {locale === "fr"
+                      ? "Remplissage intelligent par Gemini (1 photo)"
+                      : locale === "en"
+                        ? "One-Photo Smart Listing with Gemini"
+                        : "تعبئة ذكية بـ Gemini من صورة واحدة"}
+                  </span>
+                </p>
+                <p className="mt-0.5 text-[11px] leading-5 text-muted-foreground">
+                  {aiListingNote
+                    ? `💡 ${aiListingNote}`
+                    : locale === "fr"
+                      ? "Téléversez une photo et Gemini remplit le nom (AR/FR/EN), la catégorie, les couleurs, la matière et le poids."
+                      : locale === "en"
+                        ? "Upload one photo to auto-fill names (AR/FR/EN), category, colors, fabric, and shipping weight."
+                        : "ارفع صورة واحدة فقط ليمتلئ الاسم بـ 3 لغات والفئة والألوان والخامة والوزن التقريبي تلقائياً."}
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  type="button"
+                  disabled={aiAnalyzing || aiVoiceLoading || isBusyImage}
+                  data-testid="smart-listing-btn"
+                  onClick={() => smartPhotoInputRef.current?.click()}
+                  className="h-10 shrink-0 rounded-full border border-gold bg-ink px-4 text-xs font-extrabold text-champagne hover:bg-ink/90"
+                >
+                  {aiAnalyzing ? (
+                    <>
+                      <LoaderCircle className="size-4 animate-spin text-gold" />
+                      <span>جارٍ تحليل الصورة...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Sparkles className="size-4 text-gold" />
+                      <span>
+                        {locale === "fr"
+                          ? "Analyser une photo"
+                          : locale === "en"
+                            ? "Smart Fill from Photo"
+                            : "اختر صورة للتعبئة الذكية"}
+                      </span>
+                    </>
+                  )}
+                </Button>
+                <Button
+                  type="button"
+                  disabled={aiAnalyzing || aiVoiceLoading}
+                  data-testid="voice-listing-btn"
+                  onClick={() => void productVoice.start()}
+                  className={cn(
+                    "h-10 shrink-0 rounded-full border px-4 text-xs font-extrabold",
+                    productVoice.recording
+                      ? "animate-pulse border-destructive bg-destructive text-white hover:bg-destructive/90"
+                      : "border-gold/70 bg-champagne/40 text-ink hover:bg-champagne/70",
+                  )}
+                >
+                  {aiVoiceLoading ? (
+                    <>
+                      <LoaderCircle className="size-4 animate-spin text-gold" />
+                      <span>جارٍ تحويل الصوت...</span>
+                    </>
+                  ) : productVoice.recording ? (
+                    <>
+                      <Square className="size-3.5 fill-current" />
+                      <span>إيقاف ({productVoice.seconds} ث)</span>
+                    </>
+                  ) : (
+                    <>
+                      <Mic className="size-4 text-gold" />
+                      <span>
+                        {locale === "fr"
+                          ? "Dicter le produit"
+                          : locale === "en"
+                            ? "Voice Fill"
+                            : "أضف بالصوت 🎙️"}
+                      </span>
+                    </>
+                  )}
+                </Button>
+              </div>
+              <input
+                ref={smartPhotoInputRef}
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                className="sr-only"
+                disabled={aiAnalyzing || isBusyImage}
+                onChange={(event) => {
+                  const file = event.target.files?.[0];
+                  void handleSmartPhotoFill(file);
+                  event.target.value = "";
+                }}
+              />
+            </div>
+
             <div className="space-y-2">
               <div className="flex items-center justify-between gap-2">
                 <Label htmlFor="product-code">{t("productCodeField")} / الباركود</Label>
@@ -484,6 +858,107 @@ export function AdminProductForm({
                     value={form.name_en}
                     onChange={(event) => set("name_en", event.target.value)}
                     className="text-xs"
+                  />
+                </div>
+              </div>
+            </div>
+            <div className="space-y-3 sm:col-span-2 rounded-2xl border border-gold/40 bg-champagne/10 p-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <Label htmlFor="product-description" className="text-xs font-bold text-foreground">
+                  {locale === "fr"
+                    ? "Description du produit (AR / FR / EN)"
+                    : locale === "en"
+                      ? "Product Description (AR / FR / EN)"
+                      : "وصف المنتج التسويقي"}
+                </Label>
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={aiDescribing || aiAnalyzing}
+                  data-testid="ai-magic-description-btn"
+                  onClick={() => void handleGenerateMagicDescription()}
+                  className="h-8 rounded-full border border-gold bg-ink px-3 text-[11px] font-bold text-champagne hover:bg-ink/90"
+                >
+                  {aiDescribing ? (
+                    <>
+                      <LoaderCircle className="size-3.5 animate-spin text-gold" />
+                      <span>
+                        {locale === "fr"
+                          ? "Rédaction..."
+                          : locale === "en"
+                            ? "Writing..."
+                            : "جارٍ الكتابة..."}
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <Sparkles className="size-3.5 text-gold" />
+                      <span>
+                        {locale === "fr"
+                          ? "Écrire la description avec l'IA ✨"
+                          : locale === "en"
+                            ? "Write description with AI ✨"
+                            : "اكتب الوصف بالذكاء الاصطناعي ✨"}
+                      </span>
+                    </>
+                  )}
+                </Button>
+              </div>
+              <Textarea
+                id="product-description"
+                rows={3}
+                value={form.description}
+                onChange={(event) => set("description", event.target.value)}
+                placeholder={
+                  locale === "fr"
+                    ? "Description principale (arabe ou langue de saisie)..."
+                    : locale === "en"
+                      ? "Primary product description..."
+                      : "اكتب وصفاً جذاباً للمنتج أو اضغط الزر أعلاه ليكتبه Gemini باللغات الثلاث..."
+                }
+                className="text-xs leading-6"
+              />
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <Label
+                    htmlFor="product-description-fr"
+                    className="text-[11px] text-muted-foreground"
+                  >
+                    {locale === "fr"
+                      ? "Description en français (optionnel)"
+                      : locale === "en"
+                        ? "French description (optional)"
+                        : "الوصف بالفرنسية (اختياري)"}
+                  </Label>
+                  <Textarea
+                    id="product-description-fr"
+                    rows={2}
+                    dir="ltr"
+                    value={form.description_fr}
+                    onChange={(event) => set("description_fr", event.target.value)}
+                    placeholder="Description élégante en français..."
+                    className="text-xs leading-5"
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label
+                    htmlFor="product-description-en"
+                    className="text-[11px] text-muted-foreground"
+                  >
+                    {locale === "fr"
+                      ? "Description en anglais (optionnel)"
+                      : locale === "en"
+                        ? "English description (optional)"
+                        : "الوصف بالإنجليزية (اختياري)"}
+                  </Label>
+                  <Textarea
+                    id="product-description-en"
+                    rows={2}
+                    dir="ltr"
+                    value={form.description_en}
+                    onChange={(event) => set("description_en", event.target.value)}
+                    placeholder="Compelling English description..."
+                    className="text-xs leading-5"
                   />
                 </div>
               </div>
@@ -899,6 +1374,100 @@ export function AdminProductForm({
               />
             </div>
 
+            <div className="col-span-full space-y-2.5 rounded-2xl border border-gold/40 bg-champagne/10 p-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="flex items-center gap-1.5 text-xs font-extrabold text-ink">
+                    <ShieldCheck className="size-4 text-gold" />
+                    <span>فحص جودة الصورة والمنتج قبل النشر</span>
+                  </p>
+                  <p className="mt-0.5 text-[10px] text-muted-foreground">
+                    يكشف ضعف الإضاءة أو تشتت الخلفية أو عدم تناسق السعر أو البيانات الناقصة قبل ظهور
+                    المنتج للزبائن.
+                  </p>
+                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={aiAuditing || aiAnalyzing || aiVoiceLoading}
+                  data-testid="quality-audit-btn"
+                  onClick={() => void handleQualityAudit()}
+                  className="h-9 shrink-0 rounded-full border border-gold bg-ink px-3.5 text-[11px] font-bold text-champagne hover:bg-ink/90"
+                >
+                  {aiAuditing ? (
+                    <>
+                      <LoaderCircle className="size-3.5 animate-spin text-gold" />
+                      <span>جارٍ الفحص...</span>
+                    </>
+                  ) : (
+                    <>
+                      <ShieldCheck className="size-3.5 text-gold" />
+                      <span>افحص الجودة قبل النشر</span>
+                    </>
+                  )}
+                </Button>
+              </div>
+              {qualityAudit && (
+                <div
+                  data-testid="quality-audit-result"
+                  className={cn(
+                    "space-y-2 rounded-xl border p-3 text-xs",
+                    qualityAudit.verdict === "ready"
+                      ? "border-emerald-500/40 bg-emerald-500/5"
+                      : "border-amber-500/45 bg-amber-500/5",
+                  )}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-extrabold text-ink">
+                      {qualityAudit.verdict === "ready"
+                        ? "✅ جاهز للنشر"
+                        : "⚠️ يُنصح بمراجعة الملاحظات"}
+                    </span>
+                    <span className="rounded-full bg-ink px-2.5 py-0.5 text-[11px] font-extrabold text-gold tabular-nums">
+                      {qualityAudit.score}/100
+                    </span>
+                  </div>
+                  {qualityAudit.summary && (
+                    <p className="text-[11px] leading-5 text-foreground">{qualityAudit.summary}</p>
+                  )}
+                  {qualityAudit.issues.length > 0 && (
+                    <ul className="space-y-1">
+                      {qualityAudit.issues.map((issue, idx) => (
+                        <li
+                          key={`${issue.area}-${idx}`}
+                          className="flex items-start gap-1.5 text-[11px] text-foreground"
+                        >
+                          <span
+                            className={cn(
+                              "mt-1 size-2 shrink-0 rounded-full",
+                              issue.severity === "high"
+                                ? "bg-destructive"
+                                : issue.severity === "medium"
+                                  ? "bg-amber-500"
+                                  : "bg-sky-500",
+                            )}
+                          />
+                          <span>
+                            <strong>{issue.area}:</strong> {issue.message}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  {qualityAudit.fixes.length > 0 && (
+                    <div className="rounded-lg bg-background/80 p-2">
+                      <p className="text-[10px] font-extrabold text-gold">تحسينات مقترحة:</p>
+                      <ul className="mt-1 space-y-0.5 text-[11px] text-muted-foreground">
+                        {qualityAudit.fixes.map((fix) => (
+                          <li key={fix}>• {fix}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+
             {error && (
               <p
                 role="alert"
@@ -951,6 +1520,7 @@ export function AdminProductForm({
         imageSrc={form.images[0] ?? ""}
         availableImages={form.images}
         productName={form.name}
+        token={token}
         onSave={(file, info) => uploadProcessedFile(file, info, true)}
       />
     </>

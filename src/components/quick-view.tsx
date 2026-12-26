@@ -46,7 +46,6 @@ import {
   localizeAlgerianDelivery,
   localizeCountryName,
   localizePavilion,
-  localizeProductName,
   localizeShop,
   localizeStatus,
 } from "@/lib/translations";
@@ -54,6 +53,8 @@ import { cn } from "@/lib/utils";
 import { ensurePixelsInitialized } from "./analytics-pixels";
 import { useLanguage } from "./language-provider";
 import { useMarket } from "./market-provider";
+import { useTranslatedProduct } from "@/hooks/use-product-translation";
+import { OutfitPairingPanel } from "./outfit-pairing-panel";
 import { ProductGallery } from "./product-gallery";
 import { SellerChatDialog } from "./seller-chat-dialog";
 import { useShippingConfig } from "./shipping-config-provider";
@@ -126,6 +127,7 @@ export function QuickView({ product, onClose }: { product: Product | null; onClo
   const productShop = product ? getProductShop(product.code) : undefined;
   const productShopId = productShop?.id;
   const shopPixels = getShopPixels(productShopId);
+  const translated = useTranslatedProduct(product, locale);
 
   useEffect(() => {
     setQuantity(1);
@@ -202,7 +204,7 @@ export function QuickView({ product, onClose }: { product: Product | null; onClo
     typeof window !== "undefined"
       ? `${window.location.origin}/p/${encodeURIComponent(product.code)}`
       : `/p/${encodeURIComponent(product.code)}`;
-  const shareMessage = `${copy.shareText} — ${product.name} (${product.code})`;
+  const shareMessage = `${copy.shareText} — ${translated.name} (${product.code})`;
   const whatsappShareHref = `https://wa.me/?text=${encodeURIComponent(`${shareMessage}\n${shareUrl}`)}`;
   const messengerShareHref = `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(shareUrl)}&quote=${encodeURIComponent(shareMessage)}`;
 
@@ -232,7 +234,7 @@ export function QuickView({ product, onClose }: { product: Product | null; onClo
     if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
       try {
         await navigator.share({
-          title: product.name,
+          title: translated.name,
           text: shareMessage,
           url: shareUrl,
         });
@@ -279,7 +281,7 @@ export function QuickView({ product, onClose }: { product: Product | null; onClo
         dir={dir}
       >
         <DialogTitle className="sr-only">
-          {t("productDetailsPrefix")} {product.name}
+          {t("productDetailsPrefix")} {translated.name}
         </DialogTitle>
         <DialogDescription className="sr-only">{t("quickViewIntro")}</DialogDescription>
 
@@ -360,11 +362,7 @@ export function QuickView({ product, onClose }: { product: Product | null; onClo
                 </PopoverContent>
               </Popover>
             </div>
-            <ProductGallery
-              images={product.images}
-              name={localizeProductName(product, locale)}
-              detailed
-            />
+            <ProductGallery images={product.images} name={translated.name} detailed />
           </div>
 
           <div className="flex min-h-0 flex-col md:overflow-hidden">
@@ -407,11 +405,20 @@ export function QuickView({ product, onClose }: { product: Product | null; onClo
               </div>
 
               <h2 className="mt-3 text-xl font-semibold leading-snug sm:text-2xl">
-                {localizeProductName(product, locale)}
+                {translated.name}
               </h2>
-              <p className="mt-1.5 text-xs leading-5 text-muted-foreground">
-                {t("quickViewIntro")}
-              </p>
+              {translated.description ? (
+                <p
+                  data-testid="quickview-product-description"
+                  className="mt-2 whitespace-pre-line text-xs leading-6 text-foreground/85"
+                >
+                  {translated.description}
+                </p>
+              ) : (
+                <p className="mt-1.5 text-xs leading-5 text-muted-foreground">
+                  {t("quickViewIntro")}
+                </p>
+              )}
 
               <div className="mt-4 grid grid-cols-2 gap-2.5">
                 <div className="rounded-xl bg-muted/70 p-2.5">
@@ -637,6 +644,8 @@ export function QuickView({ product, onClose }: { product: Product | null; onClo
                   </div>
                 )}
               </div>
+
+              <OutfitPairingPanel productCode={product.code} className="mt-3.5" />
             </div>
 
             {/* Sticky Bottom Price, Quantity & Add-to-Cart Bar */}
@@ -757,7 +766,7 @@ export function QuickView({ product, onClose }: { product: Product | null; onClo
         shopName={productShop ? localizeShop(productShop, locale).name : t("mallBrandName")}
         product={{
           code: product.code,
-          name: localizeProductName(product, locale),
+          name: translated.name,
           image: product.images[0] ?? "",
           unitPrice: product.unit_price,
         }}

@@ -1,12 +1,22 @@
 import { useMutation, useSuspenseQuery } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { Check, LoaderCircle, MessageCircle, ShieldCheck, ShoppingBag, Truck } from "lucide-react";
+import {
+  Check,
+  LoaderCircle,
+  MessageCircle,
+  Printer,
+  ShieldCheck,
+  ShoppingBag,
+  Truck,
+} from "lucide-react";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { ensurePixelsInitialized } from "@/components/analytics-pixels";
 import { useLanguage } from "@/components/language-provider";
 import { useMarket } from "@/components/market-provider";
 import { MarketSwitcherBar } from "@/components/market-switcher-bar";
+import { OutfitPairingPanel } from "@/components/outfit-pairing-panel";
+import { PrintableInvoiceDialog } from "@/components/printable-invoice-dialog";
 import { SellerChatDialog } from "@/components/seller-chat-dialog";
 import { useShippingConfig } from "@/components/shipping-config-provider";
 import { VerifiedMerchantBadge } from "@/components/verified-merchant-badge";
@@ -29,7 +39,9 @@ import { getProductShop } from "@/lib/mall";
 import { isShopMerchantVerified, subscribeMerchantVerification } from "@/lib/merchant-verification";
 import { validatePhoneForCountry } from "@/lib/phone";
 import { formatMarketPrice } from "@/lib/pricing";
-import { localizeOrderSource, localizeProductName, localizeShop } from "@/lib/translations";
+import { useTranslatedProduct } from "@/hooks/use-product-translation";
+import { INVOICE_COPY, buildOfficialInvoiceFromReceipt } from "@/lib/official-invoice";
+import { localizeOrderSource, localizeShop } from "@/lib/translations";
 import { cn } from "@/lib/utils";
 import { getWhatsAppUrl } from "@/lib/whatsapp";
 
@@ -58,6 +70,7 @@ function ProductLandingPage() {
   const productShop = product ? getProductShop(product.code) : undefined;
   const productShopId = productShop?.id;
   const shopPixels = useMemo(() => getShopPixels(productShopId), [getShopPixels, productShopId]);
+  const translated = useTranslatedProduct(product, locale);
 
   const [activeImage, setActiveImage] = useState(0);
   const [chatOpen, setChatOpen] = useState(false);
@@ -79,6 +92,7 @@ function ProductLandingPage() {
   const [commune, setCommune] = useState("");
   const [source, setSource] = useState<OrderSource>("direct");
   const [receipt, setReceipt] = useState<OrderReceipt | null>(null);
+  const [invoiceOpen, setInvoiceOpen] = useState(false);
 
   const sendOrderFn = useServerFn(createOrder);
 
@@ -220,6 +234,15 @@ function ProductLandingPage() {
             </a>
           </Button>
           <Button
+            type="button"
+            variant="outline"
+            data-testid="landing-open-invoice-btn"
+            onClick={() => setInvoiceOpen(true)}
+            className="mt-2.5 h-11 w-full rounded-full border-gold/60 bg-champagne/25 text-xs font-extrabold text-ink hover:bg-champagne/55"
+          >
+            <Printer className="size-4 text-gold" /> {INVOICE_COPY[locale].triggerBtn}
+          </Button>
+          <Button
             variant="ghost"
             className="mt-2 w-full rounded-full text-xs"
             onClick={() => setReceipt(null)}
@@ -227,6 +250,11 @@ function ProductLandingPage() {
             {t("landingSubmitAnother")}
           </Button>
         </div>
+        <PrintableInvoiceDialog
+          open={invoiceOpen}
+          invoice={buildOfficialInvoiceFromReceipt(receipt, locale)}
+          onOpenChange={setInvoiceOpen}
+        />
       </main>
     );
   }
@@ -243,7 +271,7 @@ function ProductLandingPage() {
           <div className="aspect-[4/5] max-h-[520px] w-full overflow-hidden bg-muted">
             <img
               src={product.images[activeImage] ?? product.images[0]}
-              alt={product.name}
+              alt={translated.name}
               referrerPolicy="no-referrer"
               className="size-full object-cover"
             />
@@ -281,9 +309,7 @@ function ProductLandingPage() {
               {isProductShopVerified && <VerifiedMerchantBadge compact />}
             </div>
           )}
-          <h1 className="text-2xl font-extrabold leading-snug sm:text-3xl">
-            {localizeProductName(product, locale)}
-          </h1>
+          <h1 className="text-2xl font-extrabold leading-snug sm:text-3xl">{translated.name}</h1>
           <div className="mt-2 flex flex-wrap items-baseline justify-between gap-2">
             <p className="text-2xl font-extrabold text-ink tabular-nums">
               {formatMarketPrice(unitPrice, marketCurrency, locale)}
@@ -301,6 +327,14 @@ function ProductLandingPage() {
           {product.fabric && (
             <p className="mt-2 text-xs text-muted-foreground">
               {product.fabric} · {product.series_sizes}
+            </p>
+          )}
+          {translated.description && (
+            <p
+              data-testid="landing-product-description"
+              className="mt-3 whitespace-pre-line rounded-2xl border border-gold/25 bg-champagne/10 px-3.5 py-3 text-xs leading-6 text-foreground/90"
+            >
+              {translated.description}
             </p>
           )}
         </div>
@@ -326,6 +360,8 @@ function ProductLandingPage() {
           <span>{t("contactSeller")}</span>
         </Button>
 
+        <OutfitPairingPanel productCode={product.code} className="mt-4" />
+
         <SellerChatDialog
           open={chatOpen}
           onOpenChange={setChatOpen}
@@ -333,7 +369,7 @@ function ProductLandingPage() {
           shopName={productShop ? localizeShop(productShop, locale).name : t("mallBrandName")}
           product={{
             code: product.code,
-            name: localizeProductName(product, locale),
+            name: translated.name,
             image: product.images[0] ?? "",
             unitPrice: product.unit_price,
           }}
