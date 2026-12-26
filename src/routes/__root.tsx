@@ -1,0 +1,205 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  Outlet,
+  Link,
+  createRootRouteWithContext,
+  useRouter,
+  HeadContent,
+  Scripts,
+  type ErrorComponentProps,
+} from "@tanstack/react-router";
+import { useEffect, type ReactNode } from "react";
+import appCss from "../styles.css?url";
+import { reportLovableError } from "../lib/lovable-error-reporting";
+import { StoreProvider } from "@/components/store-provider";
+import { CustomerAuthProvider } from "@/components/customer-auth-provider";
+import { MarketProvider } from "@/components/market-provider";
+import { LanguageProvider } from "@/components/language-provider";
+import { ShippingConfigProvider } from "@/components/shipping-config-provider";
+import { AnalyticsPixels } from "@/components/analytics-pixels";
+import { WinterSnowEffect } from "@/components/winter-snow-effect";
+import { OfflineIndicator } from "@/components/offline-indicator";
+import { Toaster } from "@/components/ui/sonner";
+import { RealtimeNotifications } from "@/components/realtime-notifications";
+
+function NotFoundComponent() {
+  return (
+    <div className="flex min-h-screen items-center justify-center bg-background px-4 text-center">
+      <div>
+        <p className="font-display text-7xl text-gold">404</p>
+        <h1 className="mt-3 text-2xl font-semibold">هذه الصفحة غير موجودة</h1>
+        <p className="mt-2 text-sm text-muted-foreground">ربما تم نقلها أو أن الرابط غير صحيح.</p>
+        <Link
+          to="/"
+          className="mt-6 inline-flex rounded-full bg-primary px-6 py-3 text-sm text-primary-foreground"
+        >
+          العودة إلى المتجر
+        </Link>
+      </div>
+    </div>
+  );
+}
+
+function ErrorComponent({ error, reset }: ErrorComponentProps) {
+  console.error(error);
+  const router = useRouter();
+  useEffect(() => {
+    reportLovableError(error, { boundary: "tanstack_root_error_component" });
+  }, [error]);
+
+  return (
+    <div className="flex min-h-screen items-center justify-center bg-background px-4 text-center">
+      <div className="max-w-md">
+        <h1 className="text-2xl font-semibold">حدث خلل أثناء تحميل الصفحة</h1>
+        <p className="mt-3 text-sm text-muted-foreground">
+          يمكنك المحاولة مرة أخرى أو العودة إلى المتجر.
+        </p>
+        <div className="mt-6 flex justify-center gap-3">
+          <button
+            onClick={() => {
+              router.invalidate();
+              reset();
+            }}
+            className="rounded-full bg-primary px-5 py-2.5 text-sm text-primary-foreground"
+          >
+            إعادة المحاولة
+          </button>
+          <a href="/" className="rounded-full border px-5 py-2.5 text-sm">
+            العودة للرئيسية
+          </a>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
+  head: () => ({
+    meta: [
+      { charSet: "utf-8" },
+      { name: "viewport", content: "width=device-width, initial-scale=1" },
+      { title: "هاجر مول العالمي | تأجير المحلات وأجنحة التسوق الدولية" },
+      {
+        name: "description",
+        content:
+          "مول تجاري عالمي بنظام تأجير المحلات للتجار مع 5 أجنحة دولية: الجزائر، الصين، تركيا، فرنسا وتونس.",
+      },
+      { name: "author", content: "هاجر مول العالمي" },
+      { property: "og:title", content: "هاجر مول العالمي | تأجير المحلات وأجنحة التسوق الدولية" },
+      {
+        property: "og:description",
+        content: "تسوّق من محلات الجزائر، الصين، تركيا، فرنسا وتونس أو افتح محلك في المول.",
+      },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
+      { name: "theme-color", content: "#15100C" },
+      { name: "mobile-web-app-capable", content: "yes" },
+      { name: "apple-mobile-web-app-capable", content: "yes" },
+      { name: "apple-mobile-web-app-status-bar-style", content: "black-translucent" },
+      { name: "apple-mobile-web-app-title", content: "Hadjer Mall" },
+    ],
+    links: [
+      { rel: "stylesheet", href: appCss },
+      { rel: "manifest", href: "/manifest.webmanifest" },
+      { rel: "icon", href: "/icon.svg", type: "image/svg+xml" },
+      { rel: "icon", href: "/favicon.ico", type: "image/x-icon" },
+      { rel: "apple-touch-icon", href: "/apple-touch-icon.png" },
+      { rel: "preconnect", href: "https://fonts.googleapis.com" },
+      { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
+      {
+        rel: "stylesheet",
+        href: "https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&family=Tajawal:wght@400;500;600;700;800&display=swap",
+      },
+    ],
+    scripts: [
+      {
+        children: `(function(){try{var h=location.hostname;var isDev=h.indexOf("ais-dev-")===0||h==="localhost"||h==="127.0.0.1";if(isDev&&"serviceWorker"in navigator){var hadCtrl=!!navigator.serviceWorker.controller;navigator.serviceWorker.getRegistrations().then(function(rs){if(rs&&rs.length){Promise.all(rs.map(function(r){return r.unregister();})).then(function(){if(hadCtrl&&!sessionStorage.getItem("hm_sw_cleared")){sessionStorage.setItem("hm_sw_cleared","1");location.reload();}});}}).catch(function(){});if("caches"in window){caches.keys().then(function(ks){ks.forEach(function(k){if(k.indexOf("hadjer-mall-")===0)caches.delete(k);});}).catch(function(){});}}function retryIfModuleError(msg,ev){if(!msg)return;var s=String(msg);if(s.indexOf("Failed to fetch dynamically imported module")!==-1||s.indexOf("Importing a module script failed")!==-1||s.indexOf("ChunkLoadError")!==-1){if(ev&&typeof ev.preventDefault==="function")ev.preventDefault();var now=Date.now();var raw=sessionStorage.getItem("hm_mod_retry_v2");var st=raw?JSON.parse(raw):{c:0,t:now};if(now-st.t>45000){st={c:0,t:now};}if(st.c<3){st.c+=1;sessionStorage.setItem("hm_mod_retry_v2",JSON.stringify(st));var delay=st.c===1?1000:st.c===2?2000:3500;setTimeout(function(){location.reload();},delay);}}}window.addEventListener("error",function(e){retryIfModuleError(e&&e.message,e);});window.addEventListener("unhandledrejection",function(e){var r=e&&e.reason;retryIfModuleError(r&&(r.message||r),e);});}catch(_){}})();`,
+      },
+    ],
+  }),
+  shellComponent: RootShell,
+  component: RootComponent,
+  notFoundComponent: NotFoundComponent,
+  errorComponent: ErrorComponent,
+});
+
+function RootShell({ children }: { children: ReactNode }) {
+  return (
+    <html lang="ar" dir="rtl">
+      <head>
+        <HeadContent />
+      </head>
+      <body>
+        {children}
+        <Scripts />
+      </body>
+    </html>
+  );
+}
+
+function RootComponent() {
+  const { queryClient } = Route.useRouteContext();
+
+  useEffect(() => {
+    if (typeof window === "undefined" || !("serviceWorker" in navigator)) return;
+
+    if (import.meta.env.DEV) {
+      // In live dev preview, unregister any previously installed SW so it cannot block
+      // Vite dynamic module loading or iframe navigation.
+      navigator.serviceWorker
+        .getRegistrations()
+        .then((registrations) => Promise.all(registrations.map((reg) => reg.unregister())))
+        .catch(() => {});
+      if ("caches" in window) {
+        caches
+          .keys()
+          .then((keys) =>
+            Promise.all(
+              keys.filter((key) => key.startsWith("hadjer-mall-")).map((key) => caches.delete(key)),
+            ),
+          )
+          .catch(() => {});
+      }
+      return undefined;
+    }
+
+    const register = () => {
+      navigator.serviceWorker
+        .register("/sw.js", { scope: "/", updateViaCache: "none" })
+        .then((registration) => {
+          void registration.update().catch(() => {});
+        })
+        .catch(() => {
+          // Ignore registration errors in restricted preview sandboxes
+        });
+    };
+    if (document.readyState === "complete") {
+      register();
+    } else {
+      window.addEventListener("load", register, { once: true });
+      return () => window.removeEventListener("load", register);
+    }
+    return undefined;
+  }, []);
+
+  return (
+    <QueryClientProvider client={queryClient}>
+      <LanguageProvider>
+        <MarketProvider>
+          <ShippingConfigProvider>
+            <AnalyticsPixels />
+            <WinterSnowEffect />
+            <CustomerAuthProvider>
+              <StoreProvider>
+                <Outlet />
+                <OfflineIndicator />
+                <RealtimeNotifications />
+                <Toaster position="top-center" richColors />
+              </StoreProvider>
+            </CustomerAuthProvider>
+          </ShippingConfigProvider>
+        </MarketProvider>
+      </LanguageProvider>
+    </QueryClientProvider>
+  );
+}

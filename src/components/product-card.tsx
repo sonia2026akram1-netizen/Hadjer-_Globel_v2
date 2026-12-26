@@ -1,0 +1,164 @@
+import { Heart, ShoppingBag, Truck, Users } from "lucide-react";
+import type { Product } from "@/lib/catalog";
+import { getProductPavilion, normalizeProductImages, type MallShop } from "@/lib/mall";
+import { formatMarketPrice } from "@/lib/pricing";
+import {
+  localizeAlgerianDelivery,
+  localizePavilion,
+  localizeProductName,
+  localizeShop,
+  localizeStatus,
+} from "@/lib/translations";
+import { cn } from "@/lib/utils";
+import { useLanguage } from "./language-provider";
+import { useMarket } from "./market-provider";
+import { ProductGallery } from "./product-gallery";
+import { useShippingConfig } from "./shipping-config-provider";
+import { useStore } from "./store-provider";
+import { VerifiedMerchantBadge } from "./verified-merchant-badge";
+import { Button } from "./ui/button";
+
+export function ProductCard({
+  product,
+  shop,
+  onOpen,
+}: {
+  product: Product;
+  shop?: MallShop | undefined;
+  onOpen: () => void;
+}) {
+  const { locale, t } = useLanguage();
+  const { isFavorite, toggleFavorite } = useStore();
+  const { marketCurrency } = useMarket();
+  const { getProductCurrencyPrice, getProductMeta, getProductStock } = useShippingConfig();
+  const normalizedProduct = normalizeProductImages(product);
+  const favorite = isFavorite(product.id);
+  const stockQty = getProductStock(product.code, product.status);
+  const unavailable = product.status === "out_of_stock" || stockQty <= 0;
+  const pavilionKey = shop?.pavilion ?? getProductPavilion(product.code);
+  const pavilion = localizePavilion(pavilionKey, locale);
+  const localizedShop = shop ? localizeShop(shop, locale) : undefined;
+  const isAlgerian = pavilionKey === "dz";
+  const dzDelivery = isAlgerian
+    ? localizeAlgerianDelivery(shop?.deliveryType ?? "standard", locale)
+    : null;
+  const dzDeliveryType = shop?.deliveryType ?? "standard";
+  const displayPrice = getProductCurrencyPrice(product, product.unit_price, marketCurrency);
+  const productWeightKg = getProductMeta(product).weightKg;
+
+  const rawLocalePrice = formatMarketPrice(displayPrice, marketCurrency, locale);
+  const mobilePriceLabel =
+    marketCurrency === "DZD" && locale !== "ar"
+      ? rawLocalePrice.replace(/\bDZD\b/, "DA")
+      : rawLocalePrice;
+  const desktopPriceLabel = formatMarketPrice(displayPrice, marketCurrency);
+  const mobileMetaLabel = unavailable
+    ? t("currentlyUnavailable")
+    : stockQty <= 6
+      ? `${t("remainingPiecesPrefix")} ${stockQty} ${t("pieceUnit")} • ${productWeightKg} ${t("kgUnit")}`
+      : `${productWeightKg} ${t("kgUnit")}`;
+  const desktopMetaLabel = unavailable
+    ? t("currentlyUnavailable")
+    : stockQty <= 6
+      ? `${t("remainingPiecesPrefix")} ${stockQty} ${t("pieceUnit")} • ${productWeightKg} ${t("kgUnit")}`
+      : `${productWeightKg} ${t("kgUnit")} • ${marketCurrency}`;
+
+  return (
+    <article className="group min-w-0">
+      <div className="relative overflow-hidden rounded-2xl border bg-card shadow-xs transition-shadow duration-300 hover:shadow-lg">
+        <ProductGallery
+          images={normalizedProduct.images}
+          name={product.name}
+          onImageClick={onOpen}
+        />
+        {/* Top-Right Corner: Status Badge ONLY */}
+        <span
+          className={cn(
+            "pointer-events-none absolute right-2.5 top-2.5 z-10 rounded-full px-2.5 py-1 text-[9px] font-semibold shadow-sm backdrop-blur sm:right-3 sm:top-3 sm:text-[10px]",
+            unavailable && "border border-gold/40 bg-ink/90 text-champagne",
+            !unavailable && product.status === "new" && "bg-gold text-gold-foreground",
+            !unavailable && product.status !== "new" && "bg-white/90 text-foreground",
+          )}
+        >
+          {unavailable ? t("outOfStock") : localizeStatus(product.status, locale)}
+        </span>
+        {/* Top-Left Corner: Favorite Heart Button ONLY */}
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          aria-label={
+            favorite
+              ? `${t("favRemoveAria")}: ${product.name}`
+              : `${t("favAddAria")}: ${product.name}`
+          }
+          aria-pressed={favorite}
+          onClick={() => toggleFavorite(product)}
+          className="absolute left-2.5 top-2.5 z-10 size-8 rounded-full bg-white/95 text-ink shadow-sm hover:bg-white sm:left-3 sm:top-3"
+        >
+          <Heart className={cn("size-4", favorite && "fill-ink text-gold")} />
+        </Button>
+        {unavailable && <div className="pointer-events-none absolute inset-0 bg-white/20" />}
+      </div>
+      <div className="px-1 pb-2 pt-3">
+        <div className="flex items-center justify-between gap-2 text-[11px] text-muted-foreground">
+          <span
+            dir="ltr"
+            className="font-mono text-xs font-semibold tracking-wider whitespace-nowrap shrink-0"
+          >
+            {product.code}
+          </span>
+          <span className="flex max-w-[70%] flex-wrap items-center justify-end gap-1 text-end font-medium leading-tight break-words">
+            <span>
+              <span aria-hidden="true">{pavilion.flag}</span>{" "}
+              {localizedShop ? localizedShop.name : pavilion.country}
+            </span>
+            {shop && (shop.isVerified || shop.isLifetimeLicense || shop.planId === "lifetime") && (
+              <VerifiedMerchantBadge compact className="px-1.5 py-0 text-[8.5px]" />
+            )}
+          </span>
+        </div>
+        <h3 className="mt-1.5 text-[13px] font-semibold leading-snug line-clamp-2 sm:text-sm">
+          {localizeProductName(product, locale)}
+        </h3>
+        {dzDelivery && (
+          <div className="mt-1.5 flex items-center gap-1.5 rounded-md border border-gold/55 bg-ink px-2 py-1 text-[10px] font-bold tracking-wide text-champagne shadow-sm sm:mt-2 sm:gap-2 sm:rounded-lg sm:px-3 sm:py-1.5 sm:text-xs">
+            {dzDeliveryType === "shared" ? (
+              <Users className="size-3 shrink-0 text-gold sm:size-3.5" aria-hidden="true" />
+            ) : (
+              <Truck className="size-3 shrink-0 text-gold sm:size-3.5" aria-hidden="true" />
+            )}
+            <span className="text-[9.5px] leading-tight break-words sm:text-[11px] sm:leading-snug">
+              {t("deliveryLabel")} {dzDelivery.label}
+            </span>
+          </div>
+        )}
+        <div className="mt-2.5 flex flex-col items-stretch gap-2">
+          <div className="min-w-0">
+            <p
+              data-testid="product-card-price"
+              className="inline-flex max-w-full items-baseline gap-1 whitespace-nowrap text-sm font-bold tabular-nums text-ink sm:text-base"
+            >
+              <span className="sm:hidden">{mobilePriceLabel}</span>
+              <span className="hidden sm:inline">{desktopPriceLabel}</span>
+            </p>
+            <p className="mt-0.5 break-words text-[10px] leading-snug text-muted-foreground tabular-nums">
+              <span className="sm:hidden">{mobileMetaLabel}</span>
+              <span className="hidden sm:inline">{desktopMetaLabel}</span>
+            </p>
+          </div>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={onOpen}
+            disabled={unavailable}
+            aria-label={`${t("addToCartAriaPrefix")} ${product.name} ${t("addToCartAriaSuffix")}`}
+            className="h-9 w-full shrink-0 rounded-full border-gold/45 bg-ink px-3 text-xs font-bold text-champagne hover:bg-ink/90"
+          >
+            <ShoppingBag className="size-3.5 shrink-0 text-gold" />{" "}
+            <span>{unavailable ? t("soldOutShort") : t("addShort")}</span>
+          </Button>
+        </div>
+      </div>
+    </article>
+  );
+}

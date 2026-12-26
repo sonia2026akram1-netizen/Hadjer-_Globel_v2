@@ -1,0 +1,337 @@
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { LanguageMenuButton } from "@/components/language-menu-button";
+import { LanguageProvider, useLanguage } from "@/components/language-provider";
+import { MarketProvider } from "@/components/market-provider";
+import { PavilionShopsSection } from "@/components/pavilion-shops-section";
+import { ShippingConfigProvider } from "@/components/shipping-config-provider";
+import { SiteHeader } from "@/components/site-header";
+import { StoreHero } from "@/components/store-hero";
+import { HowItWorks } from "@/components/store-sections";
+import { StoreProvider } from "@/components/store-provider";
+import {
+  TRANSLATIONS,
+  localizePavilion,
+  localizeReferralAlert,
+  localizeShipmentStatus,
+  localizeShop,
+  localizeStaffRole,
+  localizeStatus,
+} from "@/lib/translations";
+import { INITIAL_MALL_SHOPS } from "@/lib/mall";
+
+function LanguageProbe() {
+  const { locale, dir, t } = useLanguage();
+  return (
+    <div>
+      <LanguageMenuButton />
+      <span data-testid="probe-locale">{locale}</span>
+      <span data-testid="probe-dir">{dir}</span>
+      <span data-testid="probe-owner">{t("ownerTitle")}</span>
+      <span data-testid="probe-shop">{t("addModelBtn")}</span>
+      <span data-testid="probe-orders">{t("ordersWorkbenchTitle")}</span>
+    </div>
+  );
+}
+
+describe("Single circular language dropdown, full translation & RTL/LTR flipping", () => {
+  beforeEach(() => {
+    window.localStorage.clear();
+    document.documentElement.lang = "ar";
+    document.documentElement.dir = "rtl";
+  });
+
+  it("renders SiteHeader with attached 64px logo, cart, single language button, and menu containing track & favorites", async () => {
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <LanguageProvider>
+          <MarketProvider>
+            <ShippingConfigProvider>
+              <StoreProvider>
+                <SiteHeader onSelectPavilion={vi.fn()} onOpenRentShop={vi.fn()} />
+              </StoreProvider>
+            </ShippingConfigProvider>
+          </MarketProvider>
+        </LanguageProvider>
+      </QueryClientProvider>,
+    );
+
+    const homeLink = screen.getByRole("link", { name: TRANSLATIONS.ar["brandHomeAria"] });
+    const logoImg = homeLink.querySelector("img");
+    expect(logoImg?.getAttribute("src")).toBe("/assets/aistudio/hadjer-mall-header_e44629df.png");
+    expect(logoImg?.className).toContain("h-16");
+    expect(logoImg?.className).toContain("w-auto");
+    expect(logoImg?.className).toContain("object-contain");
+
+    // Cart, language trigger, and menu button stay on the header bar
+    expect(screen.getByRole("button", { name: /سلة الطلب/ })).toBeTruthy();
+    const triggers = screen.getAllByTestId("language-menu-trigger");
+    expect(triggers).toHaveLength(1);
+    expect(triggers[0]!.textContent).toContain("AR");
+
+    const menuTrigger = screen.getByTestId("header-menu-trigger");
+    expect(screen.queryByTestId("menu-favorites")).toBeNull();
+    expect(screen.queryByTestId("menu-track-shipment")).toBeNull();
+
+    // Logo bar stays locked to dir="rtl" (logo far right, cart/language/menu far left) in AR, FR, and EN
+    const logoBar = screen.getByTestId("header-logo-bar");
+    expect(logoBar.getAttribute("dir")).toBe("rtl");
+
+    // Open menu drawer and verify all 8 ordered items, collapsible tree, and active-page highlight
+    window.history.pushState({}, "", "/services");
+    fireEvent.click(menuTrigger);
+    expect(await screen.findByTestId("menu-account")).toBeTruthy();
+    const treeToggle = screen.getByTestId("menu-shops-products-toggle");
+    expect(treeToggle.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByTestId("menu-shops-products-tree")).toBeNull();
+    fireEvent.click(treeToggle);
+    expect(treeToggle.getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getByTestId("menu-shops-products-tree")).toBeTruthy();
+
+    expect(screen.getByTestId("menu-track-shipment")).toBeTruthy();
+    expect(screen.getByTestId("menu-favorites")).toBeTruthy();
+    expect(screen.getByTestId("menu-services").getAttribute("aria-current")).toBe("page");
+    expect(screen.getByTestId("menu-about")).toBeTruthy();
+    expect(screen.getByTestId("menu-support")).toBeTruthy();
+    expect(screen.getByTestId("menu-help")).toBeTruthy();
+    window.history.pushState({}, "", "/");
+    fireEvent.keyDown(document.body, { key: "Escape", code: "Escape" });
+
+    // Switch to French: page flips LTR, logo bar stays RTL
+    fireEvent.keyDown(triggers[0]!, { key: "Enter", code: "Enter" });
+    fireEvent.click(await screen.findByRole("menuitem", { name: /Français/ }));
+    await waitFor(() => {
+      expect(document.documentElement.dir).toBe("ltr");
+      expect(logoBar.getAttribute("dir")).toBe("rtl");
+    });
+
+    // Switch to English: page stays LTR, logo bar stays RTL
+    fireEvent.keyDown(triggers[0]!, { key: "ArrowDown", code: "ArrowDown" });
+    fireEvent.click(await screen.findByRole("menuitem", { name: /English/ }));
+    await waitFor(() => {
+      expect(document.documentElement.dir).toBe("ltr");
+      expect(logoBar.getAttribute("dir")).toBe("rtl");
+    });
+  });
+
+  it("opens vertical gold/black dropdown with AR/FR/EN, switches full UI & dir, and auto-closes", async () => {
+    render(
+      <LanguageProvider>
+        <LanguageProbe />
+      </LanguageProvider>,
+    );
+
+    expect(screen.getByTestId("probe-locale").textContent).toBe("ar");
+    expect(screen.getByTestId("probe-dir").textContent).toBe("rtl");
+    expect(document.documentElement.dir).toBe("rtl");
+    expect(screen.getByTestId("probe-owner").textContent).toBe("لوحة صاحب المول");
+
+    const trigger = screen.getByTestId("language-menu-trigger");
+    fireEvent.keyDown(trigger, { key: "Enter", code: "Enter" });
+
+    const frOption = await screen.findByRole("menuitem", { name: /Français/ });
+    expect(screen.getByRole("menuitem", { name: /العربية/ })).toBeTruthy();
+    expect(screen.getByRole("menuitem", { name: /English/ })).toBeTruthy();
+
+    fireEvent.click(frOption);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("probe-locale").textContent).toBe("fr");
+      expect(screen.getByTestId("probe-dir").textContent).toBe("ltr");
+      expect(document.documentElement.dir).toBe("ltr");
+      expect(document.documentElement.lang).toBe("fr");
+      expect(screen.getByTestId("probe-owner").textContent).toBe(TRANSLATIONS.fr["ownerTitle"]);
+      expect(screen.getByTestId("probe-shop").textContent).toBe(TRANSLATIONS.fr["addModelBtn"]);
+      expect(screen.getByTestId("probe-orders").textContent).toBe(
+        TRANSLATIONS.fr["ordersWorkbenchTitle"],
+      );
+      expect(trigger.textContent).toContain("FR");
+      expect(screen.queryByRole("menuitem", { name: /Français/ })).toBeNull();
+    });
+
+    // Switch to English
+    fireEvent.keyDown(trigger, { key: "ArrowDown", code: "ArrowDown" });
+    const enOption = await screen.findByRole("menuitem", { name: /English/ });
+    fireEvent.click(enOption);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("probe-locale").textContent).toBe("en");
+      expect(screen.getByTestId("probe-dir").textContent).toBe("ltr");
+      expect(document.documentElement.lang).toBe("en");
+      expect(screen.getByTestId("probe-owner").textContent).toBe(TRANSLATIONS.en["ownerTitle"]);
+      expect(screen.getByTestId("probe-shop").textContent).toBe(TRANSLATIONS.en["addModelBtn"]);
+      expect(screen.getByTestId("probe-orders").textContent).toBe(
+        TRANSLATIONS.en["ordersWorkbenchTitle"],
+      );
+      expect(trigger.textContent).toContain("EN");
+      expect(screen.queryByRole("menuitem", { name: /English/ })).toBeNull();
+    });
+  });
+
+  it("maintains symmetric AR, FR, EN keys across TRANSLATIONS dictionary", () => {
+    const arKeys = Object.keys(TRANSLATIONS.ar).sort();
+    const frKeys = Object.keys(TRANSLATIONS.fr).sort();
+    const enKeys = Object.keys(TRANSLATIONS.en).sort();
+
+    expect(frKeys).toEqual(arKeys);
+    expect(enKeys).toEqual(arKeys);
+    for (const key of arKeys) {
+      expect(TRANSLATIONS.ar[key]?.trim().length).toBeGreaterThan(0);
+      expect(TRANSLATIONS.fr[key]?.trim().length).toBeGreaterThan(0);
+      expect(TRANSLATIONS.en[key]?.trim().length).toBeGreaterThan(0);
+    }
+  });
+
+  it("localizes pavilions, shops, product statuses, shipment statuses, staff roles, and referral alerts", () => {
+    expect(localizePavilion("dz", "fr").label).toBe("Pavillon Algérie");
+    expect(localizePavilion("tr", "en").label).toBe("Turkey Pavilion");
+
+    const dzShop = INITIAL_MALL_SHOPS.find((s) => s.id === "dar-hadjer-dz")!;
+    expect(localizeShop(dzShop, "fr").name).toBe("Maison Hadjer Couture");
+    expect(localizeShop(dzShop, "en").name).toBe("Dar Hadjer Fashion House");
+
+    expect(localizeStatus("new", "fr")).toBe("Nouveau");
+    expect(localizeStatus("out_of_stock", "en")).toBe("Out of stock");
+    expect(localizeShipmentStatus("delivered", "en")).toBe("Delivered");
+    expect(localizeStaffRole("order_agent", "fr")).toBe("Agent commandes");
+
+    expect(localizeReferralAlert(2, "fr")).toContain("(2/3)");
+    expect(localizeReferralAlert(2, "en")).toContain("(2/3)");
+  });
+
+  it("renders HowItWorks with localized gold step badges, distinct step animations, and corrected step2Text", async () => {
+    render(
+      <LanguageProvider>
+        <LanguageMenuButton />
+        <HowItWorks onOpenRentShop={vi.fn()} />
+      </LanguageProvider>,
+    );
+
+    expect(screen.getByText("الخطوة الأولى")).toBeTruthy();
+    expect(screen.getByText("الخطوة الثانية")).toBeTruthy();
+    expect(screen.getByText("الخطوة الثالثة")).toBeTruthy();
+    expect(screen.queryByText("01")).toBeNull();
+    expect(screen.queryByText("02")).toBeNull();
+    expect(screen.queryByText("03")).toBeNull();
+    expect(
+      screen.getByText(
+        "يظهر محلك مباشرة داخل جناح بلدك مع تفاصيل السعر بالجملة أو التجزئة وكود كل منتج.",
+      ),
+    ).toBeTruthy();
+
+    expect(screen.getByTestId("step-1").className).toContain("step-card-1");
+    expect(screen.getByTestId("step-2").className).toContain("step-card-2");
+    expect(screen.getByTestId("step-3").className).toContain("step-card-3");
+
+    // Switch to French
+    const trigger = screen.getByTestId("language-menu-trigger");
+    fireEvent.keyDown(trigger, { key: "Enter", code: "Enter" });
+    fireEvent.click(await screen.findByRole("menuitem", { name: /Français/ }));
+    await waitFor(() => {
+      expect(screen.getByText("Étape 1")).toBeTruthy();
+      expect(screen.getByText("Étape 2")).toBeTruthy();
+      expect(screen.getByText("Étape 3")).toBeTruthy();
+    });
+
+    // Switch to English
+    fireEvent.keyDown(trigger, { key: "ArrowDown", code: "ArrowDown" });
+    fireEvent.click(await screen.findByRole("menuitem", { name: /English/ }));
+    await waitFor(() => {
+      expect(screen.getByText("Step 1")).toBeTruthy();
+      expect(screen.getByText("Step 2")).toBeTruthy();
+      expect(screen.getByText("Step 3")).toBeTruthy();
+    });
+  });
+
+  it("renders prominent black-and-gold pill enter-shop button in PavilionShopsSection across AR/FR/EN", async () => {
+    render(
+      <LanguageProvider>
+        <LanguageMenuButton />
+        <PavilionShopsSection
+          pavilion="dz"
+          shops={INITIAL_MALL_SHOPS}
+          products={[]}
+          activeShopId=""
+          onSelectShop={vi.fn()}
+          onOpenRentShop={vi.fn()}
+        />
+      </LanguageProvider>,
+    );
+
+    const enterBtn = screen.getByTestId("enter-shop-btn-dar-hadjer-dz");
+    expect(enterBtn.textContent).toContain("دخول المحل");
+    expect(enterBtn.className).toContain("rounded-full");
+    expect(enterBtn.className).toContain("bg-ink");
+    expect(enterBtn.className).toContain("border-gold");
+    expect(enterBtn.className).toContain("text-gold");
+    expect(enterBtn.className).toContain("font-bold");
+    expect(enterBtn.className).toContain("hover:scale-105");
+
+    const trigger = screen.getByTestId("language-menu-trigger");
+    fireEvent.keyDown(trigger, { key: "Enter", code: "Enter" });
+    fireEvent.click(await screen.findByRole("menuitem", { name: /Français/ }));
+    await waitFor(() => {
+      expect(enterBtn.textContent).toContain("Entrer");
+    });
+
+    fireEvent.keyDown(trigger, { key: "ArrowDown", code: "ArrowDown" });
+    fireEvent.click(await screen.findByRole("menuitem", { name: /English/ }));
+    await waitFor(() => {
+      expect(enterBtn.textContent).toContain("Enter");
+    });
+  });
+
+  it("renders bright pavilion cards without dark overlay, rotates 3 photos every 3s, and animates text", () => {
+    vi.useFakeTimers();
+    const prevIO = globalThis.IntersectionObserver;
+    const prevRO = globalThis.ResizeObserver;
+    globalThis.IntersectionObserver = class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+      takeRecords() {
+        return [];
+      }
+    } as unknown as typeof IntersectionObserver;
+    globalThis.ResizeObserver = class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    } as unknown as typeof ResizeObserver;
+    try {
+      const { container } = render(
+        <LanguageProvider>
+          <StoreHero shops={INITIAL_MALL_SHOPS} products={[]} />
+        </LanguageProvider>,
+      );
+
+      expect(container.querySelector(".pavilion-card-shade")).toBeNull();
+      const dzCard = screen.getByTestId("pavilion-card-dz");
+      const dzImgs = dzCard.querySelectorAll("img.pavilion-card-img");
+      expect(dzImgs).toHaveLength(3);
+      expect(dzImgs[0]!.className).toContain("opacity-100");
+      expect(dzImgs[0]!.className).toContain("brightness-100");
+      expect(dzImgs[1]!.className).toContain("opacity-0");
+      expect(dzCard.querySelector(".pavilion-glass-footer")).toBeTruthy();
+      expect(dzCard.querySelector(".pavilion-text-enter")).toBeTruthy();
+
+      act(() => {
+        vi.advanceTimersByTime(3000);
+      });
+
+      const updatedDzImgs = screen
+        .getByTestId("pavilion-card-dz")
+        .querySelectorAll("img.pavilion-card-img");
+      expect(updatedDzImgs[0]!.className).toContain("opacity-0");
+      expect(updatedDzImgs[1]!.className).toContain("opacity-100");
+    } finally {
+      globalThis.IntersectionObserver = prevIO;
+      globalThis.ResizeObserver = prevRO;
+      vi.useRealTimers();
+    }
+  });
+});

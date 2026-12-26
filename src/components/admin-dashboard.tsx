@@ -1,0 +1,708 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
+import { Link } from "@tanstack/react-router";
+import {
+  BarChart3,
+  Copy,
+  Eye,
+  EyeOff,
+  Globe,
+  ImagePlus,
+  LogOut,
+  Megaphone,
+  MessageCircle,
+  Package,
+  Pencil,
+  Plus,
+  Receipt,
+  ScanLine,
+  ShieldBan,
+  ShoppingBag,
+  Store,
+  Tag,
+  TrendingUp,
+  Truck,
+  Users,
+  UsersRound,
+} from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { toast } from "sonner";
+import { setAdminProductVisibility } from "@/lib/admin.functions";
+import { generateAutoModelCode } from "@/lib/barcode";
+import { catalogQueryOptions } from "@/lib/catalog-query";
+import { formatPrice, type Product } from "@/lib/catalog";
+import { subscribeChatUpdated } from "@/lib/chat";
+import { getAdminChatUnreadCount } from "@/lib/chat.functions";
+import type { PublicSessionInfo } from "@/lib/commerce-shared";
+import {
+  getShopInitial,
+  normalizeShopLogoKey,
+  processLogoFileToDataUrl,
+  readStoredShopLogo,
+  saveStoredShopLogo,
+  subscribeShopLogo,
+} from "@/lib/shop-logo";
+import { localizeCategory, localizeStaffRole, localizeStatus } from "@/lib/translations";
+import { cn } from "@/lib/utils";
+import { AdminChatInbox } from "./admin-chat-inbox";
+import {
+  CustomerLedgersPanel,
+  DailySummaryBar,
+  GoogleSheetsSettingsCard,
+  ShopReferralCard,
+  StaffAccountsPanel,
+} from "./admin-commerce-panels";
+import { AdminOperationsPanel } from "./admin-operations-panel";
+import { AdminOrdersWorkbench } from "./admin-orders-workbench";
+import { AdminProductForm } from "./admin-product-form";
+import { AdminShippingPanel } from "./admin-shipping-panel";
+import { BarcodeLabelDialog } from "./barcode-label-dialog";
+import { BonDeVenteDialog } from "./bon-de-vente-dialog";
+import { Brand } from "./brand";
+import { DailyCashRegisterCard } from "./daily-cash-register-card";
+import { DirectSaleDialog } from "./direct-sale-dialog";
+import { LanguageMenuButton } from "./language-menu-button";
+import { useLanguage } from "./language-provider";
+import { MerchantVerificationCard } from "./merchant-verification-card";
+import { PostGeneratorDialog } from "./post-generator-dialog";
+import { QuickBarcodePosDialog } from "./quick-barcode-pos-dialog";
+import { VerifiedMerchantBadge } from "./verified-merchant-badge";
+import { Button } from "./ui/button";
+
+type AdminTab =
+  | "products"
+  | "orders"
+  | "messages"
+  | "customers"
+  | "shipping"
+  | "reports"
+  | "security"
+  | "pixels"
+  | "staff";
+
+export function AdminDashboard({
+  initialProducts,
+  session,
+  onLogout,
+}: {
+  initialProducts: Product[];
+  session: PublicSessionInfo;
+  onLogout: () => void;
+}) {
+  const { locale, dir, t } = useLanguage();
+  const isShopManager = session.role === "shop_manager";
+  const isAccountant = session.role === "accountant";
+  const canSeeFinance = isShopManager || isAccountant;
+  const canSeeOrders = isShopManager || session.role === "order_agent";
+
+  const [products, setProducts] = useState(initialProducts);
+  const [activeTab, setActiveTab] = useState<AdminTab>(
+    isAccountant ? "customers" : canSeeOrders && !isShopManager ? "orders" : "products",
+  );
+  const [summaryRefresh, setSummaryRefresh] = useState(0);
+  const [formOpen, setFormOpen] = useState(false);
+  const [editing, setEditing] = useState<Product | null>(null);
+  const [posterProduct, setPosterProduct] = useState<Product | null>(null);
+  const [labelProduct, setLabelProduct] = useState<Product | null>(null);
+  const [posOpen, setPosOpen] = useState(false);
+  const [quickPosOpen, setQuickPosOpen] = useState(false);
+  const [posReceiptOrder, setPosReceiptOrder] = useState<string | null>(null);
+  const logoInputRef = useRef<HTMLInputElement | null>(null);
+  const resolvedShopTitle = session.shopName ?? t("shopAdminFallbackTitle");
+  const logoStorageKey = useMemo(
+    () => normalizeShopLogoKey(session.shopId, session.shopName ?? "هاجر مول العالمي"),
+    [session.shopId, session.shopName],
+  );
+  const [shopLogoUrl, setShopLogoUrl] = useState<string | null>(null);
+  const [shopVerified, setShopVerified] = useState(
+    () => (session.shopId ?? "dar-hadjer-dz") === "dar-hadjer-dz",
+  );
+
+  useEffect(() => {
+    setShopLogoUrl(readStoredShopLogo(logoStorageKey));
+    return subscribeShopLogo(logoStorageKey, setShopLogoUrl);
+  }, [logoStorageKey]);
+
+  const handleShopLogoChange = async (file: File | undefined) => {
+    if (!file) return;
+    try {
+      const dataUrl = await processLogoFileToDataUrl(file, 256);
+      saveStoredShopLogo(logoStorageKey, dataUrl);
+      setShopLogoUrl(dataUrl);
+      toast.success("تم حفظ شعار المحل بنجاح");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "تعذر حفظ شعار المحل");
+    }
+  };
+  const queryClient = useQueryClient();
+  const visibilityFn = useServerFn(setAdminProductVisibility);
+  const unreadCountFn = useServerFn(getAdminChatUnreadCount);
+  const [unreadMessagesCount, setUnreadMessagesCount] = useState(0);
+
+  const unreadQuery = useQuery({
+    queryKey: ["admin-chat-unread", session.shopId ?? "default"],
+    enabled: canSeeOrders,
+    queryFn: () => unreadCountFn({ data: { token: session.token } }),
+    refetchInterval: canSeeOrders ? 6000 : false,
+  });
+
+  useEffect(() => {
+    if (typeof unreadQuery.data?.unreadCount === "number") {
+      setUnreadMessagesCount(unreadQuery.data.unreadCount);
+    }
+  }, [unreadQuery.data?.unreadCount]);
+
+  useEffect(() => {
+    if (!canSeeOrders) return;
+    return subscribeChatUpdated(() => {
+      void queryClient.invalidateQueries({
+        queryKey: ["admin-chat-unread", session.shopId ?? "default"],
+      });
+    });
+  }, [canSeeOrders, queryClient, session.shopId]);
+
+  const visibility = useMutation({
+    mutationFn: visibilityFn,
+    onSuccess: async ({ id, is_active }) => {
+      setProducts((current) =>
+        current.map((product) => (product.id === id ? { ...product, is_active } : product)),
+      );
+      await queryClient.invalidateQueries({ queryKey: catalogQueryOptions.queryKey });
+    },
+  });
+
+  const activeCount = products.filter((product) => product.is_active).length;
+  const outCount = products.filter((product) => product.status === "out_of_stock").length;
+  const nextCode = useMemo(
+    () => generateAutoModelCode(products.map((product) => product.code)),
+    [products],
+  );
+  const nextOrder = Math.max(0, ...products.map((product) => product.sort_order)) + 1;
+
+  const tabs: Array<{
+    id: AdminTab;
+    label: string;
+    icon: typeof Package;
+    visible: boolean;
+    badge?: number;
+  }> = [
+    { id: "products", label: t("tabProducts"), icon: Package, visible: isShopManager },
+    { id: "orders", label: t("tabOrders"), icon: Receipt, visible: canSeeOrders || isAccountant },
+    {
+      id: "messages",
+      label: "💬 رسائل الزبائن",
+      icon: MessageCircle,
+      visible: canSeeOrders,
+      badge: unreadMessagesCount,
+    },
+    { id: "customers", label: t("tabCustomers"), icon: Users, visible: canSeeFinance },
+    { id: "shipping", label: t("tabShipping"), icon: Globe, visible: isShopManager },
+    { id: "reports", label: t("tabReports"), icon: BarChart3, visible: isShopManager },
+    { id: "security", label: t("tabSecurity"), icon: ShieldBan, visible: isShopManager },
+    { id: "pixels", label: t("tabPixels"), icon: TrendingUp, visible: isShopManager },
+    { id: "staff", label: t("tabStaff"), icon: UsersRound, visible: isShopManager },
+  ];
+  const primaryTabs = tabs.filter(
+    (tab) => tab.visible && tab.id !== "pixels" && tab.id !== "staff",
+  );
+  const adminTabs = tabs.filter(
+    (tab) => tab.visible && (tab.id === "pixels" || tab.id === "staff"),
+  );
+
+  const copyLandingLink = (code: string) => {
+    const url = `${window.location.origin}/p/${encodeURIComponent(code)}`;
+    void navigator.clipboard?.writeText(url).then(
+      () => toast.success(`${t("copyLandingLink")}: /p/${code}`),
+      () => toast.info(url),
+    );
+  };
+
+  return (
+    <div className="min-h-screen bg-muted/30" dir={dir}>
+      <header className="no-print sticky top-0 z-30 border-b bg-background/95 backdrop-blur">
+        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-2 px-4 sm:h-20 sm:px-8">
+          <Brand compact />
+          <div className="flex items-center gap-1.5 sm:gap-2">
+            <span className="hidden text-[11px] font-semibold text-muted-foreground sm:inline">
+              {session.shopName ? (
+                <strong className="text-foreground">{session.shopName}</strong>
+              ) : null}
+              {session.shopName ? " · " : ""}
+              {session.displayName} ·{" "}
+              <span className="text-gold">{localizeStaffRole(session.role, locale)}</span>
+            </span>
+            <Button asChild variant="ghost" size="sm" className="rounded-full px-2.5 sm:px-3">
+              <Link to="/">
+                <Store className="size-4" /> {t("mallShortLink")}
+              </Link>
+            </Button>
+            <LanguageMenuButton />
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label={t("logout")}
+              onClick={onLogout}
+              className="rounded-full"
+            >
+              <LogOut className="size-4" />
+            </Button>
+          </div>
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-7xl px-3.5 py-5 sm:px-8 sm:py-8">
+        {(canSeeFinance || canSeeOrders) && (
+          <DailyCashRegisterCard
+            token={session.token}
+            shopId={session.shopId}
+            refreshKey={summaryRefresh}
+            canReset={isShopManager}
+          />
+        )}
+
+        <div className="no-print flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
+          <div className="flex min-w-0 items-center gap-3.5">
+            {isShopManager && (
+              <button
+                type="button"
+                onClick={() => logoInputRef.current?.click()}
+                title="رفع أو تغيير شعار المحل (Logo)"
+                className="group relative grid size-14 shrink-0 place-items-center overflow-hidden rounded-full border-2 border-gold bg-ink text-xl font-extrabold text-champagne shadow-md transition hover:scale-105"
+              >
+                {shopLogoUrl ? (
+                  <img
+                    src={shopLogoUrl}
+                    alt={resolvedShopTitle}
+                    className="size-full object-cover"
+                  />
+                ) : (
+                  <span>{getShopInitial(resolvedShopTitle)}</span>
+                )}
+                <span className="absolute inset-0 flex items-center justify-center bg-ink/55 opacity-0 transition group-hover:opacity-100">
+                  <ImagePlus className="size-4 text-champagne" />
+                </span>
+              </button>
+            )}
+            <div className="min-w-0">
+              <p className="text-[10px] font-bold tracking-widest text-gold">
+                {t("shopDashboardEyebrow")}
+              </p>
+              <div className="mt-0.5 flex flex-wrap items-center gap-2">
+                <h1 className="text-xl font-extrabold sm:text-2xl">{resolvedShopTitle}</h1>
+                {shopVerified && <VerifiedMerchantBadge />}
+                {isShopManager && (
+                  <button
+                    type="button"
+                    onClick={() => logoInputRef.current?.click()}
+                    className="inline-flex items-center gap-1 rounded-full border border-gold/50 bg-champagne/25 px-2.5 py-0.5 text-[10px] font-bold text-ink transition hover:bg-champagne/45"
+                  >
+                    <ImagePlus className="size-3 text-gold" />
+                    {shopLogoUrl ? "تغيير الشعار" : "رفع شعار المحل"}
+                  </button>
+                )}
+              </div>
+              <p className="mt-1 hidden text-xs text-muted-foreground sm:block">
+                {t("shopDashboardSubtitle")}
+              </p>
+            </div>
+            {isShopManager && (
+              <input
+                ref={logoInputRef}
+                type="file"
+                accept="image/jpeg,image/png,image/webp,image/svg+xml"
+                className="sr-only"
+                onChange={(e) => {
+                  void handleShopLogoChange(e.target.files?.[0]);
+                  e.target.value = "";
+                }}
+              />
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            {canSeeOrders && (
+              <>
+                <Button
+                  type="button"
+                  size="lg"
+                  data-testid="quick-barcode-pos-btn"
+                  onClick={() => setQuickPosOpen(true)}
+                  className="h-11 flex-1 rounded-full border-2 border-gold bg-ink px-5 text-sm font-extrabold text-champagne shadow-md transition-transform hover:bg-ink/90 active:scale-[0.99] sm:flex-none"
+                >
+                  <ScanLine className="size-4 text-gold" /> 📷 الكاسة السريعة (بيع بالكود بار)
+                </Button>
+                <Button
+                  type="button"
+                  size="lg"
+                  onClick={() => setPosOpen(true)}
+                  className="h-11 flex-1 rounded-full border border-gold/80 bg-gold px-6 text-sm font-extrabold text-ink shadow-md transition-transform hover:bg-champagne active:scale-[0.99] sm:flex-none"
+                >
+                  <ShoppingBag className="size-4" /> {t("newSaleBtn")}
+                </Button>
+              </>
+            )}
+            {isShopManager && activeTab === "products" && (
+              <Button
+                size="lg"
+                className="h-11 flex-1 rounded-full border border-ink bg-ink px-6 text-sm font-bold text-champagne shadow-md transition-transform hover:bg-ink/90 active:scale-[0.99] sm:flex-none"
+                onClick={() => {
+                  setEditing(null);
+                  setFormOpen(true);
+                }}
+              >
+                <Plus className="size-4 text-gold" /> {t("addModelBtn")}
+              </Button>
+            )}
+          </div>
+        </div>
+
+        {isShopManager && (
+          <MerchantVerificationCard
+            shopId={session.shopId ?? "dar-hadjer-dz"}
+            defaultVerified={(session.shopId ?? "dar-hadjer-dz") === "dar-hadjer-dz"}
+            onVerifiedChange={setShopVerified}
+          />
+        )}
+
+        <div
+          className="no-print mt-4 grid grid-cols-2 items-center gap-2 border-b pb-4 sm:mt-5 sm:flex sm:flex-wrap"
+          role="tablist"
+          aria-label={t("shopDashboardEyebrow")}
+        >
+          {primaryTabs.map((tab) => {
+            const Icon = tab.icon;
+            const selected = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={selected}
+                onClick={() => setActiveTab(tab.id)}
+                className={cn(
+                  "flex min-w-0 items-center justify-center gap-1.5 rounded-2xl border px-2.5 py-2.5 text-center text-xs leading-tight font-bold transition-all sm:rounded-full sm:px-4 sm:py-2",
+                  selected
+                    ? "border-gold bg-gold text-ink shadow-sm ring-2 ring-gold/30 font-extrabold"
+                    : "border-border bg-card text-foreground/80 hover:border-gold/50 hover:text-foreground",
+                )}
+              >
+                <Icon className={cn("size-4 shrink-0", selected ? "text-ink" : "text-gold")} />
+                <span className="truncate sm:whitespace-nowrap">{tab.label}</span>
+                {typeof tab.badge === "number" && tab.badge > 0 && (
+                  <span
+                    data-testid={`tab-badge-${tab.id}`}
+                    className="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-red-600 px-1.5 text-[10px] font-extrabold text-white shadow-sm tabular-nums"
+                  >
+                    {tab.badge}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+
+          {adminTabs.length > 0 && primaryTabs.length > 0 && (
+            <div
+              aria-hidden="true"
+              className="col-span-2 my-1 border-t border-gold/25 sm:col-span-1 sm:mx-1 sm:my-0 sm:h-6 sm:w-px sm:border-t-0 sm:bg-border"
+            />
+          )}
+
+          {adminTabs.map((tab) => {
+            const Icon = tab.icon;
+            const selected = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={selected}
+                onClick={() => setActiveTab(tab.id)}
+                className={cn(
+                  "flex min-w-0 items-center justify-center gap-1.5 rounded-2xl border px-2.5 py-2.5 text-center text-xs leading-tight font-bold transition-all sm:rounded-full sm:px-4 sm:py-2",
+                  selected
+                    ? "border-gold bg-gold text-ink shadow-sm ring-2 ring-gold/30 font-extrabold"
+                    : "border-border bg-card text-foreground/80 hover:border-gold/50 hover:text-foreground",
+                )}
+              >
+                <Icon className={cn("size-4 shrink-0", selected ? "text-ink" : "text-gold")} />
+                <span className="truncate sm:whitespace-nowrap">{tab.label}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        {canSeeFinance && (
+          <div className="no-print">
+            <DailySummaryBar token={session.token} refreshKey={summaryRefresh} />
+            <ShopReferralCard token={session.token} />
+          </div>
+        )}
+
+        {activeTab === "products" && isShopManager && (
+          <>
+            <div className="mt-7 grid grid-cols-3 gap-3">
+              <div className="rounded-2xl border bg-card p-4 sm:p-5">
+                <Package className="size-5 text-gold" />
+                <p className="mt-3 text-xl font-bold tabular-nums sm:text-2xl">{products.length}</p>
+                <p className="mt-1 text-[10px] text-muted-foreground sm:text-xs">
+                  {t("kpiShopModels")}
+                </p>
+              </div>
+              <div className="rounded-2xl border bg-card p-4 sm:p-5">
+                <Eye className="size-5 text-gold" />
+                <p className="mt-3 text-xl font-bold tabular-nums sm:text-2xl">{activeCount}</p>
+                <p className="mt-1 text-[10px] text-muted-foreground sm:text-xs">
+                  {t("kpiVisibleInStore")}
+                </p>
+              </div>
+              <div className="rounded-2xl border bg-card p-4 sm:p-5">
+                <ShoppingBag className="size-5 text-gold" />
+                <p className="mt-3 text-xl font-bold tabular-nums sm:text-2xl">{outCount}</p>
+                <p className="mt-1 text-[10px] text-muted-foreground sm:text-xs">
+                  {t("kpiOutOfStock")}
+                </p>
+              </div>
+            </div>
+            {visibility.isError && (
+              <p
+                role="alert"
+                className="mt-4 rounded-xl bg-destructive/10 p-3 text-xs text-destructive"
+              >
+                {visibility.error instanceof Error ? visibility.error.message : "Error"}
+              </p>
+            )}
+            <div className="mt-7 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {products.map((product) => (
+                <article
+                  key={product.id}
+                  className={cn(
+                    "overflow-hidden rounded-2xl border bg-card",
+                    !product.is_active && "opacity-65",
+                  )}
+                >
+                  <div className="flex gap-4 p-4">
+                    <img
+                      src={product.images[0]}
+                      alt={product.name}
+                      width={88}
+                      height={110}
+                      loading="lazy"
+                      className="h-28 w-22 shrink-0 rounded-xl object-cover"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span dir="ltr" className="text-[10px] font-semibold tracking-wider">
+                          {product.code}
+                        </span>
+                        <span
+                          className={cn(
+                            "text-[10px] font-bold",
+                            product.is_active ? "text-success" : "text-muted-foreground",
+                          )}
+                        >
+                          {product.is_active ? t("visibleStatus") : t("hiddenStatus")}
+                        </span>
+                      </div>
+                      <h2 className="mt-2 truncate text-sm font-semibold">{product.name}</h2>
+                      <p className="mt-1 text-[10px] text-muted-foreground">
+                        {localizeCategory(product.category, locale)} ·{" "}
+                        {localizeStatus(product.status, locale)}
+                      </p>
+                      <p className="mt-3 text-sm font-bold tabular-nums">
+                        {formatPrice(product.unit_price)}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => copyLandingLink(product.code)}
+                        className="mt-1.5 inline-flex items-center gap-1 text-[10px] font-bold text-gold hover:underline"
+                      >
+                        <Copy className="size-3" /> {t("copyLandingLink")} (/p/{product.code})
+                      </button>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-2 border-t border-gold/25">
+                    <button
+                      type="button"
+                      onClick={() => setPosterProduct(product)}
+                      className="flex h-10 items-center justify-center gap-1.5 border-e border-gold/25 bg-ink px-2 text-[11px] font-bold text-champagne transition hover:bg-ink/90"
+                    >
+                      <Megaphone className="size-3.5 text-gold" />
+                      📢 إنشاء منشور إشهاري
+                    </button>
+                    <button
+                      type="button"
+                      data-testid={`print-label-btn-${product.code}`}
+                      onClick={() => setLabelProduct(product)}
+                      className="flex h-10 items-center justify-center gap-1.5 bg-champagne/25 px-2 text-[11px] font-bold text-ink transition hover:bg-champagne/45"
+                    >
+                      <Tag className="size-3.5 text-gold" />
+                      🏷️ طباعة ملصق الكود
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-2 border-t">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditing(product);
+                        setFormOpen(true);
+                      }}
+                      className="flex h-11 items-center justify-center gap-2 border-e text-xs hover:bg-muted"
+                    >
+                      <Pencil className="size-3.5" /> {t("editBtn")}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={visibility.isPending}
+                      onClick={() =>
+                        visibility.mutate({
+                          data: {
+                            token: session.token,
+                            id: product.id,
+                            is_active: !product.is_active,
+                          },
+                        })
+                      }
+                      className="flex h-11 items-center justify-center gap-2 text-xs hover:bg-muted disabled:opacity-50"
+                    >
+                      {product.is_active ? (
+                        <EyeOff className="size-3.5" />
+                      ) : (
+                        <Eye className="size-3.5" />
+                      )}
+                      {product.is_active ? t("hideBtn") : t("showBtn")}
+                    </button>
+                  </div>
+                </article>
+              ))}
+            </div>
+          </>
+        )}
+
+        {activeTab === "orders" && (
+          <>
+            <AdminOrdersWorkbench
+              token={session.token}
+              canPrintBatch={canSeeOrders}
+              refreshKey={summaryRefresh}
+              onOrderMutated={() => setSummaryRefresh((n) => n + 1)}
+            />
+            {isShopManager && (
+              <div className="mt-8 border-t pt-6">
+                <h3 className="flex items-center gap-2 text-sm font-bold text-muted-foreground">
+                  <Truck className="size-4 text-gold" /> {t("advancedIntlShippingTools")}
+                </h3>
+                <AdminShippingPanel mode="orders" products={products} token={session.token} />
+              </div>
+            )}
+          </>
+        )}
+
+        {activeTab === "messages" && canSeeOrders && (
+          <AdminChatInbox
+            token={session.token}
+            shopId={session.shopId}
+            onUnreadChange={setUnreadMessagesCount}
+          />
+        )}
+
+        {activeTab === "customers" && canSeeFinance && (
+          <CustomerLedgersPanel
+            token={session.token}
+            onMutated={() => setSummaryRefresh((n) => n + 1)}
+          />
+        )}
+
+        {activeTab === "shipping" && isShopManager && (
+          <AdminShippingPanel mode="routes" products={products} token={session.token} />
+        )}
+
+        {(activeTab === "reports" || activeTab === "security") && isShopManager && (
+          <AdminOperationsPanel mode={activeTab} token={session.token} />
+        )}
+
+        {activeTab === "pixels" && isShopManager && (
+          <>
+            <GoogleSheetsSettingsCard token={session.token} />
+            <AdminOperationsPanel mode="pixels" token={session.token} />
+          </>
+        )}
+
+        {activeTab === "staff" && isShopManager && <StaffAccountsPanel token={session.token} />}
+      </main>
+
+      {isShopManager && (
+        <AdminProductForm
+          open={formOpen}
+          product={editing}
+          nextCode={nextCode}
+          nextOrder={nextOrder}
+          token={session.token}
+          existingCodes={products.map((product) => product.code)}
+          onOpenChange={setFormOpen}
+          onSaved={async (saved) => {
+            setProducts((current) => {
+              const exists = current.some((product) => product.id === saved.id);
+              return (
+                exists
+                  ? current.map((product) => (product.id === saved.id ? saved : product))
+                  : [...current, saved]
+              ).sort((a, b) => a.sort_order - b.sort_order);
+            });
+            setFormOpen(false);
+            setSummaryRefresh((n) => n + 1);
+            await queryClient.invalidateQueries({ queryKey: catalogQueryOptions.queryKey });
+          }}
+        />
+      )}
+
+      {canSeeOrders && (
+        <>
+          <DirectSaleDialog
+            open={posOpen}
+            token={session.token}
+            onOpenChange={setPosOpen}
+            onCompleted={({ orderNumber, products: updatedProducts }) => {
+              setProducts(updatedProducts);
+              setSummaryRefresh((n) => n + 1);
+              setPosReceiptOrder(orderNumber);
+              void queryClient.invalidateQueries({ queryKey: catalogQueryOptions.queryKey });
+            }}
+          />
+          <QuickBarcodePosDialog
+            open={quickPosOpen}
+            onOpenChange={setQuickPosOpen}
+            token={session.token}
+            products={products}
+            shopName={session.shopName ?? undefined}
+            onSaleCompleted={({ products: updatedProducts }) => {
+              setProducts(updatedProducts);
+              setSummaryRefresh((n) => n + 1);
+              void queryClient.invalidateQueries({ queryKey: catalogQueryOptions.queryKey });
+            }}
+            onOpenPrintReceipt={(orderNumber) => setPosReceiptOrder(orderNumber)}
+          />
+          <BonDeVenteDialog
+            open={Boolean(posReceiptOrder)}
+            orderNumber={posReceiptOrder}
+            token={session.token}
+            onOpenChange={(open) => !open && setPosReceiptOrder(null)}
+            onUpdated={() => setSummaryRefresh((n) => n + 1)}
+          />
+        </>
+      )}
+      <PostGeneratorDialog
+        open={Boolean(posterProduct)}
+        product={posterProduct}
+        shopId={session.shopId}
+        shopName={session.shopName}
+        onOpenChange={(open) => !open && setPosterProduct(null)}
+      />
+      <BarcodeLabelDialog
+        open={Boolean(labelProduct)}
+        product={labelProduct}
+        shopName={session.shopName ?? undefined}
+        onOpenChange={(open) => !open && setLabelProduct(null)}
+      />
+    </div>
+  );
+}

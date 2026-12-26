@@ -1,0 +1,287 @@
+import {
+  ArrowUpLeft,
+  ArrowUpRight,
+  Crown,
+  MapPin,
+  MessageCircle,
+  Plus,
+  Store,
+  Truck,
+  Users,
+  X,
+} from "lucide-react";
+import { Suspense, lazy, useState } from "react";
+import type { Product } from "@/lib/catalog";
+import {
+  sortShopsVipFirst,
+  type MallPavilionKey,
+  type MallShop,
+  type PavilionId,
+} from "@/lib/mall";
+import { localizeAlgerianDelivery, localizePavilion, localizeShop } from "@/lib/translations";
+import { cn } from "@/lib/utils";
+import { useLanguage } from "./language-provider";
+import { VerifiedMerchantBadge } from "./verified-merchant-badge";
+import { Button } from "./ui/button";
+
+const SellerChatDialog = lazy(() =>
+  import("./seller-chat-dialog").then((m) => ({ default: m.SellerChatDialog })),
+);
+
+export function PavilionShopsSection({
+  pavilion,
+  shops,
+  products,
+  activeShopId,
+  searchQuery = "",
+  onSelectShop,
+  onOpenRentShop,
+}: {
+  pavilion: PavilionId;
+  shops: MallShop[];
+  products: Product[];
+  activeShopId: string;
+  searchQuery?: string;
+  onSelectShop: (shopId: string) => void;
+  onOpenRentShop: (pavilion: MallPavilionKey) => void;
+}) {
+  const { locale, dir, t } = useLanguage();
+  const [chatShop, setChatShop] = useState<MallShop | null>(null);
+  const info = localizePavilion(pavilion, locale);
+  const normalizedQuery = searchQuery.trim().toLocaleLowerCase(locale);
+  const visibleShops = sortShopsVipFirst(
+    (pavilion === "all" ? shops : shops.filter((shop) => shop.pavilion === pavilion)).filter(
+      (rawShop) => {
+        if (!normalizedQuery) return true;
+        const localized = localizeShop(rawShop, locale);
+        const hasMatchingProduct = products.some(
+          (product) =>
+            rawShop.productCodes.includes(product.code) &&
+            (product.name.toLocaleLowerCase("ar").includes(normalizedQuery) ||
+              product.code.toLocaleLowerCase().includes(normalizedQuery) ||
+              product.fabric.toLocaleLowerCase("ar").includes(normalizedQuery)),
+        );
+        return (
+          rawShop.name.toLocaleLowerCase("ar").includes(normalizedQuery) ||
+          localized.name.toLocaleLowerCase(locale).includes(normalizedQuery) ||
+          rawShop.specialty.toLocaleLowerCase("ar").includes(normalizedQuery) ||
+          localized.specialty.toLocaleLowerCase(locale).includes(normalizedQuery) ||
+          rawShop.city.toLocaleLowerCase("ar").includes(normalizedQuery) ||
+          localized.city.toLocaleLowerCase(locale).includes(normalizedQuery) ||
+          rawShop.owner.toLocaleLowerCase("ar").includes(normalizedQuery) ||
+          hasMatchingProduct
+        );
+      },
+    ),
+  );
+  const defaultRentPavilion: MallPavilionKey = pavilion === "all" ? "dz" : pavilion;
+  const DirectionArrow = dir === "rtl" ? ArrowUpLeft : ArrowUpRight;
+
+  return (
+    <section id="mall-shops" className="border-b bg-card/50">
+      <div className="mx-auto max-w-7xl px-4 pb-10 pt-2 sm:px-8 sm:pb-12 sm:pt-3">
+        <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
+          <div>
+            <span className="section-eyebrow-luxury inline-flex items-center gap-2 rounded-full px-3.5 py-1 text-xs font-bold text-ink-foreground">
+              <span className="section-eyebrow-dot size-2 rounded-full" aria-hidden="true" />
+              <span>{info.flag}</span>
+              <span>
+                {info.country} · {info.accentLabel}
+              </span>
+            </span>
+            <h2 className="section-heading-animated mt-3 text-3xl font-extrabold tracking-tight sm:text-4xl">
+              {pavilion === "all"
+                ? t("rentedShopsTitle")
+                : `${t("pavilionShopsPrefix")} ${info.label}`}
+            </h2>
+            <div className="section-divider-luxury mt-2.5 w-28 sm:w-40" aria-hidden="true" />
+            <p className="mt-3 max-w-2xl text-sm leading-7 text-muted-foreground">
+              {info.description}
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            {activeShopId && (
+              <Button
+                variant="outline"
+                size="sm"
+                className="rounded-full"
+                onClick={() => onSelectShop("")}
+              >
+                {t("showAllPavilionShops")} <X className="size-3.5" />
+              </Button>
+            )}
+            <Button
+              size="sm"
+              className="rounded-full bg-ink text-ink-foreground hover:bg-ink/90"
+              onClick={() => onOpenRentShop(defaultRentPavilion)}
+            >
+              <Plus className="size-4" />
+              {pavilion === "all" ? t("openShopInMall") : `${t("rentShopIn")} ${info.label}`}
+            </Button>
+          </div>
+        </div>
+
+        <div className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+          {visibleShops.length === 0 && (
+            <div className="col-span-full rounded-2xl border border-dashed border-gold/40 bg-card/80 px-6 py-10 text-center">
+              <Store className="mx-auto size-7 text-gold" />
+              <p className="mt-3 text-sm font-bold text-ink">
+                {locale === "fr"
+                  ? "Aucune boutique trouvée pour cette recherche"
+                  : locale === "en"
+                    ? "No matching shops found for this search"
+                    : "لا توجد محلات مطابقة لبحثك حالياً"}
+              </p>
+            </div>
+          )}
+          {visibleShops.map((rawShop) => {
+            const shop = localizeShop(rawShop, locale);
+            const shopPavilion = localizePavilion(shop.pavilion, locale);
+            const productCount = products.filter((product) =>
+              shop.productCodes.includes(product.code),
+            ).length;
+            const isSelected = activeShopId === shop.id;
+
+            return (
+              <article
+                key={shop.id}
+                className={cn(
+                  "group flex flex-col overflow-hidden rounded-2xl border bg-card transition-all duration-200 hover:-translate-y-0.5 hover:shadow-lg",
+                  isSelected ? "border-gold ring-2 ring-gold/40" : "border-border",
+                )}
+              >
+                <div className="relative aspect-[16/10] overflow-hidden bg-muted">
+                  <img
+                    src={shop.image}
+                    alt={shop.name}
+                    width={640}
+                    height={400}
+                    loading="lazy"
+                    referrerPolicy="no-referrer"
+                    className="size-full object-cover transition-transform duration-500 group-hover:scale-105"
+                  />
+                  <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/85 via-black/45 to-transparent" />
+                  {shop.isDemo && (
+                    <span className="absolute start-3 top-3 inline-flex items-center gap-1 rounded-full border border-gold/50 bg-black/85 px-2.5 py-0.5 text-[10px] font-bold text-gold shadow-md">
+                      <span>{t("demoBadge")}</span>
+                    </span>
+                  )}
+                  {shop.isVip && (
+                    <span className="absolute end-3 top-3 inline-flex items-center gap-1 rounded-full border border-champagne/70 bg-gold px-2.5 py-0.5 text-[10px] font-extrabold text-ink shadow-md">
+                      <Crown className="size-3" /> {t("vipShopBadge")}
+                    </span>
+                  )}
+                  <div className="absolute inset-x-4 bottom-3 flex items-end justify-between gap-2 text-white">
+                    <div className="min-w-0">
+                      <p className="flex items-center gap-1.5 text-xs font-medium text-white/90">
+                        <span aria-hidden="true">{shopPavilion.flag}</span>
+                        <span>{shopPavilion.label}</span>
+                      </p>
+                      <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
+                        <h3 className="text-lg font-bold leading-tight break-words">{shop.name}</h3>
+                        {(shop.isVerified ||
+                          shop.isLifetimeLicense ||
+                          shop.planId === "lifetime") && (
+                          <VerifiedMerchantBadge
+                            compact
+                            className="border-gold/90 bg-ink/90 text-champagne backdrop-blur-sm"
+                          />
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex flex-1 flex-col p-4 sm:p-5">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+                    <span className="inline-flex items-center gap-1">
+                      <MapPin className="size-3.5 text-gold" />
+                      {shop.city}
+                    </span>
+                    <span aria-hidden="true">·</span>
+                    <span className="tabular-nums">
+                      {productCount > 0
+                        ? `${productCount} ${t("modelsCountSuffix")}`
+                        : t("addingProductsSoon")}
+                    </span>
+                    {shop.isUserCreated && (
+                      <>
+                        <span aria-hidden="true">·</span>
+                        <span className="font-semibold text-success">{t("newShopTag")}</span>
+                      </>
+                    )}
+                  </div>
+
+                  <p className="mt-2.5 text-sm font-semibold text-foreground">{shop.specialty}</p>
+                  <p className="mt-1.5 line-clamp-3 text-xs leading-5 text-muted-foreground break-words">
+                    {shop.description}
+                  </p>
+                  {shop.pavilion === "dz" &&
+                    (() => {
+                      const deliveryType = shop.deliveryType ?? "standard";
+                      const delivery = localizeAlgerianDelivery(deliveryType, locale);
+                      const Icon = deliveryType === "shared" ? Users : Truck;
+                      return (
+                        <div className="mt-3 inline-flex w-fit items-center gap-2 rounded-full border border-gold/55 bg-ink px-3.5 py-1 text-xs font-bold tracking-wide text-champagne shadow-sm">
+                          <Icon className="size-3.5 shrink-0 text-gold" aria-hidden="true" />
+                          <span className="break-words">
+                            {delivery.label} /{" "}
+                            {deliveryType === "shared"
+                              ? t("ordinaryDeliveryAlt")
+                              : t("sharedDeliveryAlt")}
+                          </span>
+                        </div>
+                      );
+                    })()}
+
+                  <div className="mt-auto space-y-2 border-t pt-4">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="truncate text-xs text-muted-foreground">
+                        {t("merchantLabel")} {shop.owner}
+                      </span>
+                      <button
+                        type="button"
+                        data-testid={`shop-chat-btn-${shop.id}`}
+                        onClick={() => setChatShop(rawShop)}
+                        className="inline-flex shrink-0 items-center gap-1 rounded-full border border-gold/55 bg-champagne/25 px-3 py-1 text-[11px] font-bold text-ink transition hover:bg-champagne/55"
+                      >
+                        <MessageCircle className="size-3.5 text-gold" />
+                        <span>{t("contactSeller")}</span>
+                      </button>
+                    </div>
+                    <button
+                      type="button"
+                      data-testid={`enter-shop-btn-${shop.id}`}
+                      onClick={() => {
+                        onSelectShop(isSelected ? "" : shop.id);
+                        document.getElementById("catalog")?.scrollIntoView({ behavior: "smooth" });
+                      }}
+                      className={cn(
+                        "inline-flex w-full shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full border border-gold bg-ink px-4 py-1.5 text-sm font-bold whitespace-nowrap text-gold shadow-[0_6px_16px_-6px_rgba(0,0,0,0.65)] transition-all duration-200 hover:scale-105 hover:border-champagne hover:text-champagne active:scale-95",
+                        isSelected && "border-champagne text-champagne ring-2 ring-gold/45",
+                      )}
+                    >
+                      <Store className="size-4 shrink-0" strokeWidth={2.2} />
+                      <span>{isSelected ? t("showAll") : t("enterShop")}</span>
+                      <DirectionArrow className="size-3.5 shrink-0 opacity-90" strokeWidth={2.2} />
+                    </button>
+                  </div>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      </div>
+      {chatShop && (
+        <Suspense fallback={null}>
+          <SellerChatDialog
+            open={Boolean(chatShop)}
+            onOpenChange={(open) => !open && setChatShop(null)}
+            shopId={chatShop.id}
+            shopName={chatShop.name}
+          />
+        </Suspense>
+      )}
+    </section>
+  );
+}
