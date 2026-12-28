@@ -46,6 +46,10 @@ export default defineConfig({
       serverDir: ".vercel/output/functions/__server.func",
       publicDir: ".vercel/output/static",
     },
+    inline: ["tslib", "@supabase/supabase-js", "@supabase/functions-js", "@supabase/postgrest-js", "@supabase/auth-js"],
+    rollupConfig: {
+      external: [],
+    },
   },
   vite: {
     server: {

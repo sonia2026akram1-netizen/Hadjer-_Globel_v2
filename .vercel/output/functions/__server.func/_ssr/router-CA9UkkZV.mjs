@@ -7,7 +7,7 @@ import { c as getCategoryLabel, o as formatMarketPrice } from "./pricing-TrW4S6X
 import { A as localizeFabric, E as localizeCategory, F as localizeProductName, N as localizePavilion, T as localizeAlgerianDelivery, U as localizeStatus, V as localizeShop, f as TRANSLATIONS } from "./shipping-core-Dttym1_c.mjs";
 import { a as useLanguage, n as LanguageProvider, r as cn, t as Button } from "./button-CI5K_LGF.mjs";
 import { t as Link } from "../_libs/@tanstack/react-router~_code-Dag81-MN~about-CQqazFyW~admin-BpCWsUB4~help-CPiZirAM~mer~foc2o3zo+[...].mjs";
-import { n as Outlet } from "../_libs/@tanstack/react-router~router-CA9UkkZV~server-CrRNVvma+[...].mjs";
+import { n as Outlet } from "../_libs/@tanstack/react-router~router-CA9UkkZV~server-CB4KBU4H+[...].mjs";
 import { n as HeadContent, r as createRouter, t as Scripts } from "../_libs/@tanstack/react-router~router-CA9UkkZV+[...].mjs";
 import { i as useSearch, n as createFileRoute, r as createRootRouteWithContext, t as lazyRouteComponent } from "../_libs/@tanstack/react-router~_code-Dag81-MN~router-CA9UkkZV+[...].mjs";
 import { t as useRouter } from "../_libs/tanstack__react-router.mjs";

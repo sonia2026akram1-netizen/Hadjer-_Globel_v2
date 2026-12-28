@@ -3118,7 +3118,7 @@ function triggerBootInitOnce() {
 var serverEntry;
 async function getServerEntry() {
 	if (serverEntry) return serverEntry;
-	const m = await import("./server-CrRNVvma.mjs");
+	const m = await import("./server-CB4KBU4H.mjs");
 	serverEntry = m.default ?? m;
 	return serverEntry;
 }
