@@ -219,12 +219,6 @@ function MerchantPortalPage() {
             </Button>
           </form>
         </div>
-
-        <Button asChild variant="ghost" className="mt-5 w-full rounded-full text-muted-foreground">
-          <Link to="/">
-            <BackIcon /> {t("backToStore")}
-          </Link>
-        </Button>
       </div>
     </main>
   );

@@ -214,10 +214,11 @@
   background:
     linear-gradient(
       0deg,
-      color-mix(in oklab, var(--ink) 92%, transparent),
-      color-mix(in oklab, var(--ink) 48%, transparent)
+      color-mix(in oklab, var(--ink) 65%, transparent) 0%,
+      color-mix(in oklab, var(--ink) 25%, transparent) 55%,
+      transparent 100%
     ),
-    linear-gradient(270deg, color-mix(in oklab, var(--ink) 70%, transparent), transparent);
+    linear-gradient(270deg, color-mix(in oklab, var(--ink) 35%, transparent), transparent);
 }
 @keyframes offer-scroll {
   to {

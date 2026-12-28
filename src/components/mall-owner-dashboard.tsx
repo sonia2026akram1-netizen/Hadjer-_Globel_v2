@@ -1470,6 +1470,16 @@ export function MallOwnerDashboard({
           )}
         </DialogContent>
       </Dialog>
+
+      <div className="mx-auto max-w-6xl px-4 pb-32 pt-6 sm:hidden">
+        <Button
+          onClick={onLogout}
+          variant="outline"
+          className="h-12 w-full rounded-full border-destructive/40 bg-card text-destructive shadow-sm hover:bg-destructive/10"
+        >
+          <LogOut className="size-4" /> {t("logout")}
+        </Button>
+      </div>
     </div>
   );
 }
