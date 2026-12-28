@@ -11,12 +11,7 @@ export type DbShopRow = {
   id: string;
   name: string;
   phone: string;
-  pavilion: MallPavilionKey;
-  city: string;
   is_active: boolean;
-  commission_type: CommissionType;
-  commission_value: number;
-  commission_currency: string;
   data?: ShopDataJsonb | null;
   created_at: string;
   updated_at: string;
@@ -26,12 +21,7 @@ export type DbShopInsert = {
   id: string;
   name: string;
   phone: string;
-  pavilion: MallPavilionKey;
-  city: string;
   is_active?: boolean;
-  commission_type?: CommissionType;
-  commission_value?: number;
-  commission_currency?: string;
   data?: ShopDataJsonb | null;
 };
 
@@ -39,12 +29,7 @@ export type DbShopInsert = {
 export type DbShopUpdate = Partial<{
   name: string;
   phone: string;
-  pavilion: MallPavilionKey;
-  city: string;
   is_active: boolean;
-  commission_type: CommissionType;
-  commission_value: number;
-  commission_currency: string;
   data: ShopDataJsonb | null;
 }>;
 
@@ -105,7 +90,7 @@ const STAFF_PUBLIC_COLUMNS =
   "id, shop_id, username, display_name, role, is_active, created_at, updated_at" as const;
 
 const SHOP_COLUMNS =
-  "id, name, phone, pavilion, city, is_active, commission_type, commission_value, commission_currency, data, created_at, updated_at" as const;
+  "id, name, phone, is_active, data, created_at, updated_at" as const;
 
 function isNewSupabaseApiKey(value: string): boolean {
   return value.startsWith("sb_publishable_") || value.startsWith("sb_secret_");
