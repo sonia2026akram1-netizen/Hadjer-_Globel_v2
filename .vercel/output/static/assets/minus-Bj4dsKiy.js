@@ -1,1 +1,0 @@
-import{Tt as e}from"./dist-CatcJd7j.js";var t=e(`minus`,[[`path`,{d:`M5 12h14`,key:`1ays0h`}]]);export{t};
