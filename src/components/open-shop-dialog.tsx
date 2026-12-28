@@ -400,7 +400,7 @@ export function OpenShopDialog({
                 </span>
               </p>
 
-              <div className="grid grid-cols-1 gap-3 md:grid-cols-3 md:items-stretch">
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3 sm:items-stretch">
                 {FEATURED_PLANS.map((plan) => {
                   const isLifetime = plan.id === "lifetime";
                   const isFreeTrial = plan.id === "free_trial";
@@ -414,95 +414,99 @@ export function OpenShopDialog({
                       aria-pressed={active}
                       onClick={() => setPlanId(plan.id)}
                       className={cn(
-                        "pricing-card-enter group flex h-full w-full min-w-0 flex-col justify-between rounded-2xl border bg-white p-4 text-start transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold sm:p-5",
+                        "pricing-card-enter group flex h-full w-full min-w-0 flex-col justify-between rounded-2xl border text-start transition-all duration-200 hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold p-3 sm:p-3.5",
                         active
-                          ? "border-gold bg-champagne/10 ring-2 ring-gold/30 shadow-md"
-                          : "border-neutral-200 hover:border-gold/60 shadow-xs",
+                          ? "border-gold bg-gradient-to-b from-champagne/20 via-background to-background ring-2 ring-gold/40 shadow-sm"
+                          : "border-border/80 bg-card hover:border-gold/50 shadow-2xs",
                       )}
                     >
                       <div className="w-full min-w-0">
-                        <div className="mb-2.5 flex min-h-6 items-center justify-between gap-2">
-                          {isFreeTrial ? (
-                            <span
-                              data-testid="free-plan-badge"
-                              className="inline-flex items-center rounded-full bg-emerald-600 px-2.5 py-0.5 text-[11px] font-bold text-white whitespace-nowrap"
-                            >
-                              {t("freeBadge")}
+                        {/* Top row: Title + Badge, and Check indicator */}
+                        <div className="flex items-center justify-between gap-1.5">
+                          <div className="flex min-w-0 items-center gap-1.5 flex-wrap">
+                            <span className="text-sm font-extrabold text-ink leading-tight">
+                              {localizedPlan.name}
                             </span>
-                          ) : isLifetime ? (
-                            <span
-                              data-testid="lifetime-limited-badge"
-                              className="inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-[#F0CF6B] via-[#D4AF37] to-[#BA8F29] px-2.5 py-0.5 text-[11px] font-bold text-[#111315] whitespace-nowrap"
-                            >
-                              <Crown className="size-3 shrink-0" />
-                              <span>
-                                {locale === "fr"
-                                  ? "Offre limitée"
-                                  : locale === "en"
-                                    ? "Limited"
-                                    : locale === "tr"
-                                      ? "Sınırlı"
-                                      : locale === "zh"
-                                        ? "限时"
-                                        : "عرض محدود"}
+                            {isFreeTrial ? (
+                              <span
+                                data-testid="free-plan-badge"
+                                className="inline-flex items-center rounded-full bg-emerald-600/15 border border-emerald-600/30 px-2 py-0.5 text-[10px] font-bold text-emerald-800 whitespace-nowrap"
+                              >
+                                {t("freeBadge")}
                               </span>
-                            </span>
-                          ) : (
-                            <span className="inline-flex items-center rounded-full border border-neutral-200 bg-neutral-100 px-2.5 py-0.5 text-[11px] font-semibold text-neutral-700 whitespace-nowrap">
-                              {locale === "fr"
-                                ? "Flexible"
-                                : locale === "en"
+                            ) : isLifetime ? (
+                              <span
+                                data-testid="lifetime-limited-badge"
+                                className="inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-[#F0CF6B] via-[#D4AF37] to-[#BA8F29] px-2 py-0.5 text-[10px] font-extrabold text-[#111315] whitespace-nowrap shadow-2xs"
+                              >
+                                <Crown className="size-2.5 shrink-0" />
+                                <span>
+                                  {locale === "fr"
+                                    ? "Offre limitée"
+                                    : locale === "en"
+                                      ? "Limited"
+                                      : locale === "tr"
+                                        ? "Sınırlı"
+                                        : locale === "zh"
+                                          ? "限时"
+                                          : "عرض محدود"}
+                                </span>
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center rounded-full border border-gold/30 bg-champagne/30 px-2 py-0.5 text-[10px] font-semibold text-ink whitespace-nowrap">
+                                {locale === "fr"
                                   ? "Flexible"
-                                  : locale === "tr"
-                                    ? "Esnek"
-                                    : locale === "zh"
-                                      ? "灵活"
-                                      : "مرنة"}
-                            </span>
-                          )}
+                                  : locale === "en"
+                                    ? "Flexible"
+                                    : locale === "tr"
+                                      ? "Esnek"
+                                      : locale === "zh"
+                                        ? "灵活"
+                                        : "مرنة"}
+                              </span>
+                            )}
+                          </div>
                           <span
                             aria-hidden="true"
                             className={cn(
-                              "grid size-5 shrink-0 place-items-center rounded-full border transition-colors",
+                              "grid size-4.5 shrink-0 place-items-center rounded-full border transition-colors",
                               active
-                                ? "border-ink bg-ink text-gold"
+                                ? "border-gold bg-ink text-gold"
                                 : "border-neutral-300 bg-white text-transparent",
                             )}
                           >
-                            <Check className="size-3" strokeWidth={3} />
+                            <Check className="size-2.5" strokeWidth={3} />
                           </span>
                         </div>
 
-                        <p className="min-w-0 whitespace-normal break-words text-[15px] font-extrabold leading-snug text-ink">
-                          {localizedPlan.name}
-                        </p>
-
-                        <div className="mt-2.5 flex flex-wrap items-baseline gap-1.5 border-b border-neutral-100 pb-3">
-                          <span className="inline-flex items-baseline gap-1 whitespace-nowrap">
+                        {/* Price row */}
+                        <div className="mt-1.5 flex flex-wrap items-baseline gap-1 border-b border-gold/15 pb-2">
+                          <span className="inline-flex items-baseline gap-0.5 whitespace-nowrap">
                             <span
                               dir="ltr"
-                              className="text-2xl font-black tracking-tight text-ink tabular-nums"
+                              className="text-xl font-black tracking-tight text-ink tabular-nums"
                             >
                               {formatSaasPriceNumber(plan.price)}
                             </span>
-                            <span className="text-xs font-bold text-neutral-600">
+                            <span className="text-[11px] font-bold text-neutral-600">
                               {currencyUnit}
                             </span>
                           </span>
-                          <span className="whitespace-nowrap text-xs font-medium text-neutral-500">
+                          <span className="whitespace-nowrap text-[11px] font-medium text-neutral-500">
                             / {localizedPlan.period}
                           </span>
                         </div>
 
-                        <ul className="mt-3 space-y-1.5 text-start">
+                        {/* Feature bullets */}
+                        <ul className="mt-2 space-y-1 text-start">
                           {localizedPlan.features.slice(0, 3).map((feature) => (
-                            <li key={feature} className="flex min-w-0 items-center gap-2">
+                            <li key={feature} className="flex min-w-0 items-center gap-1.5">
                               <Check
-                                className="size-3.5 shrink-0 text-gold"
+                                className="size-3 shrink-0 text-gold"
                                 strokeWidth={2.75}
                                 aria-hidden="true"
                               />
-                              <span className="min-w-0 flex-1 whitespace-normal break-words text-xs font-medium leading-5 text-neutral-700">
+                              <span className="min-w-0 flex-1 truncate text-xs font-medium leading-snug text-neutral-700">
                                 {feature}
                               </span>
                             </li>
@@ -510,16 +514,17 @@ export function OpenShopDialog({
                         </ul>
                       </div>
 
+                      {/* Action status pill */}
                       <div
                         className={cn(
-                          "mt-4 flex h-9 w-full items-center justify-center gap-1.5 rounded-xl px-3 text-center text-xs font-bold whitespace-nowrap transition-colors",
+                          "mt-2.5 flex h-7.5 w-full items-center justify-center gap-1 rounded-lg px-2 text-center text-[11px] font-bold whitespace-nowrap transition-colors",
                           active
-                            ? "border border-gold/60 bg-ink text-champagne"
-                            : "border border-neutral-200 bg-neutral-100 text-ink group-hover:bg-ink group-hover:text-white",
+                            ? "border border-gold/60 bg-ink text-champagne shadow-xs"
+                            : "border border-border/70 bg-muted/50 text-neutral-600 group-hover:border-gold/40 group-hover:bg-champagne/15 group-hover:text-ink",
                         )}
                       >
                         {active && (
-                          <Check className="size-3.5 shrink-0 text-gold" strokeWidth={2.75} />
+                          <Check className="size-3 shrink-0 text-gold" strokeWidth={2.75} />
                         )}
                         <span>
                           {active

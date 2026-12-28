@@ -134,37 +134,25 @@ export function ProductCard({
             </span>
           </div>
         )}
-        <div className="mt-2.5 flex flex-col items-stretch gap-2">
-          <div className="min-w-0">
-            <p
-              data-testid="product-card-price"
-              className="inline-flex max-w-full items-baseline gap-1 whitespace-nowrap text-sm font-bold tabular-nums text-ink sm:text-base"
-            >
-              <span className="sm:hidden">{mobilePriceLabel}</span>
-              <span className="hidden sm:inline">{desktopPriceLabel}</span>
-            </p>
-            <p className="mt-0.5 break-words text-[10px] leading-snug text-muted-foreground tabular-nums">
-              <span className="sm:hidden">{mobileMetaLabel}</span>
-              <span className="hidden sm:inline">{desktopMetaLabel}</span>
-            </p>
-          </div>
-          <div className="flex items-center gap-1.5">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={onOpen}
-              disabled={unavailable}
-              aria-label={`${t("addToCartAriaPrefix")} ${product.name} ${t("addToCartAriaSuffix")}`}
-              className="h-9 min-w-0 flex-1 rounded-full border-gold/45 bg-ink px-3 text-xs font-bold text-champagne hover:bg-ink/90"
-            >
-              <ShoppingBag className="size-3.5 shrink-0 text-gold" />{" "}
-              <span className="truncate">{unavailable ? t("soldOutShort") : t("addShort")}</span>
-            </Button>
+        <div className="mt-2.5 flex flex-col gap-2">
+          <div className="flex items-center justify-between gap-2 min-h-11">
+            <div className="min-w-0 flex-1">
+              <p
+                data-testid="product-card-price"
+                className="inline-flex max-w-full items-baseline gap-1 whitespace-nowrap text-sm font-bold tabular-nums text-ink sm:text-base"
+              >
+                <span className="sm:hidden">{mobilePriceLabel}</span>
+                <span className="hidden sm:inline">{desktopPriceLabel}</span>
+              </p>
+              <p className="mt-0.5 break-words text-[10px] leading-snug text-muted-foreground tabular-nums">
+                <span className="sm:hidden">{mobileMetaLabel}</span>
+                <span className="hidden sm:inline">{desktopMetaLabel}</span>
+              </p>
+            </div>
             {onChat && (
               <Button
                 type="button"
                 variant="outline"
-                size="icon-sm"
                 data-testid={`product-chat-btn-${product.code}`}
                 onClick={(event) => {
                   event.stopPropagation();
@@ -172,12 +160,23 @@ export function ProductCard({
                 }}
                 title={t("contactSeller")}
                 aria-label={`${t("contactSeller")}: ${localizeProductName(product, locale)}`}
-                className="size-9 shrink-0 rounded-full border-gold/60 bg-champagne/30 text-ink shadow-xs transition hover:border-gold hover:bg-champagne/60"
+                className="size-11 shrink-0 rounded-full border border-gold/60 bg-champagne/30 text-ink shadow-xs transition hover:border-gold hover:bg-champagne/60 p-0 flex items-center justify-center active:scale-95"
               >
-                <MessageCircle className="size-4 text-gold" />
+                <MessageCircle className="size-5 text-gold shrink-0" />
               </Button>
             )}
           </div>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={onOpen}
+            disabled={unavailable}
+            aria-label={`${t("addToCartAriaPrefix")} ${product.name} ${t("addToCartAriaSuffix")}`}
+            className="h-10 w-full rounded-full border-gold/45 bg-ink px-3 text-xs font-bold text-champagne hover:bg-ink/90 transition-colors shadow-xs"
+          >
+            <ShoppingBag className="size-4 shrink-0 text-gold" />{" "}
+            <span className="truncate">{unavailable ? t("soldOutShort") : t("addShort")}</span>
+          </Button>
         </div>
       </div>
     </article>
