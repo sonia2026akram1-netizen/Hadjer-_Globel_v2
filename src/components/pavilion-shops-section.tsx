@@ -18,7 +18,12 @@ import {
   type MallShop,
   type PavilionId,
 } from "@/lib/mall";
-import { localizeAlgerianDelivery, localizePavilion, localizeShop } from "@/lib/translations";
+import {
+  localizeAlgerianDelivery,
+  localizePavilion,
+  localizeProductName,
+  localizeShop,
+} from "@/lib/translations";
 import { cn } from "@/lib/utils";
 import { useLanguage } from "./language-provider";
 import { VerifiedMerchantBadge } from "./verified-merchant-badge";
@@ -58,6 +63,9 @@ export function PavilionShopsSection({
           (product) =>
             rawShop.productCodes.includes(product.code) &&
             (product.name.toLocaleLowerCase("ar").includes(normalizedQuery) ||
+              localizeProductName(product, locale)
+                .toLocaleLowerCase(locale)
+                .includes(normalizedQuery) ||
               product.code.toLocaleLowerCase().includes(normalizedQuery) ||
               product.fabric.toLocaleLowerCase("ar").includes(normalizedQuery)),
         );
@@ -130,7 +138,11 @@ export function PavilionShopsSection({
                   ? "Aucune boutique trouvée pour cette recherche"
                   : locale === "en"
                     ? "No matching shops found for this search"
-                    : "لا توجد محلات مطابقة لبحثك حالياً"}
+                    : locale === "tr"
+                      ? "Bu arama için eşleşen mağaza bulunamadı"
+                      : locale === "zh"
+                        ? "未找到符合该搜索条件的店铺"
+                        : "لا توجد محلات مطابقة لبحثك حالياً"}
               </p>
             </div>
           )}

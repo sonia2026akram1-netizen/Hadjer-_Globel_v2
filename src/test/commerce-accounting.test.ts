@@ -11,6 +11,7 @@ import {
   commerceRepo,
   computeCommissionAmount,
   computeNouveauSolde,
+  ensureMallOwnerInitialized,
   hashStaffPassword,
   verifyStaffPassword,
 } from "@/lib/commerce-repository.server";
@@ -60,10 +61,10 @@ function sampleReceipt(overrides: Partial<OrderReceipt> = {}): OrderReceipt {
   };
 }
 
-describe("Commerce accounting, RBAC, attribution & 3 languages", () => {
-  it("exposes Arabic, French, and English languages cleanly", () => {
+describe("Commerce accounting, RBAC, attribution & 5 languages", () => {
+  it("exposes Arabic, French, English, Turkish, and Simplified Chinese languages cleanly", () => {
     const codes = languageOptions.map((o) => o.value);
-    expect(codes).toEqual(["ar", "fr", "en"]);
+    expect(codes).toEqual(["ar", "fr", "en", "tr", "zh"]);
   });
 
   it("defines the 5 core order statuses including new and returned", () => {
@@ -112,13 +113,14 @@ describe("Commerce accounting, RBAC, attribution & 3 languages", () => {
     expect(ledger?.payments.length).toBeGreaterThanOrEqual(3);
   });
 
-  it("hashes staff passwords with scrypt and enforces RBAC permissions strictly", () => {
+  it("hashes staff passwords with bcryptjs and enforces shop_owner -> shop_manager -> staff RBAC strictly", async () => {
     const hash = hashStaffPassword("StrongPass!123");
     expect(hash).not.toContain("StrongPass!123");
+    expect(hash).toMatch(/^\$2[aby]\$/);
     expect(verifyStaffPassword("StrongPass!123", hash)).toBe(true);
     expect(verifyStaffPassword("WrongPass!123", hash)).toBe(false);
 
-    commerceRepo.createStaff(
+    const createdAgent = await commerceRepo.createStaff(
       {
         username: "agent_test",
         displayName: "موظف تجريبي",
@@ -127,31 +129,69 @@ describe("Commerce accounting, RBAC, attribution & 3 languages", () => {
       },
       DEFAULT_SHOP_ID,
     );
-    const session = commerceRepo.authenticateStaff("agent_test", "AgentPassword99");
+    expect(createdAgent.role).toBe("order_agent");
+
+    const createdManager = await commerceRepo.createStaff(
+      {
+        username: "mgr_test",
+        displayName: "مدير عمليات",
+        role: "shop_manager",
+        password: "ManagerPassword99",
+      },
+      DEFAULT_SHOP_ID,
+    );
+    expect(createdManager.role).toBe("shop_manager");
+
+    // shop_owner cannot create another shop_owner via createStaff (runtime validation)
+    await expect(
+      commerceRepo.createStaff(
+        {
+          username: "illegal_owner",
+          displayName: "مالك غير مسموح",
+          role: "shop_owner" as unknown as "shop_manager",
+          password: "OwnerPassword99",
+        },
+        DEFAULT_SHOP_ID,
+      ),
+    ).rejects.toThrow();
+
+    const session = await commerceRepo.authenticateStaff("agent_test", "AgentPassword99");
     expect(session.role).toBe("order_agent");
     expect(session.shopId).toBe(DEFAULT_SHOP_ID);
 
-    expect(() =>
+    await expect(
       assertAuthorizedSession(session.token, ["shop_manager", "order_agent"]),
-    ).not.toThrow();
-    expect(() => assertAuthorizedSession(session.token, ["shop_manager", "accountant"])).toThrow();
-    expect(() => assertMallOwnerSession(session.token)).toThrow();
+    ).resolves.toBeTruthy();
+    await expect(
+      assertAuthorizedSession(session.token, ["shop_manager", "accountant"]),
+    ).rejects.toThrow();
+    await expect(assertMallOwnerSession(session.token)).rejects.toThrow();
+
+    const mgrSession = await commerceRepo.authenticateStaff("mgr_test", "ManagerPassword99");
+    await expect(assertShopSession(mgrSession.token, ["shop_manager"])).resolves.toBeTruthy();
+    // shop_manager MUST be denied shop_owner-only privileges (capital, profit, staff management)
+    await expect(assertShopSession(mgrSession.token, ["shop_owner"])).rejects.toThrow();
 
     commerceRepo.revokeSession(session.token);
-    expect(() => assertAuthorizedSession(session.token, ["order_agent"])).toThrow();
+    await expect(assertAuthorizedSession(session.token, ["order_agent"])).rejects.toThrow();
+
+    // ensureMallOwnerInitialized safely no-ops without Supabase env in test runtime
+    const initRes = await ensureMallOwnerInitialized();
+    expect(initRes.created).toBe(false);
   });
 
-  it("strictly isolates mall_owner from all shop data and calculates commissions automatically", () => {
+  it("strictly isolates mall_owner from all shop data, assigns shop_owner, and calculates commissions automatically", async () => {
     const ownerSession = commerceRepo.createMallOwnerSession("صاحب المول");
 
     // mall_owner CAN access mall owner overview, CANNOT access ANY shop data endpoint
-    expect(() => assertMallOwnerSession(ownerSession.token)).not.toThrow();
-    expect(() => assertShopSession(ownerSession.token, ["shop_manager"])).toThrow();
-    expect(() => assertShopSession(ownerSession.token, ["order_agent"])).toThrow();
-    expect(() => assertShopSession(ownerSession.token, ["accountant"])).toThrow();
+    await expect(assertMallOwnerSession(ownerSession.token)).resolves.toBeTruthy();
+    await expect(assertShopSession(ownerSession.token, ["shop_owner"])).rejects.toThrow();
+    await expect(assertShopSession(ownerSession.token, ["shop_manager"])).rejects.toThrow();
+    await expect(assertShopSession(ownerSession.token, ["order_agent"])).rejects.toThrow();
+    await expect(assertShopSession(ownerSession.token, ["accountant"])).rejects.toThrow();
 
-    // Create two isolated shops: one with % commission, one with fixed commission
-    const shopA = commerceRepo.createShopWithManager({
+    // Create two isolated shops: mall_owner assigns shop_owner accounts for each
+    const shopA = await commerceRepo.createShopWithManager({
       name: "بوتيك الأناقة",
       phone: "+213555111222",
       pavilion: "dz",
@@ -164,7 +204,7 @@ describe("Commerce accounting, RBAC, attribution & 3 languages", () => {
       managerPassword: "ManagerPassword!1",
     });
 
-    const shopB = commerceRepo.createShopWithManager({
+    const shopB = await commerceRepo.createShopWithManager({
       name: "محل النجوم",
       phone: "+213555333444",
       pavilion: "tr",
@@ -186,7 +226,7 @@ describe("Commerce accounting, RBAC, attribution & 3 languages", () => {
     commerceRepo.syncOrderCommission("HH-COMM-B1", "delivered", new Map([[shopB.id, 5000]]));
 
     // Record payout of 300 DZD from shop A
-    commerceRepo.recordCommissionPayment(
+    await commerceRepo.recordCommissionPayment(
       { shopId: shopA.id, amount: 300, note: "دفعة أولى" },
       "صاحب المول",
     );
@@ -194,7 +234,7 @@ describe("Commerce accounting, RBAC, attribution & 3 languages", () => {
     // Now mark HH-COMM-A2 as returned -> its 200 DZD commission MUST be voided!
     commerceRepo.syncOrderCommission("HH-COMM-A2", "returned", new Map([[shopA.id, 2000]]));
 
-    const overview = commerceRepo.getMallOwnerOverview();
+    const overview = await commerceRepo.getMallOwnerOverview();
     const summaryA = overview.shops.find((s) => s.id === shopA.id)!;
     const summaryB = overview.shops.find((s) => s.id === shopB.id)!;
 
@@ -237,13 +277,28 @@ describe("Commerce accounting, RBAC, attribution & 3 languages", () => {
     commerceRepo.setSheetsWebhookUrl(shopA.id, "https://script.google.com/macros/s/shopA/exec");
     expect(commerceRepo.getSheetsWebhookUrl(shopB.id)).toBe("");
 
-    // Deactivating shop A immediately revokes active sessions and blocks re-login
-    const mgrSession = commerceRepo.authenticateStaff("elegance_mgr", "ManagerPassword!1");
-    expect(() => assertShopSession(mgrSession.token, ["shop_manager"])).not.toThrow();
+    // shop_owner account created by mall_owner authenticates with role="shop_owner"
+    const shopOwnerSession = await commerceRepo.authenticateStaff(
+      "elegance_mgr",
+      "ManagerPassword!1",
+    );
+    expect(shopOwnerSession.role).toBe("shop_owner");
+    await expect(assertShopSession(shopOwnerSession.token, ["shop_owner"])).resolves.toBeTruthy();
 
-    commerceRepo.setShopActive(shopA.id, false);
-    expect(() => assertShopSession(mgrSession.token, ["shop_manager"])).toThrow();
-    expect(() => commerceRepo.authenticateStaff("elegance_mgr", "ManagerPassword!1")).toThrow();
+    // shop_owner cannot modify or disable their own shop_owner account via updateStaff
+    const shopAStaff = await commerceRepo.listStaff(shopA.id);
+    const shopOwnerRecord = shopAStaff.find((s) => s.role === "shop_owner");
+    expect(shopOwnerRecord).toBeTruthy();
+    await expect(
+      commerceRepo.updateStaff(shopOwnerRecord!.id, { isActive: false }, shopA.id),
+    ).rejects.toThrow();
+
+    // Deactivating shop A immediately revokes active sessions and blocks re-login
+    await commerceRepo.setShopActive(shopA.id, false);
+    await expect(assertShopSession(shopOwnerSession.token, ["shop_owner"])).rejects.toThrow();
+    await expect(
+      commerceRepo.authenticateStaff("elegance_mgr", "ManagerPassword!1"),
+    ).rejects.toThrow();
   });
 
   it("detects order source (facebook, tiktok, direct) accurately", () => {
@@ -315,7 +370,7 @@ describe("Commerce accounting, RBAC, attribution & 3 languages", () => {
     expect(getOrInitInventory(product).stockQty).toBe(10);
   });
 
-  it("disables passwordless preview bypass in production and seeds preview demo data idempotently", () => {
+  it("disables passwordless preview bypass in production and seeds preview demo data idempotently", async () => {
     vi.stubEnv("NODE_ENV", "production");
     expect(isPreviewAdminBypassEnabled()).toBe(false);
 
@@ -324,7 +379,7 @@ describe("Commerce accounting, RBAC, attribution & 3 languages", () => {
     vi.unstubAllEnvs();
 
     commerceRepo.seedPreviewDemoData();
-    const firstSnapshot = commerceRepo.getMallOwnerOverview();
+    const firstSnapshot = await commerceRepo.getMallOwnerOverview();
     expect(firstSnapshot.totals.totalDue).toBeGreaterThan(0);
     expect(firstSnapshot.totals.totalPaid).toBeGreaterThan(0);
     expect(firstSnapshot.totals.totalRemaining).toBe(
@@ -333,16 +388,15 @@ describe("Commerce accounting, RBAC, attribution & 3 languages", () => {
 
     // Calling twice must NOT duplicate payments or commissions
     commerceRepo.seedPreviewDemoData();
-    const secondSnapshot = commerceRepo.getMallOwnerOverview();
+    const secondSnapshot = await commerceRepo.getMallOwnerOverview();
     expect(secondSnapshot.totals.totalDue).toBe(firstSnapshot.totals.totalDue);
     expect(secondSnapshot.totals.totalPaid).toBe(firstSnapshot.totals.totalPaid);
   });
 
-  it("counts direct POS sales in shop reports & debts, deducts stock, and NEVER accrues mall commission", () => {
+  it("counts direct POS sales in shop reports & debts, deducts stock, and NEVER accrues mall commission", async () => {
     const posShopId = "atelier-djurdjura-dz";
-    const beforeDue = commerceRepo
-      .getMallOwnerOverview()
-      .shops.find((s) => s.id === posShopId)!.dueCommission;
+    const beforeOverview = await commerceRepo.getMallOwnerOverview();
+    const beforeDue = beforeOverview.shops.find((s) => s.id === posShopId)!.dueCommission;
 
     const product: Product = {
       id: "00000000-0000-4000-8000-000000000888",
@@ -414,13 +468,12 @@ describe("Commerce accounting, RBAC, attribution & 3 languages", () => {
 
     // Attempting to sync mall commission for POS-* MUST be a no-op!
     commerceRepo.syncOrderCommission("POS-TEST01", "delivered", new Map([[posShopId, 6000]]));
-    const afterDue = commerceRepo
-      .getMallOwnerOverview()
-      .shops.find((s) => s.id === posShopId)!.dueCommission;
+    const afterOverview = await commerceRepo.getMallOwnerOverview();
+    const afterDue = afterOverview.shops.find((s) => s.id === posShopId)!.dueCommission;
     expect(afterDue).toBe(beforeDue);
   });
 
-  it("exposes per-shop Meta/TikTok Pixel IDs and per-shop Bon/Bordereau metadata cleanly", () => {
+  it("exposes per-shop Meta/TikTok Pixel IDs and per-shop Bon/Bordereau metadata cleanly", async () => {
     savePixelSettings(
       { metaPixelId: "111222333444", tiktokPixelId: "CTIKTOK1111" },
       "dar-hadjer-dz",
@@ -442,7 +495,7 @@ describe("Commerce accounting, RBAC, attribution & 3 languages", () => {
     expect(getPublicPixelSettings("dar-hadjer-dz").metaPixelId).toBe("111222333444");
     expect(getPublicPixelSettings("atelier-djurdjura-dz").tiktokPixelId).toBe("CTIKTOK2222");
 
-    const shop = commerceRepo.getShop("atelier-djurdjura-dz")!;
+    const shop = (await commerceRepo.getShop("atelier-djurdjura-dz"))!;
     expect(shop.name.length).toBeGreaterThan(0);
     expect(shop.phone.length).toBeGreaterThan(0);
     expect(shop.city.length).toBeGreaterThan(0);

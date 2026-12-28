@@ -19,14 +19,311 @@ import { getAdminProductCostMap } from "@/lib/admin.functions";
 import { extractScannedProductCode } from "@/lib/barcode";
 import type { Product } from "@/lib/catalog";
 import { createDirectShopSale } from "@/lib/commerce.functions";
+import { formatMarketPrice } from "@/lib/pricing";
+import { localizeProductName, type AppLocale } from "@/lib/translations";
 import { cn } from "@/lib/utils";
+import { useLanguage } from "./language-provider";
 import { Button } from "./ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "./ui/dialog";
 import { Input } from "./ui/input";
 
-function fmtDzd(amount: number): string {
-  return `${new Intl.NumberFormat("fr-DZ", { maximumFractionDigits: 0 }).format(Math.round(amount))} دج`;
-}
+type PosCopy = {
+  title: string;
+  desc: string;
+  cameraUnavailable: string;
+  cameraNoDetector: string;
+  scannedSuccess: (code: string) => string;
+  scannedNotFound: (code: string) => string;
+  cameraPermissionHint: string;
+  codeNotFoundToast: string;
+  selectProductError: string;
+  walkInCustomer: string;
+  posWilaya: string;
+  posNote: string;
+  saleSuccess: (orderNum: string) => string;
+  saleError: string;
+  shareTitle: (shop: string) => string;
+  shareReceiptNum: (num: string) => string;
+  shareProduct: (name: string, code: string) => string;
+  shareQty: (pcs: number) => string;
+  shareTotal: (total: string) => string;
+  shareThanks: string;
+  shareSubject: (num?: string) => string;
+  copiedToast: string;
+  shareWhatsappHint: string;
+  confirmedTitle: string;
+  productLabel: string;
+  qtyDeductedLabel: string;
+  piecesUnit: (n: number) => string;
+  amountPaidLabel: string;
+  profitAddedLabel: string;
+  printReceiptBtn: string;
+  shareReceiptBtn: string;
+  sendWaBtn: string;
+  newSaleBtn: string;
+  stopCameraBtn: string;
+  startCameraBtn: string;
+  codePlaceholder: string;
+  codeAria: string;
+  searchBtn: string;
+  inStockLabel: string;
+  retailBtn: string;
+  wholesaleBtn: (n: number) => string;
+  qtyWithPieces: (n: number) => string;
+  amountDueLabel: string;
+  netProfitLabel: string;
+  outOfStockBtn: string;
+  confirmSaleBtn: (total: string) => string;
+};
+
+const POS_COPY: Record<AppLocale, PosCopy> = {
+  ar: {
+    title: "الكاسة السريعة (بيع بالكود بار)",
+    desc: "امسح كود بار / QR بالكاميرا أو اكتب كود الموديل لإتمام البيع وخصم المخزون وتحديث كاسة اليوم فوراً.",
+    cameraUnavailable: "الكاميرا غير متاحة على هذا الجهاز — يمكنك كتابة كود الموديل يدوياً.",
+    cameraNoDetector:
+      "تم تشغيل الكاميرا، لكن هذا المتصفح لا يدعم القراءة التلقائية للباركود — أدخل الكود يدوياً بالأسفل.",
+    scannedSuccess: (code) => `تمت قراءة الموديل: ${code}`,
+    scannedNotFound: (code) => `تم مسح الكود «${code}» لكن لم يُعثر على موديل مطابق.`,
+    cameraPermissionHint: "يرجى السماح بالوصول إلى الكاميرا أو كتابة كود الموديل يدوياً.",
+    codeNotFoundToast: "لم يتم العثور على موديل بهذا الكود",
+    selectProductError: "اختر منتجاً أولاً",
+    walkInCustomer: "زبون المحل",
+    posWilaya: "بيع مباشر — كاسة سريعة",
+    posNote: "بيع سريع بالكود بار (POS)",
+    saleSuccess: (num) => `تم تسجيل البيع السريع (${num}) وإضافته لكاسة اليوم`,
+    saleError: "تعذر تسجيل عملية البيع",
+    shareTitle: (shop) => `🧾 وصل بيع سريع — ${shop}`,
+    shareReceiptNum: (num) => `رقم الوصل: ${num}`,
+    shareProduct: (name, code) => `المنتج: ${name} (${code})`,
+    shareQty: (pcs) => `الكمية: ${pcs} قطعة`,
+    shareTotal: (total) => `المبلغ الإجمالي: ${total}`,
+    shareThanks: "شكراً لتسوقكم معنا! ✨",
+    shareSubject: (num) => `وصل ${num ?? ""}`,
+    copiedToast: "تم نسخ تفاصيل الوصل للمشاركة",
+    shareWhatsappHint: "يمكنك مشاركة الوصل عبر واتساب",
+    confirmedTitle: "تم تأكيد البيع بنجاح",
+    productLabel: "المنتج",
+    qtyDeductedLabel: "الكمية المخصومة",
+    piecesUnit: (n) => `${n} قطعة`,
+    amountPaidLabel: "المبلغ المقبوض",
+    profitAddedLabel: "الفائدة المضافة للكاسة",
+    printReceiptBtn: "طباعة وصل بيع",
+    shareReceiptBtn: "مشاركة الوصل",
+    sendWaBtn: "إرسال الوصل عبر واتساب",
+    newSaleBtn: "عملية بيع سريعة جديدة",
+    stopCameraBtn: "إيقاف الكاميرا",
+    startCameraBtn: "فتح كاميرا الهاتف لمسح كود بار / QR",
+    codePlaceholder: "أو اكتب كود الموديل أو باركود المصنع (مثل HM-1042)...",
+    codeAria: "كود الموديل",
+    searchBtn: "بحث",
+    inStockLabel: "المتوفر في المخزون:",
+    retailBtn: "قطعة (تجزئة)",
+    wholesaleBtn: (n) => `سيري (${n})`,
+    qtyWithPieces: (n) => `الكمية (${n} قطعة)`,
+    amountDueLabel: "المبلغ المطلوب",
+    netProfitLabel: "صافي الفائدة",
+    outOfStockBtn: "الكمية غير متوفرة في المخزون",
+    confirmSaleBtn: (total) => `تأكيد البيع السريع · ${total}`,
+  },
+  fr: {
+    title: "Caisse Rapide (Vente par Code-barres)",
+    desc: "Scannez le code-barres / QR par caméra ou saisissez le code modèle pour encaisser, déduire le stock et mettre à jour la caisse.",
+    cameraUnavailable:
+      "Caméra indisponible sur cet appareil — saisissez le code modèle manuellement.",
+    cameraNoDetector:
+      "Caméra activée, mais ce navigateur ne prend pas en charge la lecture auto des codes-barres — saisissez le code ci-dessous.",
+    scannedSuccess: (code) => `Modèle lu : ${code}`,
+    scannedNotFound: (code) => `Code « ${code} » scanné mais aucun modèle correspondant trouvé.`,
+    cameraPermissionHint:
+      "Veuillez autoriser l'accès caméra ou saisir le code modèle manuellement.",
+    codeNotFoundToast: "Aucun modèle trouvé avec ce code",
+    selectProductError: "Veuillez d'abord sélectionner un produit",
+    walkInCustomer: "Client boutique",
+    posWilaya: "Vente directe — Caisse rapide",
+    posNote: "Vente rapide code-barres (POS)",
+    saleSuccess: (num) => `Vente rapide (${num}) enregistrée et ajoutée à la caisse du jour`,
+    saleError: "Impossible d'enregistrer la vente",
+    shareTitle: (shop) => `🧾 Reçu caisse rapide — ${shop}`,
+    shareReceiptNum: (num) => `N° de reçu : ${num}`,
+    shareProduct: (name, code) => `Produit : ${name} (${code})`,
+    shareQty: (pcs) => `Quantité : ${pcs} pcs`,
+    shareTotal: (total) => `Montant total : ${total}`,
+    shareThanks: "Merci pour votre achat ! ✨",
+    shareSubject: (num) => `Reçu ${num ?? ""}`,
+    copiedToast: "Détails du reçu copiés pour le partage",
+    shareWhatsappHint: "Vous pouvez partager le reçu via WhatsApp",
+    confirmedTitle: "Vente confirmée avec succès",
+    productLabel: "Produit",
+    qtyDeductedLabel: "Quantité déduite",
+    piecesUnit: (n) => `${n} pcs`,
+    amountPaidLabel: "Montant encaissé",
+    profitAddedLabel: "Bénéfice ajouté en caisse",
+    printReceiptBtn: "Imprimer le reçu",
+    shareReceiptBtn: "Partager le reçu",
+    sendWaBtn: "Envoyer sur WhatsApp",
+    newSaleBtn: "Nouvelle vente rapide",
+    stopCameraBtn: "Arrêter la caméra",
+    startCameraBtn: "Ouvrir la caméra pour scanner Code-barres / QR",
+    codePlaceholder: "Ou tapez le code modèle ou code-barres (ex : HM-1042)...",
+    codeAria: "Code modèle",
+    searchBtn: "Chercher",
+    inStockLabel: "Stock disponible :",
+    retailBtn: "Pièce (Détail)",
+    wholesaleBtn: (n) => `Série (${n})`,
+    qtyWithPieces: (n) => `Quantité (${n} pcs)`,
+    amountDueLabel: "Montant dû",
+    netProfitLabel: "Bénéfice net",
+    outOfStockBtn: "Quantité indisponible en stock",
+    confirmSaleBtn: (total) => `Confirmer la vente · ${total}`,
+  },
+  en: {
+    title: "Quick POS (Barcode Checkout)",
+    desc: "Scan a barcode / QR code with the camera or type the model code to complete the sale, deduct stock, and update today's register.",
+    cameraUnavailable: "Camera is unavailable on this device — enter the model code manually.",
+    cameraNoDetector:
+      "Camera started, but this browser doesn't support automatic barcode reading — enter the code below.",
+    scannedSuccess: (code) => `Model scanned: ${code}`,
+    scannedNotFound: (code) => `Scanned «${code}» but no matching model was found.`,
+    cameraPermissionHint: "Please allow camera access or type the model code manually.",
+    codeNotFoundToast: "No model found with this code",
+    selectProductError: "Please select a product first",
+    walkInCustomer: "Walk-in Customer",
+    posWilaya: "Direct Sale — Quick POS",
+    posNote: "Quick barcode sale (POS)",
+    saleSuccess: (num) => `Quick sale (${num}) recorded and added to today's register`,
+    saleError: "Could not record the sale",
+    shareTitle: (shop) => `🧾 Quick Sale Receipt — ${shop}`,
+    shareReceiptNum: (num) => `Receipt No.: ${num}`,
+    shareProduct: (name, code) => `Product: ${name} (${code})`,
+    shareQty: (pcs) => `Quantity: ${pcs} pcs`,
+    shareTotal: (total) => `Total Amount: ${total}`,
+    shareThanks: "Thank you for shopping with us! ✨",
+    shareSubject: (num) => `Receipt ${num ?? ""}`,
+    copiedToast: "Receipt details copied for sharing",
+    shareWhatsappHint: "You can share the receipt via WhatsApp",
+    confirmedTitle: "Sale Confirmed Successfully",
+    productLabel: "Product",
+    qtyDeductedLabel: "Stock Deducted",
+    piecesUnit: (n) => `${n} pcs`,
+    amountPaidLabel: "Amount Collected",
+    profitAddedLabel: "Profit Added to Register",
+    printReceiptBtn: "Print Receipt",
+    shareReceiptBtn: "Share Receipt",
+    sendWaBtn: "Send via WhatsApp",
+    newSaleBtn: "New Quick Sale",
+    stopCameraBtn: "Stop Camera",
+    startCameraBtn: "Open Camera to Scan Barcode / QR",
+    codePlaceholder: "Or type model code / factory barcode (e.g. HM-1042)...",
+    codeAria: "Model code",
+    searchBtn: "Search",
+    inStockLabel: "In stock:",
+    retailBtn: "Piece (Retail)",
+    wholesaleBtn: (n) => `Series (${n})`,
+    qtyWithPieces: (n) => `Quantity (${n} pcs)`,
+    amountDueLabel: "Amount Due",
+    netProfitLabel: "Net Profit",
+    outOfStockBtn: "Insufficient stock",
+    confirmSaleBtn: (total) => `Confirm Quick Sale · ${total}`,
+  },
+  tr: {
+    title: "Hızlı Kasa POS (Barkodlu Satış)",
+    desc: "Satışı tamamlamak, stoktan düşmek ve günlük kasayı anında güncellemek için kamerayla barkod / QR okutun veya model kodunu yazın.",
+    cameraUnavailable: "Bu cihazda kamera kullanılamıyor — model kodunu elle yazabilirsiniz.",
+    cameraNoDetector:
+      "Kamera açıldı ancak bu tarayıcı otomatik barkod okumayı desteklemiyor — kodu aşağıya elle girin.",
+    scannedSuccess: (code) => `Model okundu: ${code}`,
+    scannedNotFound: (code) => `«${code}» kodu okundu ancak eşleşen model bulunamadı.`,
+    cameraPermissionHint: "Lütfen kamera erişimine izin verin veya model kodunu elle yazın.",
+    codeNotFoundToast: "Bu koda sahip model bulunamadı",
+    selectProductError: "Önce bir ürün seçin",
+    walkInCustomer: "Mağaza Müşterisi",
+    posWilaya: "Doğrudan Satış — Hızlı POS",
+    posNote: "Barkodlu hızlı satış (POS)",
+    saleSuccess: (num) => `Hızlı satış (${num}) kaydedildi ve günlük kasaya eklendi`,
+    saleError: "Satış işlemi kaydedilemedi",
+    shareTitle: (shop) => `🧾 Hızlı Satış Fişi — ${shop}`,
+    shareReceiptNum: (num) => `Fiş No: ${num}`,
+    shareProduct: (name, code) => `Ürün: ${name} (${code})`,
+    shareQty: (pcs) => `Adet: ${pcs} adet`,
+    shareTotal: (total) => `Toplam Tutar: ${total}`,
+    shareThanks: "Bizimle alışveriş yaptığınız için teşekkürler! ✨",
+    shareSubject: (num) => `Fiş ${num ?? ""}`,
+    copiedToast: "Fiş detayları paylaşım için kopyalandı",
+    shareWhatsappHint: "Fişi WhatsApp üzerinden paylaşabilirsiniz",
+    confirmedTitle: "Satış Başarıyla Onaylandı",
+    productLabel: "Ürün",
+    qtyDeductedLabel: "Stoktan Düşülen",
+    piecesUnit: (n) => `${n} adet`,
+    amountPaidLabel: "Tahsil Edilen Tutar",
+    profitAddedLabel: "Kasaya Eklenen Kâr",
+    printReceiptBtn: "Fişi Yazdır",
+    shareReceiptBtn: "Fişi Paylaş",
+    sendWaBtn: "WhatsApp ile Gönder",
+    newSaleBtn: "Yeni Hızlı Satış",
+    stopCameraBtn: "Kamerayı Durdur",
+    startCameraBtn: "Barkod / QR Okutmak İçin Kamerayı Aç",
+    codePlaceholder: "Veya model ya da fabrika barkodunu yazın (ör. HM-1042)...",
+    codeAria: "Model kodu",
+    searchBtn: "Ara",
+    inStockLabel: "Mevcut stok:",
+    retailBtn: "Adet (Perakende)",
+    wholesaleBtn: (n) => `Seri (${n})`,
+    qtyWithPieces: (n) => `Miktar (${n} adet)`,
+    amountDueLabel: "Ödenecek Tutar",
+    netProfitLabel: "Net Kâr",
+    outOfStockBtn: "Stokta yeterli miktar yok",
+    confirmSaleBtn: (total) => `Hızlı Satışı Onayla · ${total}`,
+  },
+  zh: {
+    title: "快捷 POS 收银（扫码销售）",
+    desc: "使用相机扫描条形码/二维码，或输入型号代码，立即完成收银、扣减库存并更新今日收银台。",
+    cameraUnavailable: "此设备无法使用相机 — 请手动输入型号代码。",
+    cameraNoDetector: "相机已开启，但此浏览器不支持自动识别条形码 — 请在下方手动输入代码。",
+    scannedSuccess: (code) => `已识别型号：${code}`,
+    scannedNotFound: (code) => `已扫描 «${code}»，但未找到匹配型号。`,
+    cameraPermissionHint: "请允许访问相机或手动输入型号代码。",
+    codeNotFoundToast: "未找到该代码的型号",
+    selectProductError: "请先选择商品",
+    walkInCustomer: "到店顾客",
+    posWilaya: "门店直售 — 快捷 POS",
+    posNote: "快捷扫码销售 (POS)",
+    saleSuccess: (num) => `已记录快捷销售 (${num}) 并计入今日收银台`,
+    saleError: "无法记录此次销售",
+    shareTitle: (shop) => `🧾 快捷销售小票 — ${shop}`,
+    shareReceiptNum: (num) => `单号：${num}`,
+    shareProduct: (name, code) => `商品：${name} (${code})`,
+    shareQty: (pcs) => `数量：${pcs} 件`,
+    shareTotal: (total) => `总金额：${total}`,
+    shareThanks: "感谢惠顾！✨",
+    shareSubject: (num) => `小票 ${num ?? ""}`,
+    copiedToast: "已复制小票详情以供分享",
+    shareWhatsappHint: "您可以通过 WhatsApp 分享小票",
+    confirmedTitle: "销售确认成功",
+    productLabel: "商品",
+    qtyDeductedLabel: "已扣减库存",
+    piecesUnit: (n) => `${n} 件`,
+    amountPaidLabel: "实收金额",
+    profitAddedLabel: "计入收银台利润",
+    printReceiptBtn: "打印小票",
+    shareReceiptBtn: "分享小票",
+    sendWaBtn: "通过 WhatsApp 发送",
+    newSaleBtn: "开始新快捷销售",
+    stopCameraBtn: "关闭相机",
+    startCameraBtn: "打开手机相机扫描条形码 / 二维码",
+    codePlaceholder: "或输入型号代码 / 厂商条形码（如 HM-1042）...",
+    codeAria: "型号代码",
+    searchBtn: "搜索",
+    inStockLabel: "当前库存：",
+    retailBtn: "单件（零售）",
+    wholesaleBtn: (n) => `整手（${n} 件）`,
+    qtyWithPieces: (n) => `数量（${n} 件）`,
+    amountDueLabel: "应收金额",
+    netProfitLabel: "净利润",
+    outOfStockBtn: "库存数量不足",
+    confirmSaleBtn: (total) => `确认快捷收银 · ${total}`,
+  },
+};
 
 type BarcodeDetectorLike = {
   detect: (source: ImageBitmapSource) => Promise<Array<{ rawValue?: string }>>;
@@ -40,7 +337,7 @@ type CompletedReceipt = {
   saleMode: "retail" | "wholesale";
   totalPieces: number;
   totalAmountDzd: number;
-  netProfitDzd: number;
+  netProfitDzd: number | null;
 };
 
 export function QuickBarcodePosDialog({
@@ -49,6 +346,7 @@ export function QuickBarcodePosDialog({
   token,
   products,
   shopName,
+  canViewProfitAndCost = false,
   onSaleCompleted,
   onOpenPrintReceipt,
 }: {
@@ -57,9 +355,14 @@ export function QuickBarcodePosDialog({
   token: string;
   products: Product[];
   shopName?: string | undefined;
+  canViewProfitAndCost?: boolean;
   onSaleCompleted: (result: { orderNumber: string; products: Product[] }) => void;
   onOpenPrintReceipt: (orderNumber: string) => void;
 }) {
+  const { locale, dir, t } = useLanguage();
+  const copy = POS_COPY[locale] ?? POS_COPY.ar;
+  const fmtDzd = (amount: number) => formatMarketPrice(amount, "DZD", locale);
+
   const costMapFn = useServerFn(getAdminProductCostMap);
   const saleFn = useServerFn(createDirectShopSale);
 
@@ -68,7 +371,7 @@ export function QuickBarcodePosDialog({
   const scanTimerRef = useRef<number | null>(null);
 
   const [invMap, setInvMap] = useState<
-    Record<string, { stockQty: number; purchaseCostDzd: number }>
+    Record<string, { stockQty: number; purchaseCostDzd: number | null }>
   >({});
   const [codeInput, setCodeInput] = useState("");
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
@@ -144,7 +447,7 @@ export function QuickBarcodePosDialog({
   const startCameraScan = async () => {
     setCameraNote("");
     if (typeof navigator === "undefined" || !navigator.mediaDevices?.getUserMedia) {
-      setCameraNote("الكاميرا غير متاحة على هذا الجهاز — يمكنك كتابة كود الموديل يدوياً.");
+      setCameraNote(copy.cameraUnavailable);
       return;
     }
     try {
@@ -166,9 +469,7 @@ export function QuickBarcodePosDialog({
       ).BarcodeDetector;
 
       if (!DetectorCtor) {
-        setCameraNote(
-          "تم تشغيل الكاميرا، لكن هذا المتصفح لا يدعم القراءة التلقائية للباركود — أدخل الكود يدوياً بالأسفل.",
-        );
+        setCameraNote(copy.cameraNoDetector);
         return;
       }
 
@@ -192,10 +493,10 @@ export function QuickBarcodePosDialog({
             if (found) {
               stopCamera();
               selectMatchedProduct(found);
-              toast.success(`تمت قراءة الموديل: ${found.code}`);
+              toast.success(copy.scannedSuccess(found.code));
             } else {
               setCodeInput(first.rawValue.trim());
-              setCameraNote(`تم مسح الكود «${first.rawValue}» لكن لم يُعثر على موديل مطابق.`);
+              setCameraNote(copy.scannedNotFound(first.rawValue));
             }
           })
           .catch(() => {
@@ -204,7 +505,7 @@ export function QuickBarcodePosDialog({
       }, 450);
     } catch {
       stopCamera();
-      setCameraNote("يرجى السماح بالوصول إلى الكاميرا أو كتابة كود الموديل يدوياً.");
+      setCameraNote(copy.cameraPermissionHint);
     }
   };
 
@@ -227,16 +528,23 @@ export function QuickBarcodePosDialog({
       selectMatchedProduct(suggestions[0]!);
       return;
     }
-    toast.error("لم يتم العثور على موديل بهذا الكود");
+    toast.error(copy.codeNotFoundToast);
   };
 
   const invEntry = selectedProduct
     ? (invMap[selectedProduct.code.toUpperCase()] ?? {
         stockQty: selectedProduct.status === "out_of_stock" ? 0 : 24,
-        purchaseCostDzd: Math.round(selectedProduct.unit_price * 0.65),
+        purchaseCostDzd: canViewProfitAndCost
+          ? Math.round(selectedProduct.unit_price * 0.65)
+          : null,
       })
     : null;
 
+  const showProfit = Boolean(
+    canViewProfitAndCost &&
+    invEntry?.purchaseCostDzd !== null &&
+    invEntry?.purchaseCostDzd !== undefined,
+  );
   const allowSwitchMode = selectedProduct?.sale_mode === "both";
   const effectiveUnitPrice = selectedProduct
     ? saleMode === "wholesale"
@@ -250,22 +558,22 @@ export function QuickBarcodePosDialog({
       : 1;
   const totalPieces = quantity * piecesPerUnit;
   const totalAmountDzd = Math.round(effectiveUnitPrice * quantity);
-  const totalCostDzd = Math.round((invEntry?.purchaseCostDzd ?? 0) * totalPieces);
-  const netProfitDzd = totalAmountDzd - totalCostDzd;
+  const totalCostDzd = showProfit ? Math.round((invEntry?.purchaseCostDzd ?? 0) * totalPieces) : 0;
+  const netProfitDzd = showProfit ? totalAmountDzd - totalCostDzd : null;
   const maxStock = invEntry?.stockQty ?? 0;
 
   const saleMutation = useMutation({
     mutationFn: async () => {
-      if (!selectedProduct) throw new Error("اختر منتجاً أولاً");
+      if (!selectedProduct) throw new Error(copy.selectProductError);
       return saleFn({
         data: {
           token,
           sale: {
-            customerName: "زبون المحل",
+            customerName: copy.walkInCustomer,
             customerPhone: "",
-            wilaya: "بيع مباشر — كاسة سريعة",
+            wilaya: copy.posWilaya,
             paidAmount: totalAmountDzd,
-            note: "بيع سريع بالكود بار (POS)",
+            note: copy.posNote,
             items: [{ code: selectedProduct.code, saleMode, quantity }],
           },
         },
@@ -273,9 +581,10 @@ export function QuickBarcodePosDialog({
     },
     onSuccess: (res) => {
       if (!selectedProduct) return;
+      const localizedName = localizeProductName(selectedProduct, locale);
       setReceipt({
         orderNumber: res.orderNumber,
-        productName: selectedProduct.name,
+        productName: localizedName,
         productCode: selectedProduct.code,
         quantity,
         saleMode,
@@ -293,21 +602,21 @@ export function QuickBarcodePosDialog({
         };
       });
       onSaleCompleted({ orderNumber: res.orderNumber, products: res.products });
-      toast.success(`تم تسجيل البيع السريع (${res.orderNumber}) وإضافته لكاسة اليوم`);
+      toast.success(copy.saleSuccess(res.orderNumber));
     },
     onError: (err) => {
-      toast.error(err instanceof Error ? err.message : "تعذر تسجيل عملية البيع");
+      toast.error(err instanceof Error ? err.message : copy.saleError);
     },
   });
 
   const shareReceiptText = receipt
     ? [
-        `🧾 وصل بيع سريع — ${shopName ?? "هاجر مول العالمي"}`,
-        `رقم الوصل: ${receipt.orderNumber}`,
-        `المنتج: ${receipt.productName} (${receipt.productCode})`,
-        `الكمية: ${receipt.totalPieces} قطعة`,
-        `المبلغ الإجمالي: ${fmtDzd(receipt.totalAmountDzd)}`,
-        "شكراً لتسوقكم معنا! ✨",
+        copy.shareTitle(shopName ?? t("mallName")),
+        copy.shareReceiptNum(receipt.orderNumber),
+        copy.shareProduct(receipt.productName, receipt.productCode),
+        copy.shareQty(receipt.totalPieces),
+        copy.shareTotal(fmtDzd(receipt.totalAmountDzd)),
+        copy.shareThanks,
       ].join("\n")
     : "";
 
@@ -315,7 +624,10 @@ export function QuickBarcodePosDialog({
     if (!shareReceiptText) return;
     if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
       try {
-        await navigator.share({ title: `وصل ${receipt?.orderNumber}`, text: shareReceiptText });
+        await navigator.share({
+          title: copy.shareSubject(receipt?.orderNumber),
+          text: shareReceiptText,
+        });
         return;
       } catch (err) {
         if (err instanceof Error && err.name === "AbortError") return;
@@ -323,26 +635,27 @@ export function QuickBarcodePosDialog({
     }
     try {
       await navigator.clipboard?.writeText(shareReceiptText);
-      toast.success("تم نسخ تفاصيل الوصل للمشاركة");
+      toast.success(copy.copiedToast);
     } catch {
-      toast.info("يمكنك مشاركة الوصل عبر واتساب");
+      toast.info(copy.shareWhatsappHint);
     }
   };
+
+  const selectedLocalizedName = selectedProduct ? localizeProductName(selectedProduct, locale) : "";
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
-        dir="rtl"
+        dir={dir}
         className="max-h-[92dvh] w-[calc(100%-1rem)] max-w-lg overflow-y-auto rounded-3xl border-gold/50 bg-background p-4 sm:p-6"
       >
-        <DialogHeader className="text-right">
+        <DialogHeader className="text-start">
           <DialogTitle className="flex items-center gap-2 text-lg font-extrabold text-ink">
             <ScanLine className="size-5 text-gold" />
-            الكاسة السريعة (بيع بالكود بار)
+            {copy.title}
           </DialogTitle>
           <DialogDescription className="text-xs text-muted-foreground">
-            امسح كود بار / QR بالكاميرا أو اكتب كود الموديل لإتمام البيع وخصم المخزون وتحديث كاسة
-            اليوم فوراً.
+            {copy.desc}
           </DialogDescription>
         </DialogHeader>
 
@@ -350,34 +663,38 @@ export function QuickBarcodePosDialog({
           <div className="mt-3 space-y-4 rounded-2xl border-2 border-emerald-500/40 bg-emerald-500/10 p-5 text-center">
             <CheckCircle2 className="mx-auto size-11 text-emerald-600" />
             <div>
-              <p className="text-base font-extrabold text-ink">تم تأكيد البيع بنجاح</p>
+              <p className="text-base font-extrabold text-ink">{copy.confirmedTitle}</p>
               <p dir="ltr" className="mt-1 text-xs font-bold tracking-wider text-gold">
                 {receipt.orderNumber}
               </p>
             </div>
             <div className="space-y-1.5 rounded-xl border bg-card p-3.5 text-xs">
               <div className="flex justify-between">
-                <span className="text-muted-foreground">المنتج</span>
+                <span className="text-muted-foreground">{copy.productLabel}</span>
                 <span className="font-bold">{receipt.productName}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-muted-foreground">الكمية المخصومة</span>
-                <span className="font-bold tabular-nums">{receipt.totalPieces} قطعة</span>
+                <span className="text-muted-foreground">{copy.qtyDeductedLabel}</span>
+                <span className="font-bold tabular-nums">
+                  {copy.piecesUnit(receipt.totalPieces)}
+                </span>
               </div>
               <div className="flex justify-between border-t pt-1.5">
-                <span className="font-bold">المبلغ المقبوض</span>
+                <span className="font-bold">{copy.amountPaidLabel}</span>
                 <span className="font-extrabold text-ink tabular-nums">
                   {fmtDzd(receipt.totalAmountDzd)}
                 </span>
               </div>
-              <div className="flex justify-between">
-                <span className="text-emerald-700 dark:text-emerald-300">
-                  الفائدة المضافة للكاسة
-                </span>
-                <span className="font-extrabold text-emerald-600 tabular-nums dark:text-emerald-400">
-                  {fmtDzd(receipt.netProfitDzd)}
-                </span>
-              </div>
+              {showProfit && receipt.netProfitDzd !== null && (
+                <div className="flex justify-between">
+                  <span className="text-emerald-700 dark:text-emerald-300">
+                    {copy.profitAddedLabel}
+                  </span>
+                  <span className="font-extrabold text-emerald-600 tabular-nums dark:text-emerald-400">
+                    {fmtDzd(receipt.netProfitDzd)}
+                  </span>
+                </div>
+              )}
             </div>
 
             <div className="grid grid-cols-2 gap-2.5">
@@ -389,7 +706,7 @@ export function QuickBarcodePosDialog({
                 }}
                 className="h-11 rounded-full bg-ink text-xs font-bold text-champagne hover:bg-ink/90"
               >
-                <Printer className="size-4 text-gold" /> طباعة وصل بيع
+                <Printer className="size-4 text-gold" /> {copy.printReceiptBtn}
               </Button>
               <Button
                 type="button"
@@ -397,7 +714,7 @@ export function QuickBarcodePosDialog({
                 onClick={() => void handleShareReceipt()}
                 className="h-11 rounded-full border-gold text-xs font-bold text-ink hover:bg-champagne/30"
               >
-                <Share2 className="size-4 text-gold" /> مشاركة الوصل
+                <Share2 className="size-4 text-gold" /> {copy.shareReceiptBtn}
               </Button>
             </div>
             <a
@@ -406,7 +723,7 @@ export function QuickBarcodePosDialog({
               rel="noopener noreferrer"
               className="inline-flex h-9 items-center justify-center rounded-full bg-[#1f8a4c] px-5 text-xs font-bold text-white hover:opacity-90"
             >
-              إرسال الوصل عبر واتساب
+              {copy.sendWaBtn}
             </a>
 
             <Button
@@ -420,7 +737,7 @@ export function QuickBarcodePosDialog({
               }}
               className="w-full rounded-full text-xs font-bold"
             >
-              عملية بيع سريعة جديدة
+              {copy.newSaleBtn}
             </Button>
           </div>
         ) : (
@@ -435,9 +752,9 @@ export function QuickBarcodePosDialog({
                     type="button"
                     size="sm"
                     onClick={stopCamera}
-                    className="absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full bg-ink/90 text-xs text-champagne border border-gold/60"
+                    className="absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full border border-gold/60 bg-ink/90 text-xs text-champagne"
                   >
-                    <CameraOff className="size-3.5 text-gold" /> إيقاف الكاميرا
+                    <CameraOff className="size-3.5 text-gold" /> {copy.stopCameraBtn}
                   </Button>
                 </div>
               ) : (
@@ -447,7 +764,7 @@ export function QuickBarcodePosDialog({
                   className="flex w-full items-center justify-center gap-2.5 px-4 py-4 text-xs font-bold text-champagne transition hover:bg-white/5"
                 >
                   <Camera className="size-5 text-gold" />
-                  <span>فتح كاميرا الهاتف لمسح كود بار / QR</span>
+                  <span>{copy.startCameraBtn}</span>
                 </button>
               )}
             </div>
@@ -465,8 +782,8 @@ export function QuickBarcodePosDialog({
                 <Input
                   value={codeInput}
                   onChange={(e) => setCodeInput(e.target.value)}
-                  placeholder="أو اكتب كود الموديل أو باركود المصنع (مثل HM-1042)..."
-                  aria-label="كود الموديل"
+                  placeholder={copy.codePlaceholder}
+                  aria-label={copy.codeAria}
                   className="h-11 rounded-full border-gold/50 pe-10 text-xs font-semibold"
                 />
               </div>
@@ -474,7 +791,7 @@ export function QuickBarcodePosDialog({
                 type="submit"
                 className="h-11 rounded-full bg-ink px-4 text-xs font-bold text-champagne hover:bg-ink/90"
               >
-                بحث
+                {copy.searchBtn}
               </Button>
             </form>
 
@@ -488,7 +805,8 @@ export function QuickBarcodePosDialog({
                     onClick={() => selectMatchedProduct(item)}
                     className="rounded-full border border-gold/40 bg-champagne/20 px-3 py-1 text-[11px] font-bold text-ink transition hover:bg-champagne/50"
                   >
-                    <span dir="ltr">{item.code}</span> · {item.name.slice(0, 18)}
+                    <span dir="ltr">{item.code}</span> ·{" "}
+                    {localizeProductName(item, locale).slice(0, 18)}
                   </button>
                 ))}
               </div>
@@ -500,7 +818,7 @@ export function QuickBarcodePosDialog({
                 <div className="flex items-center gap-3">
                   <img
                     src={selectedProduct.images[0]}
-                    alt={selectedProduct.name}
+                    alt={selectedLocalizedName}
                     className="size-16 shrink-0 rounded-xl border border-gold/35 object-cover"
                   />
                   <div className="min-w-0 flex-1">
@@ -508,12 +826,12 @@ export function QuickBarcodePosDialog({
                       {selectedProduct.code}
                     </p>
                     <h3 className="truncate text-sm font-extrabold text-ink">
-                      {selectedProduct.name}
+                      {selectedLocalizedName}
                     </h3>
                     <p className="mt-0.5 text-[11px] text-muted-foreground tabular-nums">
-                      المتوفر في المخزون:{" "}
+                      {copy.inStockLabel}{" "}
                       <strong className={maxStock > 0 ? "text-foreground" : "text-destructive"}>
-                        {maxStock} قطعة
+                        {copy.piecesUnit(maxStock)}
                       </strong>
                     </p>
                   </div>
@@ -537,15 +855,15 @@ export function QuickBarcodePosDialog({
                         )}
                       >
                         {m === "retail"
-                          ? "قطعة (تجزئة)"
-                          : `سيري (${selectedProduct.pieces_per_series})`}
+                          ? copy.retailBtn
+                          : copy.wholesaleBtn(selectedProduct.pieces_per_series)}
                       </button>
                     ))}
                   </div>
                 )}
 
                 <div className="flex items-center justify-between rounded-xl bg-muted/60 px-3 py-2">
-                  <span className="text-xs font-bold">الكمية ({totalPieces} قطعة)</span>
+                  <span className="text-xs font-bold">{copy.qtyWithPieces(totalPieces)}</span>
                   <div className="flex items-center gap-2" dir="ltr">
                     <Button
                       type="button"
@@ -573,21 +891,25 @@ export function QuickBarcodePosDialog({
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 gap-2 text-xs">
+                <div
+                  className={cn("grid gap-2 text-xs", showProfit ? "grid-cols-2" : "grid-cols-1")}
+                >
                   <div className="rounded-xl border bg-background p-2.5 text-center">
-                    <p className="text-[10px] text-muted-foreground">المبلغ المطلوب</p>
+                    <p className="text-[10px] text-muted-foreground">{copy.amountDueLabel}</p>
                     <p className="mt-0.5 text-base font-extrabold text-ink tabular-nums">
                       {fmtDzd(totalAmountDzd)}
                     </p>
                   </div>
-                  <div className="rounded-xl border border-emerald-500/35 bg-emerald-500/10 p-2.5 text-center">
-                    <p className="flex items-center justify-center gap-1 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
-                      <TrendingUp className="size-3" /> صافي الفائدة
-                    </p>
-                    <p className="mt-0.5 text-base font-black text-emerald-600 tabular-nums dark:text-emerald-400">
-                      {fmtDzd(netProfitDzd)}
-                    </p>
-                  </div>
+                  {showProfit && netProfitDzd !== null && (
+                    <div className="rounded-xl border border-emerald-500/35 bg-emerald-500/10 p-2.5 text-center">
+                      <p className="flex items-center justify-center gap-1 text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
+                        <TrendingUp className="size-3" /> {copy.netProfitLabel}
+                      </p>
+                      <p className="mt-0.5 text-base font-black text-emerald-600 tabular-nums dark:text-emerald-400">
+                        {fmtDzd(netProfitDzd)}
+                      </p>
+                    </div>
+                  )}
                 </div>
 
                 <Button
@@ -600,9 +922,9 @@ export function QuickBarcodePosDialog({
                   {saleMutation.isPending ? (
                     <LoaderCircle className="size-4 animate-spin text-gold" />
                   ) : maxStock < totalPieces ? (
-                    "الكمية غير متوفرة في المخزون"
+                    copy.outOfStockBtn
                   ) : (
-                    <>تأكيد البيع السريع · {fmtDzd(totalAmountDzd)}</>
+                    copy.confirmSaleBtn(fmtDzd(totalAmountDzd))
                   )}
                 </Button>
               </div>

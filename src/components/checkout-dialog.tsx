@@ -40,14 +40,13 @@ import {
 } from "@/lib/mall";
 import { formatMarketPrice } from "@/lib/pricing";
 import {
-  CUSTOMS_INCLUDED_TEXT,
-  CUSTOMS_NOTICE_TEXT,
-  INTERNATIONAL_PAYMENT_NOTICE,
   INTL_LIGHT_PARCEL_THRESHOLD_KG,
-  INTL_PAYMENT_OPTIONS,
   evaluateOrderShipping,
   formatShippingAmount,
   getAvailableCountriesForPavilions,
+  getCustomsNoticeText,
+  getInternationalPaymentNotice,
+  getLocalizedIntlPaymentOptions,
   getRouteDisplayLabel,
   getSmartIntlShippingOption,
   isInternationalPavilion,
@@ -240,8 +239,8 @@ export function CheckoutDialog({
   const saveCartFn = useServerFn(saveAbandonedCart);
 
   const phoneValidation = useMemo(
-    () => (phone.trim() ? validatePhoneForCountry(phone, country || marketCountry) : null),
-    [phone, country, marketCountry],
+    () => (phone.trim() ? validatePhoneForCountry(phone, country || marketCountry, locale) : null),
+    [phone, country, marketCountry, locale],
   );
 
   useEffect(() => {
@@ -424,7 +423,7 @@ export function CheckoutDialog({
               {totals.total_pieces} {t("pieceUnit")})
             </span>
             <span className="font-semibold">
-              {formatMarketPrice(currencySubtotal, marketCurrency)}
+              {formatMarketPrice(currencySubtotal, marketCurrency, locale)}
             </span>
           </div>
           <div className="flex items-center justify-between text-muted-foreground">
@@ -456,7 +455,7 @@ export function CheckoutDialog({
                 <span>
                   {t("grandTotalLabel")} ({marketCurrency})
                 </span>
-                <span>{formatMarketPrice(grandTotal, marketCurrency)}</span>
+                <span>{formatMarketPrice(grandTotal, marketCurrency, locale)}</span>
               </div>
             </>
           )}
@@ -472,7 +471,15 @@ export function CheckoutDialog({
               maxLength={100}
               value={shopName}
               onChange={(event) => setShopName(event.target.value)}
-              placeholder={locale === "ar" ? "مثال: محل الأناقة" : "Boutique Elegance"}
+              placeholder={
+                locale === "ar"
+                  ? "مثال: محل الأناقة"
+                  : locale === "tr"
+                    ? "Örn. Zarafet Butik"
+                    : locale === "zh"
+                      ? "例如：雅韵精品店"
+                      : "Boutique Elegance"
+              }
               className="h-11"
             />
           </div>
@@ -530,7 +537,7 @@ export function CheckoutDialog({
                 <span className="flex items-center gap-1.5 font-semibold text-success">
                   <Truck className="size-4 shrink-0" />{" "}
                   {uniqueCartPavilions.length === 1
-                    ? getRouteDisplayLabel(uniqueCartPavilions[0]!, country)
+                    ? getRouteDisplayLabel(uniqueCartPavilions[0]!, country, locale)
                     : localizeCountryName(country, locale)}
                 </span>
                 <span className="shrink-0 text-[11px] font-medium text-foreground">
@@ -778,7 +785,7 @@ export function CheckoutDialog({
               </Label>
               <div className="space-y-2">
                 {(["intl_card", "mall_escrow"] as const).map((methodKey) => {
-                  const opt = INTL_PAYMENT_OPTIONS[methodKey];
+                  const opt = getLocalizedIntlPaymentOptions(locale)[methodKey];
                   const active = intlPaymentMethod === methodKey;
                   const Icon = methodKey === "intl_card" ? CreditCard : ShieldCheck;
                   return (
@@ -822,7 +829,7 @@ export function CheckoutDialog({
                 })}
               </div>
               <p role="note" className="text-[11px] leading-5 text-muted-foreground">
-                {INTERNATIONAL_PAYMENT_NOTICE}
+                {getInternationalPaymentNotice(locale)}
               </p>
             </div>
           )}
@@ -836,7 +843,7 @@ export function CheckoutDialog({
               ) : (
                 <AlertTriangle className="mt-0.5 size-4 shrink-0 text-gold" />
               )}
-              <span>{shipping.customsIncluded ? CUSTOMS_INCLUDED_TEXT : CUSTOMS_NOTICE_TEXT}</span>
+              <span>{getCustomsNoticeText(shipping.customsIncluded, locale)}</span>
             </div>
           )}
           <label className="flex cursor-pointer items-start gap-2.5 rounded-2xl border border-gold/30 bg-champagne/15 p-3 text-[11px] leading-5 text-foreground">

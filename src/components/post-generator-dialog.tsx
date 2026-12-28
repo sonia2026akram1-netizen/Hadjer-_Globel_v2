@@ -19,8 +19,9 @@ import {
   type MarketingPlatform,
   type MarketingTone,
 } from "@/lib/ai-marketing.functions";
-import { formatPrice, type Product } from "@/lib/catalog";
+import type { Product } from "@/lib/catalog";
 import { getProductShop } from "@/lib/mall";
+import { formatMarketPrice } from "@/lib/pricing";
 import {
   getShopInitial,
   normalizeShopLogoKey,
@@ -29,30 +30,409 @@ import {
   saveStoredShopLogo,
   subscribeShopLogo,
 } from "@/lib/shop-logo";
+import { localizeProductName, type AppLocale } from "@/lib/translations";
 import { cn } from "@/lib/utils";
+import { useLanguage } from "./language-provider";
 import { Button } from "./ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "./ui/dialog";
 
 type PosterFormat = "square" | "story";
 type PosterTheme = "obsidian" | "cream";
 
-const FORMAT_DIMENSIONS: Record<PosterFormat, { width: number; height: number; label: string }> = {
-  square: { width: 1080, height: 1080, label: "إنستغرام / فيسبوك (1:1)" },
-  story: { width: 1080, height: 1920, label: "ستوري واتساب / إنستغرام (9:16)" },
+type PostCopy = {
+  title: string;
+  desc: string;
+  formatSquare: string;
+  formatStory: string;
+  platforms: Record<MarketingPlatform, string>;
+  tones: Record<MarketingTone, string>;
+  canvasBrandHeadline: string;
+  canvasBrandSub: string;
+  canvasNoPhoto: string;
+  canvasWholesaleHint: (n: number) => string;
+  canvasBothHint: string;
+  canvasRetailHint: string;
+  canvasFooter: (shop: string) => string;
+  themeObsidian: string;
+  themeCream: string;
+  logoEnabled: string;
+  logoInitialHint: string;
+  changeLogoBtn: string;
+  uploadLogoBtn: string;
+  removeLogoAria: string;
+  logoUpdatedToast: string;
+  logoUpdateError: string;
+  logoRemovedToast: string;
+  aiStudioTitle: string;
+  badgeActiveBtn: string;
+  badgeShowBtn: string;
+  offerHintPlaceholder: string;
+  generateCampaignBtn: string;
+  hookPrefix: string;
+  copyShortBtn: string;
+  hookCopiedToast: string;
+  campaignIdeasTitle: string;
+  tagCopiedToast: (tag: string) => string;
+  captionTitle: string;
+  resetCaptionBtn: string;
+  copiedBtn: string;
+  copyTextBtn: string;
+  captionCopiedToast: string;
+  captionManualHint: string;
+  copyManualHint: string;
+  aiLoginRequired: string;
+  aiGeneratedToast: string;
+  aiErrorToast: string;
+  imageLoadError: string;
+  exportErrorToast: string;
+  downloadedToast: string;
+  shareCopiedFallback: string;
+  downloadPosterBtn: string;
+  sharePosterBtn: string;
+  shareFallbackHint: string;
+  whatsappBtn: string;
+  facebookBtn: string;
 };
 
-const PLATFORM_OPTIONS: Array<{ id: MarketingPlatform; label: string }> = [
-  { id: "instagram", label: "إنستغرام" },
-  { id: "facebook", label: "فيسبوك" },
-  { id: "tiktok", label: "تيك توك / ريلز" },
-  { id: "whatsapp", label: "واتساب" },
-];
+const POST_COPY: Record<AppLocale, PostCopy> = {
+  ar: {
+    title: "صانع المنشورات الإعلانية الجاهزة",
+    desc: "بطاقة إعلانية جاهزة للنشر على إنستغرام وفيسبوك وستوري واتساب بشعار محلك وهوية «هاجر مول العالمي».",
+    formatSquare: "إنستغرام / فيسبوك (1:1)",
+    formatStory: "ستوري واتساب / إنستغرام (9:16)",
+    platforms: {
+      instagram: "إنستغرام",
+      facebook: "فيسبوك",
+      tiktok: "تيك توك / ريلز",
+      whatsapp: "واتساب",
+    },
+    tones: {
+      arabic: "فصحى راقية",
+      darija: "دارجة جزائرية",
+      french: "فرنسي",
+      turkish: "تركي",
+      chinese: "صيني",
+    },
+    canvasBrandHeadline: "✦  هاجر مول العالمي  ✦",
+    canvasBrandSub: "وجهتك للتسوق الراقي والماركات المختارة",
+    canvasNoPhoto: "صورة الموديل",
+    canvasWholesaleHint: (n) => `سعر الجملة • السيري يحتوي ${n} قطع`,
+    canvasBothHint: "متوفر بالتجزئة والجملة • اطلب الآن",
+    canvasRetailHint: "جودة عالية • اطلب الآن والتوصيل متوفر",
+    canvasFooter: (shop) => `متوفر لدى ${shop} • هاجر مول العالمي`,
+    themeObsidian: "أسود وذهبي ملكي",
+    themeCream: "كريمي رخامي فاخر",
+    logoEnabled: "شعار المحل مفعّل داخل المنشور",
+    logoInitialHint: "يظهر الحرف الأول حالياً — يمكنك رفع شعارك",
+    changeLogoBtn: "تغيير الشعار",
+    uploadLogoBtn: "رفع شعار المحل",
+    removeLogoAria: "حذف شعار المحل",
+    logoUpdatedToast: "تم تحديث شعار المحل وإظهاره على المنشور",
+    logoUpdateError: "تعذر تحديث شعار المحل",
+    logoRemovedToast: "تمت العودة إلى الحرف الأول داخل دائرة ذهبية",
+    aiStudioTitle: "استوديو الحملات الذكي بـ Gemini",
+    badgeActiveBtn: "✓ شارة العرض مفعّلة",
+    badgeShowBtn: "إظهار الشارة على التصميم",
+    offerHintPlaceholder: "زاوية العرض (اختياري): توصيل مجاني، كمية محدودة...",
+    generateCampaignBtn: "توليد الحملة",
+    hookPrefix: "جملة الجذب: ",
+    copyShortBtn: "نسخ",
+    hookCopiedToast: "تم نسخ جملة الجذب",
+    campaignIdeasTitle: "أفكار حملة لـ 3 أيام:",
+    tagCopiedToast: (tag) => `تم نسخ ${tag}`,
+    captionTitle: "نص إعلاني جاهز للنسخ",
+    resetCaptionBtn: "الافتراضي",
+    copiedBtn: "تم النسخ",
+    copyTextBtn: "نسخ النص",
+    captionCopiedToast: "تم نسخ النص الإعلاني بنجاح",
+    captionManualHint: "يرجى نسخ النص يدوياً من المربع",
+    copyManualHint: "يرجى النسخ يدوياً",
+    aiLoginRequired: "يرجى تسجيل الدخول إلى لوحة التاجر لاستخدام منشئ الحملات الذكي.",
+    aiGeneratedToast: "تم تجهيز الحملة الإعلانية الذكية بنجاح",
+    aiErrorToast: "تعذر توليد الحملة الإعلانية حالياً",
+    imageLoadError:
+      "تعذر تحميل صورة المنتج الخارجية داخل التصميم. يمكنك تحميل التصميم أو تحديث الصورة من الاستوديو.",
+    exportErrorToast: "تعذر تصدير الصورة بسبب حماية الرابط الخارجي.",
+    downloadedToast: "تم تحميل المنشور الإعلاني",
+    shareCopiedFallback: "تم نسخ النص الإعلاني — اختر المنصة للمشاركة",
+    downloadPosterBtn: "📥 تحميل الصورة",
+    sharePosterBtn: "📤 مشاركة مباشرة على مواقع التواصل",
+    shareFallbackHint: "اختر المنصة للمشاركة المباشرة (تم نسخ النص تلقائياً):",
+    whatsappBtn: "واتساب",
+    facebookBtn: "فيسبوك",
+  },
+  fr: {
+    title: "Créateur d'affiches publicitaires prêtes à publier",
+    desc: "Visuel prêt pour Instagram, Facebook et Story WhatsApp avec le logo de votre boutique et l'identité Hadjer Global Mall.",
+    formatSquare: "Instagram / Facebook (1:1)",
+    formatStory: "Story WhatsApp / Instagram (9:16)",
+    platforms: {
+      instagram: "Instagram",
+      facebook: "Facebook",
+      tiktok: "TikTok / Reels",
+      whatsapp: "WhatsApp",
+    },
+    tones: {
+      arabic: "Arabe littéraire",
+      darija: "Darija algérienne",
+      french: "Français",
+      turkish: "Turc",
+      chinese: "Chinois",
+    },
+    canvasBrandHeadline: "✦  Hadjer Global Mall  ✦",
+    canvasBrandSub: "Votre destination shopping & marques sélectionnées",
+    canvasNoPhoto: "Photo du modèle",
+    canvasWholesaleHint: (n) => `Prix gros • Série de ${n} pièces`,
+    canvasBothHint: "Disponible détail & gros • Commandez maintenant",
+    canvasRetailHint: "Haute qualité • Livraison disponible",
+    canvasFooter: (shop) => `Chez ${shop} • Hadjer Global Mall`,
+    themeObsidian: "Noir & Or royal",
+    themeCream: "Crème marbré luxe",
+    logoEnabled: "Logo de la boutique activé sur l'affiche",
+    logoInitialHint: "Initiale affichée — vous pouvez importer votre logo",
+    changeLogoBtn: "Changer le logo",
+    uploadLogoBtn: "Importer le logo",
+    removeLogoAria: "Supprimer le logo de la boutique",
+    logoUpdatedToast: "Logo de la boutique mis à jour sur l'affiche",
+    logoUpdateError: "Impossible de mettre à jour le logo",
+    logoRemovedToast: "Retour à l'initiale dans le cercle doré",
+    aiStudioTitle: "Studio de campagnes IA Gemini",
+    badgeActiveBtn: "✓ Badge promo activé",
+    badgeShowBtn: "Afficher le badge sur le visuel",
+    offerHintPlaceholder: "Angle promo (optionnel) : livraison gratuite, stock limité...",
+    generateCampaignBtn: "Générer la campagne",
+    hookPrefix: "Accroche : ",
+    copyShortBtn: "Copier",
+    hookCopiedToast: "Accroche copiée",
+    campaignIdeasTitle: "Idées de campagne sur 3 jours :",
+    tagCopiedToast: (tag) => `${tag} copié`,
+    captionTitle: "Texte publicitaire prêt à copier",
+    resetCaptionBtn: "Par défaut",
+    copiedBtn: "Copié",
+    copyTextBtn: "Copier le texte",
+    captionCopiedToast: "Texte publicitaire copié",
+    captionManualHint: "Veuillez copier le texte manuellement",
+    copyManualHint: "Veuillez copier manuellement",
+    aiLoginRequired: "Connectez-vous au tableau marchand pour utiliser le studio IA.",
+    aiGeneratedToast: "Campagne publicitaire IA générée avec succès",
+    aiErrorToast: "Impossible de générer la campagne pour le moment",
+    imageLoadError:
+      "Impossible de charger la photo externe dans l'affiche. Téléchargez le visuel ou mettez à jour la photo depuis le Studio.",
+    exportErrorToast: "Impossible d'exporter l'image en raison de la protection CORS.",
+    downloadedToast: "Affiche publicitaire téléchargée",
+    shareCopiedFallback: "Texte copié — choisissez une plateforme pour partager",
+    downloadPosterBtn: "📥 Télécharger l'affiche",
+    sharePosterBtn: "📤 Partager sur les réseaux sociaux",
+    shareFallbackHint: "Choisissez une plateforme pour partager (texte copié automatiquement) :",
+    whatsappBtn: "WhatsApp",
+    facebookBtn: "Facebook",
+  },
+  en: {
+    title: "Ready-to-Post Ad Poster Maker",
+    desc: "Ready-to-share promo card for Instagram, Facebook, and WhatsApp Story featuring your shop logo and Hadjer Global Mall branding.",
+    formatSquare: "Instagram / Facebook (1:1)",
+    formatStory: "WhatsApp / Instagram Story (9:16)",
+    platforms: {
+      instagram: "Instagram",
+      facebook: "Facebook",
+      tiktok: "TikTok / Reels",
+      whatsapp: "WhatsApp",
+    },
+    tones: {
+      arabic: "Formal Arabic",
+      darija: "Algerian Darija",
+      french: "French",
+      turkish: "Turkish",
+      chinese: "Chinese",
+    },
+    canvasBrandHeadline: "✦  Hadjer Global Mall  ✦",
+    canvasBrandSub: "Your destination for luxury shopping & curated brands",
+    canvasNoPhoto: "Model Photo",
+    canvasWholesaleHint: (n) => `Wholesale price • Series of ${n} pcs`,
+    canvasBothHint: "Available retail & wholesale • Order now",
+    canvasRetailHint: "Premium quality • Nationwide delivery",
+    canvasFooter: (shop) => `Available at ${shop} • Hadjer Global Mall`,
+    themeObsidian: "Royal Black & Gold",
+    themeCream: "Luxury Cream Marble",
+    logoEnabled: "Shop logo active on the poster",
+    logoInitialHint: "Initial shown — upload your shop logo",
+    changeLogoBtn: "Change Logo",
+    uploadLogoBtn: "Upload Shop Logo",
+    removeLogoAria: "Remove shop logo",
+    logoUpdatedToast: "Shop logo updated and added to poster",
+    logoUpdateError: "Could not update shop logo",
+    logoRemovedToast: "Reverted to gold initial badge",
+    aiStudioTitle: "Gemini AI Campaign Studio",
+    badgeActiveBtn: "✓ Promo badge active",
+    badgeShowBtn: "Show badge on poster",
+    offerHintPlaceholder: "Offer angle (optional): free shipping, limited stock...",
+    generateCampaignBtn: "Generate Campaign",
+    hookPrefix: "Hook: ",
+    copyShortBtn: "Copy",
+    hookCopiedToast: "Opening hook copied",
+    campaignIdeasTitle: "3-day campaign ideas:",
+    tagCopiedToast: (tag) => `Copied ${tag}`,
+    captionTitle: "Ready-to-Copy Ad Caption",
+    resetCaptionBtn: "Default",
+    copiedBtn: "Copied",
+    copyTextBtn: "Copy Text",
+    captionCopiedToast: "Ad caption copied successfully",
+    captionManualHint: "Please copy the caption manually from the box",
+    copyManualHint: "Please copy manually",
+    aiLoginRequired: "Please sign in to the merchant panel to use the AI campaign generator.",
+    aiGeneratedToast: "Smart AI campaign generated successfully",
+    aiErrorToast: "Could not generate campaign right now",
+    imageLoadError:
+      "Could not load external product photo into canvas. You can still download or update the photo in Studio.",
+    exportErrorToast: "Could not export image due to external link protection.",
+    downloadedToast: "Ad poster downloaded",
+    shareCopiedFallback: "Caption copied — pick a platform to share",
+    downloadPosterBtn: "📥 Download Image",
+    sharePosterBtn: "📤 Share on Social Media",
+    shareFallbackHint: "Choose a platform to share directly (caption copied automatically):",
+    whatsappBtn: "WhatsApp",
+    facebookBtn: "Facebook",
+  },
+  tr: {
+    title: "Hazır Reklam Afişi Oluşturucu",
+    desc: "Mağaza logonuz ve Hadjer Global Mall kimliğiyle Instagram, Facebook ve WhatsApp Hikayesi için paylaşıma hazır reklam kartı.",
+    formatSquare: "Instagram / Facebook (1:1)",
+    formatStory: "WhatsApp / Instagram Hikaye (9:16)",
+    platforms: {
+      instagram: "Instagram",
+      facebook: "Facebook",
+      tiktok: "TikTok / Reels",
+      whatsapp: "WhatsApp",
+    },
+    tones: {
+      arabic: "Seçkin Arapça",
+      darija: "Cezayir Darijası",
+      french: "Fransızca",
+      turkish: "Türkçe",
+      chinese: "Çince",
+    },
+    canvasBrandHeadline: "✦  Hadjer Global Mall  ✦",
+    canvasBrandSub: "Seçkin alışveriş ve özel markalar için adresiniz",
+    canvasNoPhoto: "Model Fotoğrafı",
+    canvasWholesaleHint: (n) => `Toptan fiyat • Seri ${n} adet içerir`,
+    canvasBothHint: "Perakende ve toptan mevcut • Şimdi sipariş ver",
+    canvasRetailHint: "Yüksek kalite • Teslimat mevcuttur",
+    canvasFooter: (shop) => `${shop} mağazasında • Hadjer Global Mall`,
+    themeObsidian: "Kraliyet Siyahı ve Altın",
+    themeCream: "Lüks Krem Mermer",
+    logoEnabled: "Mağaza logosu afişte etkin",
+    logoInitialHint: "Şu anda baş harf görünüyor — logonuzu yükleyebilirsiniz",
+    changeLogoBtn: "Logoyu Değiştir",
+    uploadLogoBtn: "Mağaza Logosu Yükle",
+    removeLogoAria: "Mağaza logosunu kaldır",
+    logoUpdatedToast: "Mağaza logosu güncellendi ve afişe eklendi",
+    logoUpdateError: "Mağaza logosu güncellenemedi",
+    logoRemovedToast: "Altın daire içindeki baş harfe dönüldü",
+    aiStudioTitle: "Gemini Akıllı Kampanya Stüdyosu",
+    badgeActiveBtn: "✓ Kampanya rozeti etkin",
+    badgeShowBtn: "Rozeti tasarımda göster",
+    offerHintPlaceholder: "Kampanya açısı (isteğe bağlı): ücretsiz kargo, sınırlı stok...",
+    generateCampaignBtn: "Kampanya Oluştur",
+    hookPrefix: "Dikkat Çeken Cümle: ",
+    copyShortBtn: "Kopyala",
+    hookCopiedToast: "Giriş cümlesi kopyalandı",
+    campaignIdeasTitle: "3 günlük kampanya fikirleri:",
+    tagCopiedToast: (tag) => `${tag} kopyalandı`,
+    captionTitle: "Kopyalamaya Hazır Reklam Metni",
+    resetCaptionBtn: "Varsayılan",
+    copiedBtn: "Kopyalandı",
+    copyTextBtn: "Metni Kopyala",
+    captionCopiedToast: "Reklam metni kopyalandı",
+    captionManualHint: "Lütfen metni kutudan elle kopyalayın",
+    copyManualHint: "Lütfen elle kopyalayın",
+    aiLoginRequired: "Akıllı kampanya oluşturucuyu kullanmak için satıcı paneline giriş yapın.",
+    aiGeneratedToast: "Akıllı reklam kampanyası başarıyla hazırlandı",
+    aiErrorToast: "Şu anda reklam kampanyası oluşturulamadı",
+    imageLoadError:
+      "Harici ürün fotoğrafı tasarıma yüklenemedi. Tasarımı indirebilir veya Stüdyo'dan fotoğrafı güncelleyebilirsiniz.",
+    exportErrorToast: "Harici bağlantı koruması nedeniyle görsel dışa aktarılamadı.",
+    downloadedToast: "Reklam afişi indirildi",
+    shareCopiedFallback: "Metin kopyalandı — paylaşmak için platform seçin",
+    downloadPosterBtn: "📥 Görseli İndir",
+    sharePosterBtn: "📤 Sosyal Medyada Doğrudan Paylaş",
+    shareFallbackHint: "Doğrudan paylaşım için platform seçin (metin otomatik kopyalandı):",
+    whatsappBtn: "WhatsApp",
+    facebookBtn: "Facebook",
+  },
+  zh: {
+    title: "一键生成商品宣传海报",
+    desc: "带有您店铺 Logo 与 Hadjer Global Mall 品牌标识的成片海报，适用于 Instagram、Facebook 与 WhatsApp 快拍。",
+    formatSquare: "Instagram / Facebook (1:1)",
+    formatStory: "WhatsApp / Instagram 快拍 (9:16)",
+    platforms: {
+      instagram: "Instagram",
+      facebook: "Facebook",
+      tiktok: "TikTok / 短视频",
+      whatsapp: "WhatsApp",
+    },
+    tones: {
+      arabic: "典雅标准阿语",
+      darija: "阿尔及利亚方言",
+      french: "法语",
+      turkish: "土耳其语",
+      chinese: "简体中文",
+    },
+    canvasBrandHeadline: "✦  Hadjer Global Mall  ✦",
+    canvasBrandSub: "精致购物与精选品牌的全球商城",
+    canvasNoPhoto: "商品主图",
+    canvasWholesaleHint: (n) => `批发价 • 整手含 ${n} 件`,
+    canvasBothHint: "支持零售与批发 • 立即订购",
+    canvasRetailHint: "品质优选 • 支持配送上门",
+    canvasFooter: (shop) => `${shop} 专柜有售 • Hadjer Global Mall`,
+    themeObsidian: "皇家黑金尊享",
+    themeCream: "奢华奶油大理石",
+    logoEnabled: "店铺 Logo 已显示在海报上",
+    logoInitialHint: "当前显示首字母 — 您可以上传店铺 Logo",
+    changeLogoBtn: "更换 Logo",
+    uploadLogoBtn: "上传店铺 Logo",
+    removeLogoAria: "删除店铺 Logo",
+    logoUpdatedToast: "店铺 Logo 已更新并展示在海报上",
+    logoUpdateError: "无法更新店铺 Logo",
+    logoRemovedToast: "已恢复金色首字母徽章",
+    aiStudioTitle: "Gemini 智能营销工作室",
+    badgeActiveBtn: "✓ 促销角标已开启",
+    badgeShowBtn: "在海报上显示角标",
+    offerHintPlaceholder: "活动卖点（可选）：包邮、限量发售...",
+    generateCampaignBtn: "生成营销方案",
+    hookPrefix: "吸睛开头：",
+    copyShortBtn: "复制",
+    hookCopiedToast: "已复制吸睛开头",
+    campaignIdeasTitle: "3 天推广创意：",
+    tagCopiedToast: (tag) => `已复制 ${tag}`,
+    captionTitle: "可直接复制的推广文案",
+    resetCaptionBtn: "恢复默认",
+    copiedBtn: "已复制",
+    copyTextBtn: "复制文案",
+    captionCopiedToast: "推广文案复制成功",
+    captionManualHint: "请从文本框手动复制文案",
+    copyManualHint: "请手动复制",
+    aiLoginRequired: "请先登录商家面板以使用智能营销生成器。",
+    aiGeneratedToast: "智能营销活动方案已准备就绪",
+    aiErrorToast: "暂时无法生成营销方案",
+    imageLoadError: "无法在画布中加载此外部商品图片，您可下载海报或前往影棚更新照片。",
+    exportErrorToast: "受外部链接保护限制，无法导出图片。",
+    downloadedToast: "宣传海报已下载",
+    shareCopiedFallback: "文案已复制 — 请选择平台分享",
+    downloadPosterBtn: "📥 下载海报图片",
+    sharePosterBtn: "📤 直接分享到社交平台",
+    shareFallbackHint: "选择直接分享的平台（文案已自动复制）：",
+    whatsappBtn: "WhatsApp",
+    facebookBtn: "Facebook",
+  },
+};
 
-const TONE_OPTIONS: Array<{ id: MarketingTone; label: string }> = [
-  { id: "arabic", label: "فصحى راقية" },
-  { id: "darija", label: "دارجة جزائرية" },
-  { id: "french", label: "فرنسي" },
-];
+const FORMAT_DIMENSIONS: Record<PosterFormat, { width: number; height: number }> = {
+  square: { width: 1080, height: 1080 },
+  story: { width: 1080, height: 1920 },
+};
+
+const PLATFORM_IDS: readonly MarketingPlatform[] = ["instagram", "facebook", "tiktok", "whatsapp"];
+const TONE_IDS: readonly MarketingTone[] = ["arabic", "darija", "french", "turkish", "chinese"];
 
 function drawRoundedRect(
   ctx: CanvasRenderingContext2D,
@@ -120,8 +500,82 @@ function wrapTextLines(
   return lines.slice(0, maxLines);
 }
 
-export function buildAdCaption(product: Product, shopName: string, productUrl: string): string {
-  const priceText = formatPrice(product.unit_price);
+export function buildAdCaption(
+  product: Product,
+  shopName: string,
+  productUrl: string,
+  locale: AppLocale = "ar",
+): string {
+  const priceText = formatMarketPrice(product.unit_price, "DZD", locale);
+  const localizedName = localizeProductName(product, locale);
+  if (locale === "fr") {
+    const modeHint =
+      product.sale_mode === "wholesale" && product.pieces_per_series > 1
+        ? `Série complète (${product.pieces_per_series} pièces)`
+        : product.sale_mode === "both"
+          ? "Disponible en détail et en gros"
+          : "Disponible maintenant";
+    return [
+      `✨ Nouveauté ${shopName} chez Hadjer Global Mall ✨`,
+      localizedName,
+      `🔖 Réf. modèle : ${product.code}`,
+      `💎 Prix : ${priceText} (${modeHint})`,
+      "🚚 Livraison disponible dans toutes les wilayas",
+      `🛒 Commander : ${productUrl}`,
+      "#HadjerGlobalMall #Mode #Shopping",
+    ].join("\n");
+  }
+  if (locale === "en") {
+    const modeHint =
+      product.sale_mode === "wholesale" && product.pieces_per_series > 1
+        ? `Full series (${product.pieces_per_series} pcs)`
+        : product.sale_mode === "both"
+          ? "Available retail & wholesale"
+          : "Available now";
+    return [
+      `✨ New from ${shopName} at Hadjer Global Mall ✨`,
+      localizedName,
+      `🔖 Model Code: ${product.code}`,
+      `💎 Price: ${priceText} (${modeHint})`,
+      "🚚 Delivery available across all wilayas",
+      `🛒 Order directly: ${productUrl}`,
+      "#HadjerGlobalMall #Fashion #Shopping",
+    ].join("\n");
+  }
+  if (locale === "tr") {
+    const modeHint =
+      product.sale_mode === "wholesale" && product.pieces_per_series > 1
+        ? `Tam seri (${product.pieces_per_series} adet)`
+        : product.sale_mode === "both"
+          ? "Perakende ve toptan mevcut"
+          : "Şimdi stokta";
+    return [
+      `✨ Hadjer Global Mall — ${shopName} Yeni Koleksiyon ✨`,
+      localizedName,
+      `🔖 Model Kodu: ${product.code}`,
+      `💎 Fiyat: ${priceText} (${modeHint})`,
+      "🚚 Tüm illere teslimat mevcuttur",
+      `🛒 Hemen sipariş verin: ${productUrl}`,
+      "#HadjerGlobalMall #Moda #Alisveris",
+    ].join("\n");
+  }
+  if (locale === "zh") {
+    const modeHint =
+      product.sale_mode === "wholesale" && product.pieces_per_series > 1
+        ? `整手批发（${product.pieces_per_series} 件）`
+        : product.sale_mode === "both"
+          ? "支持零售与批发"
+          : "现货发售";
+    return [
+      `✨ Hadjer Global Mall · ${shopName} 新品上架 ✨`,
+      localizedName,
+      `🔖 型号代码：${product.code}`,
+      `💎 价格：${priceText}（${modeHint}）`,
+      "🚚 支持全境配送",
+      `🛒 立即下单：${productUrl}`,
+      "#HadjerGlobalMall #时尚 #优选好物",
+    ].join("\n");
+  }
   const modeHint =
     product.sale_mode === "wholesale" && product.pieces_per_series > 1
       ? `سيري كامل (${product.pieces_per_series} قطع)`
@@ -130,7 +584,7 @@ export function buildAdCaption(product: Product, shopName: string, productUrl: s
         : "متوفر الآن";
   return [
     `✨ جديد ${shopName} في هاجر مول العالمي ✨`,
-    `${product.name}`,
+    localizedName,
     `🔖 كود الموديل: ${product.code}`,
     `💎 السعر: ${priceText} (${modeHint})`,
     "🚚 التوصيل متوفر لجميع الولايات",
@@ -227,7 +681,7 @@ function drawShopLogoBadge(
   ctx.save();
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.direction = "rtl";
+  ctx.direction = /[\u0600-\u06FF]/.test(shopName) ? "rtl" : "ltr";
   ctx.fillStyle = isDark ? "#F9F4EA" : "#18140F";
   ctx.font = `700 ${nameFontSize}px ${fontFamily}`;
   const fittedName = truncateToWidth(ctx, shopName, maxNameWidth);
@@ -245,9 +699,12 @@ function drawPosterCanvas(
     img: HTMLImageElement | null;
     logoImg: HTMLImageElement | null;
     promoBadge?: string | undefined;
+    locale: AppLocale;
   },
 ) {
-  const { product, shopName, format, theme, img, logoImg, promoBadge } = params;
+  const { product, shopName, format, theme, img, logoImg, promoBadge, locale } = params;
+  const copy = POST_COPY[locale] ?? POST_COPY.ar;
+  const canvasDir: CanvasDirection = locale === "ar" ? "rtl" : "ltr";
   const { width, height } = FORMAT_DIMENSIONS[format];
   canvas.width = width;
   canvas.height = height;
@@ -258,7 +715,8 @@ function drawPosterCanvas(
   const isStory = format === "story";
   const gold = "#C6A15B";
   const champagne = "#E4C98B";
-  const fontFamily = '"Tajawal", "Cairo", "Segoe UI", Arial, sans-serif';
+  const fontFamily =
+    '"Noto Sans", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", "Tajawal", "Cairo", Arial, sans-serif';
 
   // Background gradient
   if (isDark) {
@@ -319,13 +777,13 @@ function drawPosterCanvas(
   ctx.save();
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.direction = "rtl";
+  ctx.direction = canvasDir;
   ctx.fillStyle = isDark ? champagne : "#8E6D2F";
   ctx.font = `800 ${isStory ? 34 : 26}px ${fontFamily}`;
-  ctx.fillText("✦  هاجر مول العالمي  ✦", brandCx, isStory ? 136 : 98);
+  ctx.fillText(copy.canvasBrandHeadline, brandCx, isStory ? 136 : 98);
   ctx.fillStyle = isDark ? "rgba(228, 201, 139, 0.72)" : "#7B6849";
   ctx.font = `500 ${isStory ? 22 : 17}px ${fontFamily}`;
-  ctx.fillText("وجهتك للتسوق الراقي والماركات المختارة", brandCx, isStory ? 182 : 134);
+  ctx.fillText(copy.canvasBrandSub, brandCx, isStory ? 182 : 134);
   ctx.restore();
 
   // Subtle gold divider separating header from product showcase
@@ -373,7 +831,7 @@ function drawPosterCanvas(
     ctx.fillStyle = isDark ? champagne : "#8E6D2F";
     ctx.font = `700 32px ${fontFamily}`;
     ctx.textAlign = "center";
-    ctx.fillText("صورة الموديل", width / 2, frameY + frameH / 2);
+    ctx.fillText(copy.canvasNoPhoto, width / 2, frameY + frameH / 2);
   }
   ctx.restore();
 
@@ -410,7 +868,7 @@ function drawPosterCanvas(
   if (cleanPromo) {
     ctx.save();
     ctx.font = `800 ${isStory ? 26 : 21}px ${fontFamily}`;
-    ctx.direction = "rtl";
+    ctx.direction = /[\u0600-\u06FF]/.test(cleanPromo) ? "rtl" : "ltr";
     const measured = Math.min(
       frameW * 0.56,
       ctx.measureText(cleanPromo).width + (isStory ? 56 : 44),
@@ -441,13 +899,14 @@ function drawPosterCanvas(
   }
 
   // Product name
+  const localizedProductName = localizeProductName(product, locale);
   const nameStartY = frameY + frameH + (isStory ? 88 : 50);
   ctx.save();
   ctx.textAlign = "center";
-  ctx.direction = "rtl";
+  ctx.direction = canvasDir;
   ctx.fillStyle = isDark ? "#F9F4EA" : "#18140F";
   ctx.font = `800 ${isStory ? 54 : 36}px ${fontFamily}`;
-  const nameLines = wrapTextLines(ctx, product.name, width - 150, 2);
+  const nameLines = wrapTextLines(ctx, localizedProductName, width - 150, 2);
   const nameLineGap = isStory ? 68 : 44;
   nameLines.forEach((line, index) => {
     ctx.fillText(line, width / 2, nameStartY + index * nameLineGap);
@@ -456,7 +915,7 @@ function drawPosterCanvas(
 
   // Price pill
   const priceY = nameStartY + (nameLines.length - 1) * nameLineGap + (isStory ? 72 : 30);
-  const priceText = formatPrice(product.unit_price);
+  const priceText = formatMarketPrice(product.unit_price, "DZD", locale);
   const pillW = isStory ? 520 : 390;
   const pillH = isStory ? 114 : 78;
   const pillX = (width - pillW) / 2;
@@ -479,7 +938,7 @@ function drawPosterCanvas(
 
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  ctx.direction = "rtl";
+  ctx.direction = canvasDir;
   ctx.fillStyle = isDark ? "#14110D" : champagne;
   ctx.font = `900 ${isStory ? 52 : 38}px ${fontFamily}`;
   ctx.fillText(priceText, width / 2, priceY + pillH / 2 + 2);
@@ -489,13 +948,13 @@ function drawPosterCanvas(
   const subY = priceY + pillH + (isStory ? 54 : 34);
   const saleHint =
     product.sale_mode === "wholesale" && product.pieces_per_series > 1
-      ? `سعر الجملة • السيري يحتوي ${product.pieces_per_series} قطع`
+      ? copy.canvasWholesaleHint(product.pieces_per_series)
       : product.sale_mode === "both"
-        ? "متوفر بالتجزئة والجملة • اطلب الآن"
-        : "جودة عالية • اطلب الآن والتوصيل متوفر";
+        ? copy.canvasBothHint
+        : copy.canvasRetailHint;
   ctx.save();
   ctx.textAlign = "center";
-  ctx.direction = "rtl";
+  ctx.direction = canvasDir;
   ctx.fillStyle = isDark ? "rgba(228, 201, 139, 0.85)" : "#6D562C";
   ctx.font = `600 ${isStory ? 28 : 21}px ${fontFamily}`;
   ctx.fillText(saleHint, width / 2, subY);
@@ -512,10 +971,10 @@ function drawPosterCanvas(
   ctx.fillRect(width * 0.16, footerY - (isStory ? 44 : 26), width * 0.68, 2);
 
   ctx.textAlign = "center";
-  ctx.direction = "rtl";
+  ctx.direction = canvasDir;
   ctx.fillStyle = isDark ? "rgba(245, 238, 220, 0.88)" : "#5C4B2F";
   ctx.font = `600 ${isStory ? 26 : 19}px ${fontFamily}`;
-  ctx.fillText(`متوفر لدى ${shopName} • هاجر مول العالمي`, width / 2, footerY + 2);
+  ctx.fillText(copy.canvasFooter(shopName), width / 2, footerY + 2);
   ctx.restore();
 }
 
@@ -534,6 +993,8 @@ export function PostGeneratorDialog({
   shopId?: string | null | undefined;
   token?: string | undefined;
 }) {
+  const { locale, dir, t } = useLanguage();
+  const copy = POST_COPY[locale] ?? POST_COPY.ar;
   const generateCampaignFn = useServerFn(generateMarketingCampaignWithGemini);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const logoInputRef = useRef<HTMLInputElement | null>(null);
@@ -549,7 +1010,15 @@ export function PostGeneratorDialog({
   const [showShareFallback, setShowShareFallback] = useState(false);
   const [busyAction, setBusyAction] = useState<"download" | "share" | null>(null);
   const [aiPlatform, setAiPlatform] = useState<MarketingPlatform>("instagram");
-  const [aiTone, setAiTone] = useState<MarketingTone>("arabic");
+  const [aiTone, setAiTone] = useState<MarketingTone>(() =>
+    locale === "fr"
+      ? "french"
+      : locale === "tr"
+        ? "turkish"
+        : locale === "zh"
+          ? "chinese"
+          : "arabic",
+  );
   const [aiOfferHint, setAiOfferHint] = useState("");
   const [aiLoading, setAiLoading] = useState(false);
   const [aiResult, setAiResult] = useState<MarketingCampaignResult | null>(null);
@@ -562,8 +1031,8 @@ export function PostGeneratorDialog({
       const fromMall = getProductShop(product.code)?.name;
       if (fromMall) return fromMall;
     }
-    return "هاجر مول العالمي";
-  }, [shopName, product]);
+    return t("mallName");
+  }, [shopName, product, t]);
 
   const logoStorageKey = useMemo(
     () => normalizeShopLogoKey(shopId, resolvedShopName),
@@ -604,8 +1073,8 @@ export function PostGeneratorDialog({
 
   const defaultCaption = useMemo(() => {
     if (!product) return "";
-    return buildAdCaption(product, resolvedShopName, productUrl);
-  }, [product, resolvedShopName, productUrl]);
+    return buildAdCaption(product, resolvedShopName, productUrl, locale);
+  }, [product, resolvedShopName, productUrl, locale]);
 
   const caption = customCaption ?? defaultCaption;
 
@@ -638,15 +1107,13 @@ export function PostGeneratorDialog({
       if (cancelled) return;
       setLoadedImage(null);
       setLoadingImage(false);
-      setExportError(
-        "تعذر تحميل صورة المنتج الخارجية داخل التصميم. يمكنك تحميل التصميم أو تحديث الصورة من الاستوديو.",
-      );
+      setExportError(copy.imageLoadError);
     };
     img.src = src;
     return () => {
       cancelled = true;
     };
-  }, [open, product]);
+  }, [open, product, copy.imageLoadError]);
 
   const activePromoBadge =
     stampPromoBadge && aiResult?.promoBadge ? aiResult.promoBadge : undefined;
@@ -661,8 +1128,18 @@ export function PostGeneratorDialog({
       img: loadedImage,
       logoImg: loadedLogoImg,
       promoBadge: activePromoBadge,
+      locale,
     });
-  }, [product, resolvedShopName, format, theme, loadedImage, loadedLogoImg, activePromoBadge]);
+  }, [
+    product,
+    resolvedShopName,
+    format,
+    theme,
+    loadedImage,
+    loadedLogoImg,
+    activePromoBadge,
+    locale,
+  ]);
 
   useEffect(() => {
     if (open && product) renderPoster();
@@ -675,9 +1152,9 @@ export function PostGeneratorDialog({
       const dataUrl = await processLogoFileToDataUrl(file, 256);
       saveStoredShopLogo(logoStorageKey, dataUrl);
       setShopLogoUrl(dataUrl);
-      toast.success("تم تحديث شعار المحل وإظهاره على المنشور");
+      toast.success(copy.logoUpdatedToast);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "تعذر تحديث شعار المحل");
+      toast.error(err instanceof Error ? err.message : copy.logoUpdateError);
     } finally {
       setUpdatingLogo(false);
     }
@@ -686,7 +1163,7 @@ export function PostGeneratorDialog({
   const handleRemoveLogo = () => {
     saveStoredShopLogo(logoStorageKey, null);
     setShopLogoUrl(null);
-    toast.info("تمت العودة إلى الحرف الأول داخل دائرة ذهبية");
+    toast.info(copy.logoRemovedToast);
   };
 
   const exportPosterBlob = async (): Promise<Blob | null> => {
@@ -704,17 +1181,17 @@ export function PostGeneratorDialog({
     try {
       await navigator.clipboard?.writeText(caption);
       setCaptionCopied(true);
-      toast.success("تم نسخ النص الإعلاني بنجاح");
+      toast.success(copy.captionCopiedToast);
       window.setTimeout(() => setCaptionCopied(false), 2200);
     } catch {
-      toast.info("يرجى نسخ النص يدوياً من المربع");
+      toast.info(copy.captionManualHint);
     }
   };
 
   const handleGenerateAiCampaign = async () => {
     if (!product || aiLoading) return;
     if (!token) {
-      toast.error("يرجى تسجيل الدخول إلى لوحة التاجر لاستخدام منشئ الحملات الذكي.");
+      toast.error(copy.aiLoginRequired);
       return;
     }
     setAiLoading(true);
@@ -724,6 +1201,7 @@ export function PostGeneratorDialog({
           token,
           platform: aiPlatform,
           tone: aiTone,
+          locale,
           shopName: resolvedShopName,
           productCode: product.code,
           productName: product.name,
@@ -741,9 +1219,9 @@ export function PostGeneratorDialog({
         setCustomCaption(`${result.caption}${hashLine}`);
       }
       setStampPromoBadge(Boolean(result.promoBadge));
-      toast.success("تم تجهيز الحملة الإعلانية الذكية بنجاح");
+      toast.success(copy.aiGeneratedToast);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "تعذر توليد الحملة الإعلانية حالياً");
+      toast.error(err instanceof Error ? err.message : copy.aiErrorToast);
     } finally {
       setAiLoading(false);
     }
@@ -754,7 +1232,7 @@ export function PostGeneratorDialog({
       await navigator.clipboard?.writeText(text);
       toast.success(successMessage);
     } catch {
-      toast.info("يرجى النسخ يدوياً");
+      toast.info(copy.copyManualHint);
     }
   };
 
@@ -765,7 +1243,7 @@ export function PostGeneratorDialog({
     try {
       const blob = await exportPosterBlob();
       if (!blob) {
-        setExportError("تعذر تصدير الصورة بسبب حماية الرابط الخارجي.");
+        setExportError(copy.exportErrorToast);
         return;
       }
       const url = URL.createObjectURL(blob);
@@ -776,7 +1254,7 @@ export function PostGeneratorDialog({
       anchor.click();
       anchor.remove();
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-      toast.success("تم تحميل المنشور الإعلاني");
+      toast.success(copy.downloadedToast);
     } finally {
       setBusyAction(null);
     }
@@ -795,7 +1273,7 @@ export function PostGeneratorDialog({
 
       if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
         const shareData: ShareData = {
-          title: `${product.name} — هاجر مول العالمي`,
+          title: `${localizeProductName(product, locale)} — ${t("mallName")}`,
           text: caption,
         };
         if (file && (!navigator.canShare || navigator.canShare({ files: [file] }))) {
@@ -812,7 +1290,7 @@ export function PostGeneratorDialog({
       try {
         await navigator.clipboard?.writeText(caption);
         setCaptionCopied(true);
-        toast.success("تم نسخ النص الإعلاني — اختر المنصة للمشاركة");
+        toast.success(copy.shareCopiedFallback);
       } catch {
         // Ignore clipboard denial on restricted iframes
       }
@@ -831,17 +1309,16 @@ export function PostGeneratorDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
-        dir="rtl"
+        dir={dir}
         className="max-h-[92dvh] max-w-3xl overflow-y-auto border-gold/45 bg-background p-4 sm:p-6"
       >
-        <DialogHeader className="text-right">
+        <DialogHeader className="text-start">
           <DialogTitle className="flex items-center gap-2 text-lg font-bold text-ink">
             <Megaphone className="size-5 text-gold" />
-            صانع المنشورات الإعلانية الجاهزة
+            {copy.title}
           </DialogTitle>
           <DialogDescription className="text-xs text-muted-foreground">
-            بطاقة إعلانية جاهزة للنشر على إنستغرام وفيسبوك وستوري واتساب بشعار محلك وهوية «هاجر مول
-            العالمي».
+            {copy.desc}
           </DialogDescription>
         </DialogHeader>
 
@@ -864,7 +1341,7 @@ export function PostGeneratorDialog({
                         : "border-border bg-card text-muted-foreground hover:border-gold/55",
                     )}
                   >
-                    {FORMAT_DIMENSIONS[key].label}
+                    {key === "square" ? copy.formatSquare : copy.formatStory}
                   </button>
                 );
               })}
@@ -898,7 +1375,7 @@ export function PostGeneratorDialog({
                 )}
               >
                 <span className="size-3 rounded-full border border-gold bg-[#15120d]" />
-                أسود وذهبي ملكي
+                {copy.themeObsidian}
               </button>
               <button
                 type="button"
@@ -912,7 +1389,7 @@ export function PostGeneratorDialog({
                 )}
               >
                 <span className="size-3 rounded-full border border-gold bg-[#f3ece0]" />
-                كريمي رخامي فاخر
+                {copy.themeCream}
               </button>
             </div>
           </div>
@@ -935,9 +1412,7 @@ export function PostGeneratorDialog({
               <div className="min-w-0 flex-1">
                 <p className="truncate text-xs font-bold text-ink">{resolvedShopName}</p>
                 <p className="text-[10px] text-muted-foreground">
-                  {shopLogoUrl
-                    ? "شعار المحل مفعّل داخل المنشور"
-                    : "يظهر الحرف الأول حالياً — يمكنك رفع شعارك"}
+                  {shopLogoUrl ? copy.logoEnabled : copy.logoInitialHint}
                 </p>
               </div>
               <div className="flex shrink-0 items-center gap-1.5">
@@ -954,14 +1429,14 @@ export function PostGeneratorDialog({
                   ) : (
                     <ImagePlus className="size-3.5 text-gold" />
                   )}
-                  {shopLogoUrl ? "تغيير الشعار" : "رفع شعار المحل"}
+                  {shopLogoUrl ? copy.changeLogoBtn : copy.uploadLogoBtn}
                 </Button>
                 {shopLogoUrl && (
                   <Button
                     type="button"
                     size="icon"
                     variant="ghost"
-                    aria-label="حذف شعار المحل"
+                    aria-label={copy.removeLogoAria}
                     onClick={handleRemoveLogo}
                     className="size-8 rounded-full text-muted-foreground hover:text-destructive"
                   >
@@ -986,7 +1461,7 @@ export function PostGeneratorDialog({
               <div className="flex items-center justify-between gap-2">
                 <p className="flex items-center gap-1.5 text-xs font-extrabold text-ink">
                   <Sparkles className="size-4 text-gold" />
-                  <span>استوديو الحملات الذكي بـ Gemini</span>
+                  <span>{copy.aiStudioTitle}</span>
                 </p>
                 {aiResult?.promoBadge && (
                   <button
@@ -1000,43 +1475,43 @@ export function PostGeneratorDialog({
                         : "border-gold/40 bg-background text-muted-foreground",
                     )}
                   >
-                    {stampPromoBadge ? "✓ شارة العرض مفعّلة" : "إظهار الشارة على التصميم"}
+                    {stampPromoBadge ? copy.badgeActiveBtn : copy.badgeShowBtn}
                   </button>
                 )}
               </div>
 
               <div className="flex flex-wrap gap-1.5">
-                {PLATFORM_OPTIONS.map((item) => (
+                {PLATFORM_IDS.map((platformId) => (
                   <button
-                    key={item.id}
+                    key={platformId}
                     type="button"
-                    onClick={() => setAiPlatform(item.id)}
+                    onClick={() => setAiPlatform(platformId)}
                     className={cn(
                       "rounded-full border px-2.5 py-1 text-[10px] font-bold transition",
-                      aiPlatform === item.id
+                      aiPlatform === platformId
                         ? "border-gold bg-ink text-champagne"
                         : "border-gold/35 bg-background text-muted-foreground hover:border-gold",
                     )}
                   >
-                    {item.label}
+                    {copy.platforms[platformId]}
                   </button>
                 ))}
               </div>
 
               <div className="flex flex-wrap gap-1.5">
-                {TONE_OPTIONS.map((item) => (
+                {TONE_IDS.map((toneId) => (
                   <button
-                    key={item.id}
+                    key={toneId}
                     type="button"
-                    onClick={() => setAiTone(item.id)}
+                    onClick={() => setAiTone(toneId)}
                     className={cn(
                       "rounded-full border px-2.5 py-1 text-[10px] font-bold transition",
-                      aiTone === item.id
+                      aiTone === toneId
                         ? "border-gold bg-gold text-ink"
                         : "border-gold/35 bg-background text-muted-foreground hover:border-gold",
                     )}
                   >
-                    {item.label}
+                    {copy.tones[toneId]}
                   </button>
                 ))}
               </div>
@@ -1047,7 +1522,7 @@ export function PostGeneratorDialog({
                   value={aiOfferHint}
                   onChange={(e) => setAiOfferHint(e.target.value)}
                   maxLength={180}
-                  placeholder="زاوية العرض (اختياري): توصيل مجاني، كمية محدودة..."
+                  placeholder={copy.offerHintPlaceholder}
                   className="h-9 min-w-0 flex-1 rounded-full border border-gold/40 bg-background px-3 text-[11px] text-foreground placeholder:text-muted-foreground focus:border-gold focus:outline-none"
                 />
                 <Button
@@ -1063,7 +1538,7 @@ export function PostGeneratorDialog({
                   ) : (
                     <Sparkles className="size-3.5 text-gold" />
                   )}
-                  <span>توليد الحملة</span>
+                  <span>{copy.generateCampaignBtn}</span>
                 </Button>
               </div>
 
@@ -1075,21 +1550,23 @@ export function PostGeneratorDialog({
                   {aiResult.hook && (
                     <div className="flex items-start justify-between gap-2">
                       <p className="font-bold text-ink">
-                        <span className="text-gold">جملة الجذب: </span>
+                        <span className="text-gold">{copy.hookPrefix}</span>
                         {aiResult.hook}
                       </p>
                       <button
                         type="button"
-                        onClick={() => void handleCopyText(aiResult.hook, "تم نسخ جملة الجذب")}
+                        onClick={() => void handleCopyText(aiResult.hook, copy.hookCopiedToast)}
                         className="shrink-0 text-[10px] font-bold text-gold hover:underline"
                       >
-                        نسخ
+                        {copy.copyShortBtn}
                       </button>
                     </div>
                   )}
                   {aiResult.campaignIdeas.length > 0 && (
                     <div className="space-y-1 border-t border-gold/20 pt-2">
-                      <p className="text-[10px] font-extrabold text-gold">أفكار حملة لـ 3 أيام:</p>
+                      <p className="text-[10px] font-extrabold text-gold">
+                        {copy.campaignIdeasTitle}
+                      </p>
                       <ul className="space-y-1 text-[10px] leading-4 text-foreground">
                         {aiResult.campaignIdeas.map((idea) => (
                           <li key={idea} className="flex items-start gap-1.5">
@@ -1106,7 +1583,7 @@ export function PostGeneratorDialog({
                         <button
                           key={tag}
                           type="button"
-                          onClick={() => void handleCopyText(tag, `تم نسخ ${tag}`)}
+                          onClick={() => void handleCopyText(tag, copy.tagCopiedToast(tag))}
                           className="rounded-full border border-gold/35 bg-champagne/20 px-2 py-0.5 text-[10px] font-semibold text-ink hover:bg-gold/25"
                         >
                           {tag}
@@ -1120,7 +1597,7 @@ export function PostGeneratorDialog({
 
             <div className="space-y-2 rounded-2xl border border-gold/30 bg-card p-3.5">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-bold text-ink">نص إعلاني جاهز للنسخ</span>
+                <span className="text-xs font-bold text-ink">{copy.captionTitle}</span>
                 <div className="flex items-center gap-1.5">
                   {customCaption !== null && (
                     <Button
@@ -1130,7 +1607,7 @@ export function PostGeneratorDialog({
                       onClick={() => setCustomCaption(null)}
                       className="h-8 rounded-full px-2.5 text-[10px] text-muted-foreground hover:text-ink"
                     >
-                      <RotateCcw className="size-3" /> الافتراضي
+                      <RotateCcw className="size-3" /> {copy.resetCaptionBtn}
                     </Button>
                   )}
                   <Button
@@ -1142,11 +1619,11 @@ export function PostGeneratorDialog({
                   >
                     {captionCopied ? (
                       <>
-                        <Check className="size-3.5 text-success" /> تم النسخ
+                        <Check className="size-3.5 text-success" /> {copy.copiedBtn}
                       </>
                     ) : (
                       <>
-                        <Copy className="size-3.5 text-gold" /> نسخ النص
+                        <Copy className="size-3.5 text-gold" /> {copy.copyTextBtn}
                       </>
                     )}
                   </Button>
@@ -1179,7 +1656,7 @@ export function PostGeneratorDialog({
                 ) : (
                   <Download className="size-4 text-gold" />
                 )}
-                📥 تحميل الصورة
+                {copy.downloadPosterBtn}
               </Button>
               <Button
                 type="button"
@@ -1193,14 +1670,14 @@ export function PostGeneratorDialog({
                 ) : (
                   <Share2 className="size-4" />
                 )}
-                📤 مشاركة مباشرة على مواقع التواصل
+                {copy.sharePosterBtn}
               </Button>
             </div>
 
             {showShareFallback && (
               <div className="flex flex-wrap items-center gap-2 rounded-xl border border-gold/35 bg-champagne/20 p-3">
                 <span className="w-full text-[11px] font-semibold text-ink">
-                  اختر المنصة للمشاركة المباشرة (تم نسخ النص تلقائياً):
+                  {copy.shareFallbackHint}
                 </span>
                 <a
                   href={whatsappHref}
@@ -1208,7 +1685,7 @@ export function PostGeneratorDialog({
                   rel="noopener noreferrer"
                   className="inline-flex h-9 items-center justify-center rounded-full bg-[#1f8a4c] px-4 text-xs font-bold text-white hover:opacity-90"
                 >
-                  واتساب
+                  {copy.whatsappBtn}
                 </a>
                 <a
                   href={facebookHref}
@@ -1216,7 +1693,7 @@ export function PostGeneratorDialog({
                   rel="noopener noreferrer"
                   className="inline-flex h-9 items-center justify-center rounded-full bg-[#1877F2] px-4 text-xs font-bold text-white hover:opacity-90"
                 >
-                  فيسبوك
+                  {copy.facebookBtn}
                 </a>
               </div>
             )}

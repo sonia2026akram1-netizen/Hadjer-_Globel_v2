@@ -54,37 +54,172 @@ interface ChatMessageRow {
   created_at: string;
 }
 
-export const customerSignUpSchema = z.object({
-  name: z.string().trim().min(2, "يرجى إدخال الاسم الكامل").max(80, "الاسم طويل جداً"),
-  email: z.string().trim().email("يرجى إدخال بريد إلكتروني صحيح").max(160),
-  password: z
-    .string()
-    .min(6, "كلمة السر يجب أن تكون 6 أحرف على الأقل")
-    .max(128, "كلمة السر طويلة جداً"),
-});
+function authErrText(locale: AppLocale, messages: Record<AppLocale, string>): string {
+  return messages[locale];
+}
 
-export const customerSignInSchema = z.object({
-  email: z.string().trim().email("يرجى إدخال بريد إلكتروني صحيح").max(160),
-  password: z.string().min(1, "يرجى إدخال كلمة السر").max(128),
-});
+export function getCustomerSignUpSchema(locale: AppLocale = "ar") {
+  return z.object({
+    name: z
+      .string()
+      .trim()
+      .min(
+        2,
+        authErrText(locale, {
+          ar: "يرجى إدخال الاسم الكامل",
+          fr: "Veuillez saisir votre nom complet",
+          en: "Please enter your full name",
+          tr: "Lütfen adınızı ve soyadınızı girin",
+          zh: "请输入您的姓名",
+        }),
+      )
+      .max(
+        80,
+        authErrText(locale, {
+          ar: "الاسم طويل جداً",
+          fr: "Le nom est trop long",
+          en: "Name is too long",
+          tr: "Ad çok uzun",
+          zh: "姓名过长",
+        }),
+      ),
+    email: z
+      .string()
+      .trim()
+      .email(
+        authErrText(locale, {
+          ar: "يرجى إدخال بريد إلكتروني صحيح",
+          fr: "Veuillez saisir une adresse e-mail valide",
+          en: "Please enter a valid email address",
+          tr: "Lütfen geçerli bir e-posta adresi girin",
+          zh: "请输入有效的电子邮箱",
+        }),
+      )
+      .max(160),
+    password: z
+      .string()
+      .min(
+        6,
+        authErrText(locale, {
+          ar: "كلمة السر يجب أن تكون 6 أحرف على الأقل",
+          fr: "Le mot de passe doit contenir au moins 6 caractères",
+          en: "Password must be at least 6 characters",
+          tr: "Şifre en az 6 karakter olmalıdır",
+          zh: "密码至少需要 6 个字符",
+        }),
+      )
+      .max(
+        128,
+        authErrText(locale, {
+          ar: "كلمة السر طويلة جداً",
+          fr: "Le mot de passe est trop long",
+          en: "Password is too long",
+          tr: "Şifre çok uzun",
+          zh: "密码过长",
+        }),
+      ),
+  });
+}
 
-export const resetPasswordEmailSchema = z.object({
-  email: z.string().trim().email("يرجى إدخال بريد إلكتروني صحيح").max(160),
-});
+export function getCustomerSignInSchema(locale: AppLocale = "ar") {
+  return z.object({
+    email: z
+      .string()
+      .trim()
+      .email(
+        authErrText(locale, {
+          ar: "يرجى إدخال بريد إلكتروني صحيح",
+          fr: "Veuillez saisir une adresse e-mail valide",
+          en: "Please enter a valid email address",
+          tr: "Lütfen geçerli bir e-posta adresi girin",
+          zh: "请输入有效的电子邮箱",
+        }),
+      )
+      .max(160),
+    password: z
+      .string()
+      .min(
+        1,
+        authErrText(locale, {
+          ar: "يرجى إدخال كلمة السر",
+          fr: "Veuillez saisir votre mot de passe",
+          en: "Please enter your password",
+          tr: "Lütfen şifrenizi girin",
+          zh: "请输入密码",
+        }),
+      )
+      .max(128),
+  });
+}
 
-export const newPasswordSchema = z.object({
-  password: z
-    .string()
-    .min(6, "كلمة السر الجديدة يجب أن تكون 6 أحرف على الأقل")
-    .max(128, "كلمة السر طويلة جداً"),
-});
+export function getResetPasswordEmailSchema(locale: AppLocale = "ar") {
+  return z.object({
+    email: z
+      .string()
+      .trim()
+      .email(
+        authErrText(locale, {
+          ar: "يرجى إدخال بريد إلكتروني صحيح",
+          fr: "Veuillez saisir une adresse e-mail valide",
+          en: "Please enter a valid email address",
+          tr: "Lütfen geçerli bir e-posta adresi girin",
+          zh: "请输入有效的电子邮箱",
+        }),
+      )
+      .max(160),
+  });
+}
 
-export function validateChatImageFile(file: File): string | null {
+export function getNewPasswordSchema(locale: AppLocale = "ar") {
+  return z.object({
+    password: z
+      .string()
+      .min(
+        6,
+        authErrText(locale, {
+          ar: "كلمة السر الجديدة يجب أن تكون 6 أحرف على الأقل",
+          fr: "Le nouveau mot de passe doit contenir au moins 6 caractères",
+          en: "New password must be at least 6 characters",
+          tr: "Yeni şifre en az 6 karakter olmalıdır",
+          zh: "新密码至少需要 6 个字符",
+        }),
+      )
+      .max(
+        128,
+        authErrText(locale, {
+          ar: "كلمة السر طويلة جداً",
+          fr: "Le mot de passe est trop long",
+          en: "Password is too long",
+          tr: "Şifre çok uzun",
+          zh: "密码过长",
+        }),
+      ),
+  });
+}
+
+export const customerSignUpSchema = getCustomerSignUpSchema("ar");
+export const customerSignInSchema = getCustomerSignInSchema("ar");
+export const resetPasswordEmailSchema = getResetPasswordEmailSchema("ar");
+export const newPasswordSchema = getNewPasswordSchema("ar");
+
+export function validateChatImageFile(file: File, locale: AppLocale = "ar"): string | null {
   if (!ALLOWED_IMAGE_MIMES.has(file.type.toLowerCase())) {
-    return "يرجى اختيار صورة بصيغة JPG أو PNG أو WebP";
+    return authErrText(locale, {
+      ar: "يرجى اختيار صورة بصيغة JPG أو PNG أو WebP",
+      fr: "Veuillez choisir une image JPG, PNG ou WebP",
+      en: "Please select a JPG, PNG, or WebP image",
+      tr: "Lütfen JPG, PNG veya WebP formatında bir görsel seçin",
+      zh: "请选择 JPG、PNG 或 WebP 格式的图片",
+    });
   }
   if (file.size > MAX_CHAT_IMAGE_BYTES) {
-    return "حجم الصورة كبير جداً (الحد الأقصى 5 ميغابايت)";
+    return authErrText(locale, {
+      ar: "حجم الصورة كبير جداً (الحد الأقصى 5 ميغابايت)",
+      fr: "L'image est trop volumineuse (max 5 Mo)",
+      en: "Image is too large (max 5 MB)",
+      tr: "Görsel çok büyük (en fazla 5 MB)",
+      zh: "图片过大（最大 5 MB）",
+    });
   }
   return null;
 }
@@ -132,46 +267,58 @@ export function translateSupabaseAuthError(err: unknown, locale: AppLocale = "ar
   const lower = raw.toLowerCase();
 
   if (lower.includes("invalid login credentials")) {
-    return locale === "fr"
-      ? "E-mail ou mot de passe incorrect."
-      : locale === "en"
-        ? "Incorrect email or password."
-        : "البريد الإلكتروني أو كلمة السر غير صحيحة.";
+    return authErrText(locale, {
+      ar: "البريد الإلكتروني أو كلمة السر غير صحيحة.",
+      fr: "E-mail ou mot de passe incorrect.",
+      en: "Incorrect email or password.",
+      tr: "E-posta veya şifre hatalı.",
+      zh: "邮箱或密码不正确。",
+    });
   }
   if (lower.includes("already registered") || lower.includes("already been registered")) {
-    return locale === "fr"
-      ? "Cet e-mail est déjà enregistré. Connectez-vous."
-      : locale === "en"
-        ? "This email is already registered. Please sign in."
-        : "هذا البريد مسجل مسبقاً. يرجى تسجيل الدخول.";
+    return authErrText(locale, {
+      ar: "هذا البريد مسجل مسبقاً. يرجى تسجيل الدخول.",
+      fr: "Cet e-mail est déjà enregistré. Connectez-vous.",
+      en: "This email is already registered. Please sign in.",
+      tr: "Bu e-posta zaten kayıtlı. Lütfen giriş yapın.",
+      zh: "该邮箱已注册，请直接登录。",
+    });
   }
   if (lower.includes("email not confirmed")) {
-    return locale === "fr"
-      ? "Désactivez « Confirm email » dans les paramètres Auth de Supabase."
-      : locale === "en"
-        ? "Please disable 'Confirm email' in Supabase Auth settings."
-        : "يرجى تعطيل خيار Confirm email من إعدادات Authentication في Supabase.";
+    return authErrText(locale, {
+      ar: "يرجى تعطيل خيار Confirm email من إعدادات Authentication في Supabase.",
+      fr: "Désactivez « Confirm email » dans les paramètres Auth de Supabase.",
+      en: "Please disable 'Confirm email' in Supabase Auth settings.",
+      tr: "Lütfen Supabase Auth ayarlarından 'Confirm email' seçeneğini devre dışı bırakın.",
+      zh: "请在 Supabase 认证设置中关闭“Confirm email”选项。",
+    });
   }
   if (lower.includes("password should be at least") || lower.includes("weak_password")) {
-    return locale === "fr"
-      ? "Le mot de passe doit contenir au moins 6 caractères."
-      : locale === "en"
-        ? "Password must be at least 6 characters long."
-        : "كلمة السر يجب أن تكون 6 أحرف على الأقل.";
+    return authErrText(locale, {
+      ar: "كلمة السر يجب أن تكون 6 أحرف على الأقل.",
+      fr: "Le mot de passe doit contenir au moins 6 caractères.",
+      en: "Password must be at least 6 characters long.",
+      tr: "Şifre en az 6 karakter uzunluğunda olmalıdır.",
+      zh: "密码长度至少需要 6 个字符。",
+    });
   }
   if (lower.includes("rate limit") || lower.includes("too many requests")) {
-    return locale === "fr"
-      ? "Trop de tentatives. Réessayez dans un instant."
-      : locale === "en"
-        ? "Too many attempts. Please try again shortly."
-        : "عدد كبير من المحاولات، يرجى الانتظار قليلاً ثم المحاولة.";
+    return authErrText(locale, {
+      ar: "عدد كبير من المحاولات، يرجى الانتظار قليلاً ثم المحاولة.",
+      fr: "Trop de tentatives. Réessayez dans un instant.",
+      en: "Too many attempts. Please try again shortly.",
+      tr: "Çok fazla deneme yapıldı. Lütfen kısa süre sonra tekrar deneyin.",
+      zh: "尝试次数过多，请稍后再试。",
+    });
   }
   if (raw.trim()) return raw;
-  return locale === "fr"
-    ? "Une erreur s'est produite. Réessayez."
-    : locale === "en"
-      ? "Something went wrong. Please try again."
-      : "حدث خطأ غير متوقع، حاول مرة أخرى.";
+  return authErrText(locale, {
+    ar: "حدث خطأ غير متوقع، حاول مرة أخرى.",
+    fr: "Une erreur s'est produite. Réessayez.",
+    en: "Something went wrong. Please try again.",
+    tr: "Beklenmeyen bir hata oluştu, lütfen tekrar deneyin.",
+    zh: "发生意外错误，请重试。",
+  });
 }
 
 export async function getCustomerDisplayName(
@@ -205,18 +352,30 @@ export async function signUpCustomer(input: {
   password: string;
   locale?: AppLocale;
 }): Promise<{ user: User; fullName: string }> {
+  const loc = input.locale ?? "ar";
   if (!isSupabaseConfigured()) {
     throw new Error(
-      input.locale === "fr"
-        ? "Supabase n'est pas encore configuré."
-        : input.locale === "en"
-          ? "Supabase is not configured yet."
-          : "لم يتم ربط Supabase بعد. أضف رابط ومفتاح Supabase في الإعدادات.",
+      authErrText(loc, {
+        ar: "لم يتم ربط Supabase بعد. أضف رابط ومفتاح Supabase في الإعدادات.",
+        fr: "Supabase n'est pas encore configuré.",
+        en: "Supabase is not configured yet.",
+        tr: "Supabase henüz yapılandırılmadı.",
+        zh: "Supabase 尚未配置。",
+      }),
     );
   }
-  const parsed = customerSignUpSchema.safeParse(input);
+  const parsed = getCustomerSignUpSchema(loc).safeParse(input);
   if (!parsed.success) {
-    throw new Error(parsed.error.issues[0]?.message ?? "تحقق من البيانات المدخلة");
+    throw new Error(
+      parsed.error.issues[0]?.message ??
+        authErrText(loc, {
+          ar: "تحقق من البيانات المدخلة",
+          fr: "Vérifiez les informations saisies",
+          en: "Please check your entered details",
+          tr: "Girilen bilgileri kontrol edin",
+          zh: "请检查输入的信息",
+        }),
+    );
   }
   const { name, email, password } = parsed.data;
   const db = getChatDb();
@@ -228,18 +387,20 @@ export async function signUpCustomer(input: {
     },
   });
   if (error) {
-    throw new Error(translateSupabaseAuthError(error, input.locale ?? "ar"));
+    throw new Error(translateSupabaseAuthError(error, loc));
   }
   if (!data.user) {
-    throw new Error(translateSupabaseAuthError(null, input.locale ?? "ar"));
+    throw new Error(translateSupabaseAuthError(null, loc));
   }
   if (!data.session) {
     throw new Error(
-      input.locale === "fr"
-        ? "Désactivez « Confirm email » dans Supabase Auth pour ouvrir le chat sans confirmation."
-        : input.locale === "en"
-          ? "Disable 'Confirm email' in Supabase Auth to open chat immediately without confirmation."
-          : "تم إنشاء الحساب لكن Supabase يطلب تأكيد البريد. عطّل خيار Confirm email في إعدادات Authentication لفتح المحادثة مباشرة.",
+      authErrText(loc, {
+        ar: "تم إنشاء الحساب لكن Supabase يطلب تأكيد البريد. عطّل خيار Confirm email في إعدادات Authentication لفتح المحادثة مباشرة.",
+        fr: "Désactivez « Confirm email » dans Supabase Auth pour ouvrir le chat sans confirmation.",
+        en: "Disable 'Confirm email' in Supabase Auth to open chat immediately without confirmation.",
+        tr: "Onaysız sohbet açmak için Supabase Auth ayarlarında 'Confirm email' seçeneğini kapatın.",
+        zh: "请在 Supabase 认证设置中关闭“Confirm email”，以便直接开启对话。",
+      }),
     );
   }
 
@@ -253,50 +414,64 @@ export async function signInCustomer(input: {
   password: string;
   locale?: AppLocale;
 }): Promise<User> {
+  const loc = input.locale ?? "ar";
   if (!isSupabaseConfigured()) {
     throw new Error(
-      input.locale === "fr"
-        ? "Supabase n'est pas encore configuré."
-        : input.locale === "en"
-          ? "Supabase is not configured yet."
-          : "لم يتم ربط Supabase بعد. أضف رابط ومفتاح Supabase في الإعدادات.",
+      authErrText(loc, {
+        ar: "لم يتم ربط Supabase بعد. أضف رابط ومفتاح Supabase في الإعدادات.",
+        fr: "Supabase n'est pas encore configuré.",
+        en: "Supabase is not configured yet.",
+        tr: "Supabase henüz yapılandırılmadı.",
+        zh: "Supabase 尚未配置。",
+      }),
     );
   }
-  const parsed = customerSignInSchema.safeParse(input);
+  const parsed = getCustomerSignInSchema(loc).safeParse(input);
   if (!parsed.success) {
-    throw new Error(parsed.error.issues[0]?.message ?? "تحقق من البيانات المدخلة");
+    throw new Error(
+      parsed.error.issues[0]?.message ??
+        authErrText(loc, {
+          ar: "تحقق من البيانات المدخلة",
+          fr: "Vérifiez les informations saisies",
+          en: "Please check your entered details",
+          tr: "Girilen bilgileri kontrol edin",
+          zh: "请检查输入的信息",
+        }),
+    );
   }
   const { data, error } = await getChatDb().auth.signInWithPassword({
     email: parsed.data.email,
     password: parsed.data.password,
   });
   if (error || !data.user) {
-    throw new Error(translateSupabaseAuthError(error, input.locale ?? "ar"));
+    throw new Error(translateSupabaseAuthError(error, loc));
   }
   return data.user;
 }
 
-export async function signOutSupabase(): Promise<void> {
+export async function signOutSupabase(locale: AppLocale = "ar"): Promise<void> {
   if (!isSupabaseConfigured()) return;
   const { error } = await getChatDb().auth.signOut();
   if (error) {
-    throw new Error(translateSupabaseAuthError(error));
+    throw new Error(translateSupabaseAuthError(error, locale));
   }
 }
 
 export async function requestPasswordReset(email: string, locale: AppLocale = "ar"): Promise<void> {
   if (!isSupabaseConfigured()) {
     throw new Error(
-      locale === "fr"
-        ? "Supabase n'est pas encore configuré."
-        : locale === "en"
-          ? "Supabase is not configured yet."
-          : "لم يتم ربط Supabase بعد.",
+      authErrText(locale, {
+        ar: "لم يتم ربط Supabase بعد.",
+        fr: "Supabase n'est pas encore configuré.",
+        en: "Supabase is not configured yet.",
+        tr: "Supabase henüz yapılandırılmadı.",
+        zh: "Supabase 尚未配置。",
+      }),
     );
   }
-  const parsed = resetPasswordEmailSchema.safeParse({ email });
+  const parsed = getResetPasswordEmailSchema(locale).safeParse({ email });
   if (!parsed.success) {
-    throw new Error(parsed.error.issues[0]?.message ?? "يرجى إدخال بريد إلكتروني صحيح");
+    throw new Error(parsed.error.issues[0]?.message ?? translateSupabaseAuthError(null, locale));
   }
   const redirectTo = typeof window !== "undefined" ? `${window.location.origin}/` : undefined;
   const { error } = await getChatDb().auth.resetPasswordForEmail(
@@ -313,11 +488,19 @@ export async function updateSupabasePassword(
   locale: AppLocale = "ar",
 ): Promise<void> {
   if (!isSupabaseConfigured()) {
-    throw new Error("لم يتم ربط Supabase بعد.");
+    throw new Error(
+      authErrText(locale, {
+        ar: "لم يتم ربط Supabase بعد.",
+        fr: "Supabase n'est pas encore configuré.",
+        en: "Supabase is not configured yet.",
+        tr: "Supabase henüz yapılandırılmadı.",
+        zh: "Supabase 尚未配置。",
+      }),
+    );
   }
-  const parsed = newPasswordSchema.safeParse({ password: newPassword });
+  const parsed = getNewPasswordSchema(locale).safeParse({ password: newPassword });
   if (!parsed.success) {
-    throw new Error(parsed.error.issues[0]?.message ?? "كلمة السر غير صالحة");
+    throw new Error(parsed.error.issues[0]?.message ?? translateSupabaseAuthError(null, locale));
   }
   const { error } = await getChatDb().auth.updateUser({ password: parsed.data.password });
   if (error) {

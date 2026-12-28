@@ -26,7 +26,11 @@ export const listAdminChatThreads = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     const { assertShopSession } = await import("./commerce-repository.server");
     const { listShopThreads } = await import("./chat-store.server");
-    const { shopId } = assertShopSession(data.token, ["shop_manager", "order_agent"]);
+    const { shopId } = await assertShopSession(data.token, [
+      "shop_owner",
+      "shop_manager",
+      "order_agent",
+    ]);
     return listShopThreads(shopId);
   });
 
@@ -35,7 +39,11 @@ export const getAdminChatUnreadCount = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     const { assertShopSession } = await import("./commerce-repository.server");
     const { getShopUnreadCount } = await import("./chat-store.server");
-    const { shopId } = assertShopSession(data.token, ["shop_manager", "order_agent"]);
+    const { shopId } = await assertShopSession(data.token, [
+      "shop_owner",
+      "shop_manager",
+      "order_agent",
+    ]);
     return { unreadCount: getShopUnreadCount(shopId) };
   });
 
@@ -44,7 +52,11 @@ export const replyAdminChatThread = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     const { assertShopSession } = await import("./commerce-repository.server");
     const { replyToShopThread } = await import("./chat-store.server");
-    const { session, shopId } = assertShopSession(data.token, ["shop_manager", "order_agent"]);
+    const { session, shopId } = await assertShopSession(data.token, [
+      "shop_owner",
+      "shop_manager",
+      "order_agent",
+    ]);
     return replyToShopThread({
       shopId,
       threadId: data.threadId,
@@ -60,7 +72,11 @@ export const markAdminChatThreadRead = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     const { assertShopSession } = await import("./commerce-repository.server");
     const { markShopThreadRead, getShopUnreadCount } = await import("./chat-store.server");
-    const { shopId } = assertShopSession(data.token, ["shop_manager", "order_agent"]);
+    const { shopId } = await assertShopSession(data.token, [
+      "shop_owner",
+      "shop_manager",
+      "order_agent",
+    ]);
     const thread = markShopThreadRead({ shopId, threadId: data.threadId });
     return { thread, totalUnread: getShopUnreadCount(shopId) };
   });

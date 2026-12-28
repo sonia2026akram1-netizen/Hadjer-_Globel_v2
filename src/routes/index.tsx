@@ -26,6 +26,7 @@ import { ValueStrip, HowItWorks, SiteFooter } from "@/components/store-sections"
 import { CatalogSection } from "@/components/catalog-section";
 import { CommercePanels } from "@/components/commerce-panels";
 import { FloatingActions } from "@/components/floating-actions";
+import { useLanguage } from "@/components/language-provider";
 import { Button } from "@/components/ui/button";
 
 const OpenShopDialog = lazy(() =>
@@ -86,8 +87,17 @@ export const Route = createFileRoute("/")({
   component: StorefrontPage,
   pendingComponent: StorefrontPending,
   errorComponent: StorefrontError,
-  notFoundComponent: () => <div className="p-12 text-center">هذه الصفحة غير موجودة.</div>,
+  notFoundComponent: StorefrontNotFound,
 });
+
+function StorefrontNotFound() {
+  const { dir, t } = useLanguage();
+  return (
+    <div dir={dir} className="p-12 text-center">
+      {t("notFoundTitle")}
+    </div>
+  );
+}
 
 function StorefrontPage() {
   const { data: products } = useSuspenseQuery(catalogQueryOptions);
@@ -302,10 +312,12 @@ function StorefrontPage() {
 }
 
 function StorefrontPending() {
+  const { dir, t } = useLanguage();
   return (
     <div
+      dir={dir}
       className="min-h-screen animate-pulse bg-background"
-      aria-label="جارٍ تحميل هاجر مول العالمي"
+      aria-label={t("mallBrandName")}
     >
       <div className="h-9 bg-ink" />
       <div className="mx-auto h-16 max-w-7xl border-b" />
@@ -323,14 +335,15 @@ function StorefrontPending() {
 }
 
 function StorefrontError({ error, reset }: ErrorComponentProps) {
+  const { dir, t } = useLanguage();
   console.error(error);
   return (
-    <div className="flex min-h-screen items-center justify-center px-5 text-center">
+    <div dir={dir} className="flex min-h-screen items-center justify-center px-5 text-center">
       <div>
-        <h1 className="text-xl font-semibold">تعذر تحميل التشكيلة</h1>
-        <p className="mt-2 text-sm text-muted-foreground">تحقق من الاتصال ثم حاول مرة أخرى.</p>
+        <h1 className="text-xl font-semibold">{t("errorPageTitle")}</h1>
+        <p className="mt-2 text-sm text-muted-foreground">{t("errorPageDesc")}</p>
         <Button className="mt-5 rounded-full" onClick={reset}>
-          إعادة المحاولة
+          {t("retryBtn")}
         </Button>
       </div>
     </div>

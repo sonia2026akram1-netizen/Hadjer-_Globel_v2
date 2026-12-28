@@ -88,7 +88,11 @@ export function OpenShopDialog({
           ? "Veuillez saisir votre nom complet."
           : locale === "en"
             ? "Please enter your full name."
-            : "يرجى إدخال الاسم الكامل للتاجر.",
+            : locale === "tr"
+              ? "Lütfen adınızı ve soyadınızı girin."
+              : locale === "zh"
+                ? "请输入您的姓名。"
+                : "يرجى إدخال الاسم الكامل للتاجر.",
       );
       return null;
     }
@@ -98,7 +102,11 @@ export function OpenShopDialog({
           ? "Veuillez saisir le nom de la boutique (2+ caractères)."
           : locale === "en"
             ? "Please enter the shop name (at least 2 characters)."
-            : "يرجى إدخال اسم المحل (حرفان على الأقل).",
+            : locale === "tr"
+              ? "Lütfen mağaza adını girin (en az 2 karakter)."
+              : locale === "zh"
+                ? "请输入店铺名称（至少 2 个字符）。"
+                : "يرجى إدخال اسم المحل (حرفان على الأقل).",
       );
       return null;
     }
@@ -108,7 +116,11 @@ export function OpenShopDialog({
           ? "Veuillez préciser la spécialité de votre boutique."
           : locale === "en"
             ? "Please enter your shop specialty."
-            : "يرجى إدخال تخصص المحل (مثال: ملابس نسائية، تجميل...).",
+            : locale === "tr"
+              ? "Lütfen mağazanızın uzmanlık alanını belirtin."
+              : locale === "zh"
+                ? "请输入店铺经营类目。"
+                : "يرجى إدخال تخصص المحل (مثال: ملابس نسائية، تجميل...).",
       );
       return null;
     }
@@ -118,7 +130,11 @@ export function OpenShopDialog({
           ? "Veuillez saisir un numéro de téléphone / WhatsApp valide."
           : locale === "en"
             ? "Please enter a valid phone or WhatsApp number."
-            : "يرجى إدخال رقم هاتف / واتساب صحيح.",
+            : locale === "tr"
+              ? "Lütfen geçerli bir telefon veya WhatsApp numarası girin."
+              : locale === "zh"
+                ? "请输入有效的电话或 WhatsApp 号码。"
+                : "يرجى إدخال رقم هاتف / واتساب صحيح.",
       );
       return null;
     }
@@ -138,7 +154,11 @@ export function OpenShopDialog({
           ? `Boutique inscrite dans ${pavilionInfo.label} (${localizedSelectedPlan.name}).`
           : locale === "en"
             ? `Registered shop in ${pavilionInfo.label} (${localizedSelectedPlan.name}).`
-            : `محل جديد مسجل في ${pavilionInfo.label} ضمن ${localizedSelectedPlan.name}.`,
+            : locale === "tr"
+              ? `${pavilionInfo.label} içinde kayıtlı mağaza (${localizedSelectedPlan.name}).`
+              : locale === "zh"
+                ? `已注册于 ${pavilionInfo.label} 的店铺（${localizedSelectedPlan.name}）。`
+                : `محل جديد مسجل في ${pavilionInfo.label} ضمن ${localizedSelectedPlan.name}.`,
       image: getDefaultShopImage("clothing"),
       productCodes: [],
       planId,
@@ -188,19 +208,62 @@ export function OpenShopDialog({
             </DialogHeader>
             <div className="mx-auto mt-5 max-w-md space-y-1.5 rounded-2xl border border-gold/35 bg-champagne/20 p-4 text-start text-sm leading-7">
               <p>
-                <strong>الاسم:</strong> {createdShop.owner}
+                <strong>
+                  {locale === "fr"
+                    ? "Nom :"
+                    : locale === "en"
+                      ? "Name:"
+                      : locale === "tr"
+                        ? "Ad:"
+                        : locale === "zh"
+                          ? "姓名："
+                          : "الاسم:"}
+                </strong>{" "}
+                {createdShop.owner}
               </p>
               <p>
-                <strong>التخصص:</strong> {createdShop.specialty}
+                <strong>
+                  {locale === "fr"
+                    ? "Spécialité :"
+                    : locale === "en"
+                      ? "Specialty:"
+                      : locale === "tr"
+                        ? "Uzmanlık:"
+                        : locale === "zh"
+                          ? "主营："
+                          : "التخصص:"}
+                </strong>{" "}
+                {createdShop.specialty}
               </p>
               <p>
-                <strong>رقم الهاتف:</strong>{" "}
+                <strong>
+                  {locale === "fr"
+                    ? "Téléphone :"
+                    : locale === "en"
+                      ? "Phone:"
+                      : locale === "tr"
+                        ? "Telefon:"
+                        : locale === "zh"
+                          ? "电话："
+                          : "رقم الهاتف:"}
+                </strong>{" "}
                 <span dir="ltr" className="font-mono">
                   {createdShop.phone}
                 </span>
               </p>
               <p>
-                <strong>الباقة المختارة:</strong> {localizedSelectedPlan.name} —{" "}
+                <strong>
+                  {locale === "fr"
+                    ? "Formule choisie :"
+                    : locale === "en"
+                      ? "Selected plan:"
+                      : locale === "tr"
+                        ? "Seçilen paket:"
+                        : locale === "zh"
+                          ? "所选套餐："
+                          : "الباقة المختارة:"}
+                </strong>{" "}
+                {localizedSelectedPlan.name} —{" "}
                 <span className="font-extrabold text-ink tabular-nums">
                   {formatPrice(selectedPlan.price)}
                 </span>{" "}
@@ -224,7 +287,11 @@ export function OpenShopDialog({
                       ? "Envoyer via WhatsApp Admin"
                       : locale === "en"
                         ? "Send to Admin WhatsApp"
-                        : "إرسال البيانات عبر واتساب الإدارة"}
+                        : locale === "tr"
+                          ? "Yönetici WhatsApp'ına Gönder"
+                          : locale === "zh"
+                            ? "发送至管理员 WhatsApp"
+                            : "إرسال البيانات عبر واتساب الإدارة"}
                   </span>
                 </a>
               </Button>
@@ -253,7 +320,11 @@ export function OpenShopDialog({
                   ? "Comparez nos deux formules ci-dessous puis complétez vos informations pour envoyer votre demande directement sur WhatsApp."
                   : locale === "en"
                     ? "Compare the two plans below and fill out the registration form to send your details directly to admin WhatsApp."
-                    : "قارن بين الباقتين بوضوح، ثم أكمل نموذج التسجيل بالأسفل لإرسال بياناتك المنسقة مباشرة إلى واتساب الإدارة."}
+                    : locale === "tr"
+                      ? "Aşağıdaki iki paketi karşılaştırın ve bilgilerinizi doğrudan yönetici WhatsApp'ına göndermek için kayıt formunu doldurun."
+                      : locale === "zh"
+                        ? "在下方对比两种入驻方案，并填写注册信息，一键发送至管理员 WhatsApp。"
+                        : "قارن بين الباقتين بوضوح، ثم أكمل نموذج التسجيل بالأسفل لإرسال بياناتك المنسقة مباشرة إلى واتساب الإدارة."}
               </DialogDescription>
             </DialogHeader>
 
@@ -266,7 +337,11 @@ export function OpenShopDialog({
                     ? "1. Choisissez votre formule d'abonnement"
                     : locale === "en"
                       ? "1. Choose your subscription plan"
-                      : "1. اختر باقة الاشتراك المناسبة لمحلك:"}
+                      : locale === "tr"
+                        ? "1. Abonelik paketinizi seçin"
+                        : locale === "zh"
+                          ? "1. 选择您的入驻方案"
+                          : "1. اختر باقة الاشتراك المناسبة لمحلك:"}
                 </span>
               </p>
 
@@ -301,7 +376,11 @@ export function OpenShopDialog({
                               ? "Offre limitée"
                               : locale === "en"
                                 ? "Limited Offer"
-                                : "عرض محدود"}
+                                : locale === "tr"
+                                  ? "Sınırlı Teklif"
+                                  : locale === "zh"
+                                    ? "限时优惠"
+                                    : "عرض محدود"}
                           </span>
                         </span>
                       )}
@@ -367,7 +446,11 @@ export function OpenShopDialog({
                               ? "Badge marchand vérifié inclus gratuitement"
                               : locale === "en"
                                 ? "Free verified merchant badge included"
-                                : "يشمل شارة تاجر موثق ✓ مجاناً"}
+                                : locale === "tr"
+                                  ? "Ücretsiz onaylı satıcı rozeti dahil"
+                                  : locale === "zh"
+                                    ? "免费赠送认证商家徽章"
+                                    : "يشمل شارة تاجر موثق ✓ مجاناً"}
                           </span>
                         </div>
                       )}
@@ -387,12 +470,20 @@ export function OpenShopDialog({
                             ? "✓ Formule sélectionnée"
                             : locale === "en"
                               ? "✓ Selected Plan"
-                              : "✓ الباقة المختارة"
+                              : locale === "tr"
+                                ? "✓ Seçilen Paket"
+                                : locale === "zh"
+                                  ? "✓ 已选方案"
+                                  : "✓ الباقة المختارة"
                           : locale === "fr"
                             ? "Sélectionner cette formule"
                             : locale === "en"
                               ? "Select this plan"
-                              : "اختيار هذه الباقة"}
+                              : locale === "tr"
+                                ? "Bu paketi seç"
+                                : locale === "zh"
+                                  ? "选择此方案"
+                                  : "اختيار هذه الباقة"}
                       </div>
                     </button>
                   );
@@ -407,20 +498,40 @@ export function OpenShopDialog({
                   ? "2. Formulaire d'inscription du marchand"
                   : locale === "en"
                     ? "2. Merchant registration form"
-                    : "2. نموذج تسجيل التاجر:"}
+                    : locale === "tr"
+                      ? "2. Satıcı kayıt formu"
+                      : locale === "zh"
+                        ? "2. 商家注册表"
+                        : "2. نموذج تسجيل التاجر:"}
               </p>
 
               <div className="grid gap-3.5 sm:grid-cols-2">
                 <div className="space-y-1.5">
                   <Label htmlFor="rent-shop-owner" className="text-xs font-bold">
-                    {locale === "fr" ? "Nom complet" : locale === "en" ? "Full name" : "الاسم"}
+                    {locale === "fr"
+                      ? "Nom complet"
+                      : locale === "en"
+                        ? "Full name"
+                        : locale === "tr"
+                          ? "Ad Soyad"
+                          : locale === "zh"
+                            ? "姓名"
+                            : "الاسم"}
                   </Label>
                   <Input
                     id="rent-shop-owner"
                     required
                     value={owner}
                     onChange={(e) => setOwner(e.target.value)}
-                    placeholder={locale === "ar" ? "الاسم الكامل للتاجر" : "Full name"}
+                    placeholder={
+                      locale === "ar"
+                        ? "الاسم الكامل للتاجر"
+                        : locale === "tr"
+                          ? "Ad Soyad"
+                          : locale === "zh"
+                            ? "商家全名"
+                            : "Full name"
+                    }
                     className="h-10 bg-background"
                   />
                 </div>
@@ -434,7 +545,15 @@ export function OpenShopDialog({
                     required
                     value={name}
                     onChange={(e) => setName(e.target.value)}
-                    placeholder={locale === "ar" ? "مثال: دار النور للأزياء" : "Boutique Lumière"}
+                    placeholder={
+                      locale === "ar"
+                        ? "مثال: دار النور للأزياء"
+                        : locale === "tr"
+                          ? "Örn. Nur Moda Evi"
+                          : locale === "zh"
+                            ? "例如：明光服饰店"
+                            : "Boutique Lumière"
+                    }
                     className="h-10 bg-background"
                   />
                 </div>
@@ -445,7 +564,11 @@ export function OpenShopDialog({
                       ? "Pavillon / Pays"
                       : locale === "en"
                         ? "Pavilion / Country"
-                        : "الجناح / الدولة"}
+                        : locale === "tr"
+                          ? "Bölüm / Ülke"
+                          : locale === "zh"
+                            ? "展馆 / 国家"
+                            : "الجناح / الدولة"}
                   </Label>
                   <Select value={pavilion} onValueChange={(v) => setPavilion(v as MallPavilionKey)}>
                     <SelectTrigger className="h-10 w-full bg-background">
@@ -466,7 +589,15 @@ export function OpenShopDialog({
 
                 <div className="space-y-1.5">
                   <Label htmlFor="rent-shop-specialty" className="text-xs font-bold">
-                    {locale === "fr" ? "Spécialité" : locale === "en" ? "Specialty" : "التخصص"}
+                    {locale === "fr"
+                      ? "Spécialité"
+                      : locale === "en"
+                        ? "Specialty"
+                        : locale === "tr"
+                          ? "Uzmanlık Alanı"
+                          : locale === "zh"
+                            ? "主营类目"
+                            : "التخصص"}
                   </Label>
                   <Input
                     id="rent-shop-specialty"
@@ -478,7 +609,11 @@ export function OpenShopDialog({
                         ? "Mode, cosmétiques, déco..."
                         : locale === "en"
                           ? "Fashion, cosmetics, decor..."
-                          : "مثال: ملابس نسائية، عطور، أواني..."
+                          : locale === "tr"
+                            ? "Moda, kozmetik, ev dekoru..."
+                            : locale === "zh"
+                              ? "女装、美妆、家居装饰..."
+                              : "مثال: ملابس نسائية، عطور، أواني..."
                     }
                     className="h-10 bg-background"
                   />
@@ -490,7 +625,11 @@ export function OpenShopDialog({
                       ? "Numéro de téléphone"
                       : locale === "en"
                         ? "Phone number"
-                        : "رقم الهاتف"}
+                        : locale === "tr"
+                          ? "Telefon numarası"
+                          : locale === "zh"
+                            ? "联系电话"
+                            : "رقم الهاتف"}
                   </Label>
                   <Input
                     id="rent-shop-phone"
@@ -510,7 +649,11 @@ export function OpenShopDialog({
                       ? "Formule choisie"
                       : locale === "en"
                         ? "Selected plan"
-                        : "الباقة المختارة"}
+                        : locale === "tr"
+                          ? "Seçilen paket"
+                          : locale === "zh"
+                            ? "已选方案"
+                            : "الباقة المختارة"}
                   </Label>
                   <Select
                     value={planId}
@@ -557,7 +700,11 @@ export function OpenShopDialog({
                       ? "Envoyer ma demande sur WhatsApp"
                       : locale === "en"
                         ? "Send Registration via WhatsApp"
-                        : "إرسال بيانات التسجيل مباشرة عبر واتساب الإدارة"}
+                        : locale === "tr"
+                          ? "Kaydı WhatsApp ile Gönder"
+                          : locale === "zh"
+                            ? "通过 WhatsApp 发送入驻申请"
+                            : "إرسال بيانات التسجيل مباشرة عبر واتساب الإدارة"}
                   </span>
                 </a>
                 <Button

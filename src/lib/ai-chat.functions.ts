@@ -8,7 +8,7 @@ const tokenSchema = z.string().trim().min(16).max(256);
 
 const translateInputSchema = z.object({
   text: z.string().trim().min(1).max(1500),
-  targetLocale: z.enum(["ar", "fr", "en", "tr"]),
+  targetLocale: z.enum(["ar", "fr", "en", "tr", "zh"]),
 });
 
 const historyMessageSchema = z.object({
@@ -23,7 +23,7 @@ const suggestSellerReplyInputSchema = z.object({
   productName: z.string().trim().max(200).optional(),
   productPrice: z.number().min(0).optional(),
   messages: z.array(historyMessageSchema).min(1).max(20),
-  locale: z.enum(["ar", "fr", "en"]).default("ar"),
+  locale: z.enum(["ar", "fr", "en", "tr", "zh"]).default("ar"),
 });
 
 const buyerAssistantInputSchema = z.object({
@@ -32,7 +32,7 @@ const buyerAssistantInputSchema = z.object({
   productName: z.string().trim().max(200).optional(),
   productPrice: z.number().min(0).optional(),
   question: z.string().trim().min(2).max(500),
-  locale: z.enum(["ar", "fr", "en"]).default("ar"),
+  locale: z.enum(["ar", "fr", "en", "tr", "zh"]).default("ar"),
 });
 
 export interface TranslateChatResult {
@@ -57,11 +57,12 @@ export interface BuyerAssistantResult {
   suggestedFollowUps: string[];
 }
 
-const LANGUAGE_NAMES: Record<"ar" | "fr" | "en" | "tr", string> = {
+const LANGUAGE_NAMES: Record<"ar" | "fr" | "en" | "tr" | "zh", string> = {
   ar: "Arabic",
   fr: "French",
   en: "English",
   tr: "Turkish",
+  zh: "Simplified Chinese",
 };
 
 const TRANSLATE_SCHEMA = {
@@ -116,7 +117,7 @@ export const translateChatMessageWithGemini = createServerFn({ method: "POST" })
         system_instruction: [
           "You are a fast, accurate e-commerce chat translator for 'Hadjer Global Mall'.",
           `Translate the message naturally into ${targetName}, preserving prices, numbers, sizes, order codes, and emojis.`,
-          "Understand Algerian/Maghrebi Arabic (Darija), Modern Standard Arabic, French, English, and Turkish.",
+          "Understand Algerian/Maghrebi Arabic (Darija), Modern Standard Arabic, French, English, Turkish, and Chinese.",
           "Do not add explanations or extra text.",
         ].join(" "),
         input: data.text,
@@ -147,7 +148,7 @@ export const suggestSellerReplyWithGemini = createServerFn({ method: "POST" })
   .inputValidator((data) => suggestSellerReplyInputSchema.parse(data))
   .handler(async ({ data }): Promise<SellerReplySuggestion> => {
     // Enforce merchant/order-agent authentication on the server
-    assertShopSession(data.token, ["shop_manager", "order_agent"]);
+    await assertShopSession(data.token, ["shop_owner", "shop_manager", "order_agent"]);
 
     const ai = getGeminiClient();
     const products = await fetchPublicProducts().catch(() => []);
@@ -176,7 +177,7 @@ export const suggestSellerReplyWithGemini = createServerFn({ method: "POST" })
           unitPriceDzd: data.productPrice ?? 0,
         };
 
-    const langLabel = data.locale === "fr" ? "French" : data.locale === "en" ? "English" : "Arabic";
+    const langLabel = LANGUAGE_NAMES[data.locale];
 
     const transcript = data.messages
       .map((m) => `${m.role === "customer" ? "Customer" : "Seller"}: ${m.text}`)
@@ -270,7 +271,7 @@ export const askBuyerAssistantWithGemini = createServerFn({ method: "POST" })
           unitPriceDzd: data.productPrice ?? 0,
         };
 
-    const langLabel = data.locale === "fr" ? "French" : data.locale === "en" ? "English" : "Arabic";
+    const langLabel = LANGUAGE_NAMES[data.locale];
 
     const interaction = await withGeminiRetry(() =>
       ai.interactions.create({

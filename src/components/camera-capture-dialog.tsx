@@ -46,6 +46,33 @@ const CAMERA_COPY = {
     captureBtn: "Capture photo",
     closeAria: "Close camera",
   },
+  tr: {
+    title: "Canlı Ürün Fotoğrafı Çek",
+    desc: "Görseller hızlı yükleme için yüklemeden önce yüksek kalitede otomatik sıkıştırılır.",
+    unsupported:
+      "Burada canlı kamera akışı desteklenmiyor — aşağıdaki cihaz kamerası seçeneğini kullanın.",
+    denied: "Kamera izni reddedildi. İzin verin veya cihaz kamerasını kullanın.",
+    notReady: "Kamera henüz hazır değil, bir saniye bekleyip tekrar deneyin.",
+    processErr: "Fotoğraf işlenemedi",
+    captureErr: "Fotoğraf çekilemedi",
+    openPhoneCam: "Telefon kamerasını aç",
+    switchCam: "Kamerayı değiştir",
+    captureBtn: "Fotoğraf çek",
+    closeAria: "Kamerayı kapat",
+  },
+  zh: {
+    title: "现场拍摄商品照片",
+    desc: "上传前会自动以高清轻量格式压缩照片，以加快浏览速度。",
+    unsupported: "当前环境不支持实时相机流，请使用下方的手机相机选项。",
+    denied: "无法访问相机。请授予权限或使用设备相机选择照片。",
+    notReady: "相机尚未就绪，请稍候再试。",
+    processErr: "无法处理图片",
+    captureErr: "无法拍摄照片",
+    openPhoneCam: "打开手机相机",
+    switchCam: "切换镜头",
+    captureBtn: "拍照并压缩",
+    closeAria: "关闭相机",
+  },
 } as const;
 
 export function CameraCaptureDialog({

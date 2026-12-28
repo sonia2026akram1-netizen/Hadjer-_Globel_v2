@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { TRANSLATIONS, type AppLocale } from "@/lib/translations";
 
 const PREFERRED_MIME_TYPES = [
   "audio/webm;codecs=opus",
@@ -23,24 +24,26 @@ function pickSupportedMimeType(): string {
   return "";
 }
 
-function blobToDataUrl(blob: Blob): Promise<string> {
+function blobToDataUrl(blob: Blob, readErrorMessage: string): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => {
       if (typeof reader.result === "string") resolve(reader.result);
-      else reject(new Error("تعذر قراءة التسجيل الصوتي."));
+      else reject(new Error(readErrorMessage));
     };
-    reader.onerror = () => reject(new Error("تعذر قراءة التسجيل الصوتي."));
+    reader.onerror = () => reject(new Error(readErrorMessage));
     reader.readAsDataURL(blob);
   });
 }
 
 export function useVoiceRecorder({
   maxDurationMs = 20_000,
+  locale = "ar",
   onRecorded,
   onError,
 }: {
   maxDurationMs?: number;
+  locale?: AppLocale;
   onRecorded: (dataUrl: string) => void | Promise<void>;
   onError?: (message: string) => void;
 }) {
@@ -96,6 +99,7 @@ export function useVoiceRecorder({
   }, [cleanup]);
 
   const start = useCallback(async () => {
+    const copy = TRANSLATIONS[locale];
     if (recording) {
       stop();
       return;
@@ -105,7 +109,7 @@ export function useVoiceRecorder({
       !navigator.mediaDevices?.getUserMedia ||
       typeof MediaRecorder === "undefined"
     ) {
-      onError?.("التسجيل الصوتي غير مدعوم في هذا المتصفح حالياً.");
+      onError?.(copy.micUnsupported);
       return;
     }
 
@@ -132,10 +136,10 @@ export function useVoiceRecorder({
         const blob = new Blob(chunksRef.current, { type: resolvedMime });
         cleanup();
         if (wasCancelled || blob.size < 256) return;
-        void blobToDataUrl(blob)
+        void blobToDataUrl(blob, copy.micCaptureFailed)
           .then((dataUrl) => onRecorded(dataUrl))
           .catch((err) => {
-            onError?.(err instanceof Error ? err.message : "تعذر معالجة الصوت المسجل.");
+            onError?.(err instanceof Error ? err.message : copy.micCaptureFailed);
           });
       };
 
@@ -150,9 +154,9 @@ export function useVoiceRecorder({
       }, maxDurationMs);
     } catch {
       cleanup();
-      onError?.("يرجى السماح باستخدام الميكروفون لتسجيل طلبك الصوتي.");
+      onError?.(copy.micDenied);
     }
-  }, [recording, stop, cleanup, maxDurationMs, onRecorded, onError]);
+  }, [recording, stop, cleanup, maxDurationMs, onRecorded, onError, locale]);
 
   const supported =
     typeof window !== "undefined" &&

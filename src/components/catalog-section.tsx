@@ -84,6 +84,7 @@ export function CatalogSection({
       const matchesQuery =
         !query ||
         product.name.toLocaleLowerCase("ar").includes(query) ||
+        localizeProductName(product, locale).toLocaleLowerCase(locale).includes(query) ||
         product.code.toLocaleLowerCase().includes(query) ||
         product.fabric.toLocaleLowerCase("ar").includes(query) ||
         getCategoryLabel(product.category).toLocaleLowerCase("ar").includes(query) ||
@@ -145,7 +146,11 @@ export function CatalogSection({
                 ? `نتائج البحث عن: "${search.q}"`
                 : locale === "fr"
                   ? `Résultats de recherche pour: "${search.q}"`
-                  : `Search results for: "${search.q}"`}{" "}
+                  : locale === "tr"
+                    ? `Arama sonuçları: "${search.q}"`
+                    : locale === "zh"
+                      ? `“${search.q}”的搜索结果`
+                      : `Search results for: "${search.q}"`}{" "}
               ({filtered.length})
             </span>
           </div>
@@ -154,7 +159,15 @@ export function CatalogSection({
             onClick={() => updateSearch({ q: "" })}
             className="rounded-full bg-ink px-3 py-1 text-[11px] text-champagne hover:bg-ink/90"
           >
-            {locale === "ar" ? "إلغاء البحث" : locale === "fr" ? "Effacer" : "Clear"}
+            {locale === "ar"
+              ? "إلغاء البحث"
+              : locale === "fr"
+                ? "Effacer"
+                : locale === "tr"
+                  ? "Temizle"
+                  : locale === "zh"
+                    ? "清除"
+                    : "Clear"}
           </button>
         </div>
       )}

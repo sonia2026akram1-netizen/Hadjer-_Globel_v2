@@ -21,19 +21,46 @@ import { WinterSnowEffect } from "@/components/winter-snow-effect";
 import { OfflineIndicator } from "@/components/offline-indicator";
 import { Toaster } from "@/components/ui/sonner";
 import { RealtimeNotifications } from "@/components/realtime-notifications";
+import { TRANSLATIONS, type AppLocale } from "@/lib/translations";
+
+function readPreferredLocale(): AppLocale {
+  if (typeof document !== "undefined") {
+    const lang = document.documentElement.lang;
+    if (lang === "ar" || lang === "fr" || lang === "en" || lang === "tr" || lang === "zh") {
+      return lang;
+    }
+  }
+  if (typeof window !== "undefined") {
+    try {
+      const saved = window.localStorage.getItem("hadjer-mall-language");
+      if (saved === "ar" || saved === "fr" || saved === "en" || saved === "tr" || saved === "zh") {
+        return saved;
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }
+  return "ar";
+}
 
 function NotFoundComponent() {
+  const loc = readPreferredLocale();
+  const dict = TRANSLATIONS[loc];
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background px-4 text-center">
+    <div
+      dir={loc === "ar" ? "rtl" : "ltr"}
+      lang={loc}
+      className="flex min-h-screen items-center justify-center bg-background px-4 text-center"
+    >
       <div>
         <p className="font-display text-7xl text-gold">404</p>
-        <h1 className="mt-3 text-2xl font-semibold">هذه الصفحة غير موجودة</h1>
-        <p className="mt-2 text-sm text-muted-foreground">ربما تم نقلها أو أن الرابط غير صحيح.</p>
+        <h1 className="mt-3 text-2xl font-semibold">{dict.notFoundTitle}</h1>
+        <p className="mt-2 text-sm text-muted-foreground">{dict.notFoundDesc}</p>
         <Link
           to="/"
           className="mt-6 inline-flex rounded-full bg-primary px-6 py-3 text-sm text-primary-foreground"
         >
-          العودة إلى المتجر
+          {dict.backToStoreBtn}
         </Link>
       </div>
     </div>
@@ -43,17 +70,21 @@ function NotFoundComponent() {
 function ErrorComponent({ error, reset }: ErrorComponentProps) {
   console.error(error);
   const router = useRouter();
+  const loc = readPreferredLocale();
+  const dict = TRANSLATIONS[loc];
   useEffect(() => {
     reportLovableError(error, { boundary: "tanstack_root_error_component" });
   }, [error]);
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background px-4 text-center">
+    <div
+      dir={loc === "ar" ? "rtl" : "ltr"}
+      lang={loc}
+      className="flex min-h-screen items-center justify-center bg-background px-4 text-center"
+    >
       <div className="max-w-md">
-        <h1 className="text-2xl font-semibold">حدث خلل أثناء تحميل الصفحة</h1>
-        <p className="mt-3 text-sm text-muted-foreground">
-          يمكنك المحاولة مرة أخرى أو العودة إلى المتجر.
-        </p>
+        <h1 className="text-2xl font-semibold">{dict.errorPageTitle}</h1>
+        <p className="mt-3 text-sm text-muted-foreground">{dict.errorPageDesc}</p>
         <div className="mt-6 flex justify-center gap-3">
           <button
             onClick={() => {
@@ -62,10 +93,10 @@ function ErrorComponent({ error, reset }: ErrorComponentProps) {
             }}
             className="rounded-full bg-primary px-5 py-2.5 text-sm text-primary-foreground"
           >
-            إعادة المحاولة
+            {dict.retryBtn}
           </button>
           <a href="/" className="rounded-full border px-5 py-2.5 text-sm">
-            العودة للرئيسية
+            {dict.backHomeBtn}
           </a>
         </div>
       </div>
@@ -108,7 +139,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
       {
         rel: "stylesheet",
-        href: "https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&family=Tajawal:wght@400;500;600;700;800&display=swap",
+        href: "https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600;700&family=Noto+Sans+SC:wght@400;500;700&family=Noto+Sans:wght@400;500;600;700;800&family=Tajawal:wght@400;500;600;700;800&display=swap",
       },
     ],
     scripts: [

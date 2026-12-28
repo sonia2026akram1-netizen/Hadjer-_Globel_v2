@@ -36,7 +36,12 @@ import {
 } from "@/lib/ai-advisor.functions";
 import { buildArabicCsv, downloadCsvFile } from "@/lib/csv";
 import { formatMarketPrice } from "@/lib/pricing";
-import { localizeCategory, localizeShipmentStatus } from "@/lib/translations";
+import {
+  localizeCategory,
+  localizeProductName,
+  localizeShipmentStatus,
+  type AppLocale,
+} from "@/lib/translations";
 import { cn } from "@/lib/utils";
 import { useLanguage } from "./language-provider";
 import { useShippingConfig } from "./shipping-config-provider";
@@ -44,16 +49,221 @@ import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { Label } from "./ui/label";
 
+type OpsCopy = {
+  insightsReady: string;
+  insightsError: string;
+  trendsReady: string;
+  trendsError: string;
+  cartDraftReady: string;
+  cartDraftError: string;
+  copiedMsg: string;
+  copyManuallyMsg: string;
+  smartRecoverBtn: string;
+  copyMsgBtn: string;
+  sendWaBtn: string;
+  advisorTitle: string;
+  advisorDesc: string;
+  advisorUpdateBtn: string;
+  advisorAnalyzeBtn: string;
+  executiveSummaryLabel: string;
+  restockAlertsLabel: string;
+  highPriority: string;
+  followUpPriority: string;
+  pricingTipsLabel: string;
+  actionChecklistLabel: string;
+  trendsTitle: string;
+  trendsDesc: string;
+  trendsPlaceholder: string;
+  trendsSearchingBtn: string;
+  trendsRunBtn: string;
+  trendsResultFor: string;
+  trendsSourcesLabel: string;
+};
+
+const OPS_COPY: Record<AppLocale, OpsCopy> = {
+  ar: {
+    insightsReady: "تم تجهيز تقرير المستشار الذكي بنجاح",
+    insightsError: "تعذر تحليل تقارير المتجر حالياً",
+    trendsReady: "تم تحديث رادار اتجاهات السوق من بحث جوجل الحي",
+    trendsError: "تعذر جلب اتجاهات السوق حالياً",
+    cartDraftReady: "تمت صياغة رسالة الاسترجاع عبر واتساب",
+    cartDraftError: "تعذر صياغة رسالة الاسترجاع حالياً",
+    copiedMsg: "تم نسخ الرسالة بنجاح",
+    copyManuallyMsg: "يرجى نسخ الرسالة يدوياً",
+    smartRecoverBtn: "صياغة رسالة استرجاع ذكية",
+    copyMsgBtn: "نسخ الرسالة",
+    sendWaBtn: "إرسال عبر واتساب",
+    advisorTitle: "مستشار المبيعات والتسعير الذكي بـ Gemini",
+    advisorDesc:
+      "يحلل مؤشرات الأرباح والمخزون والسلات المتروكة لتقديم توصيات عملية لإعادة التزويد وزيادة المبيعات.",
+    advisorUpdateBtn: "تحديث التحليل الذكي",
+    advisorAnalyzeBtn: "تحليل الأداء والمخزون",
+    executiveSummaryLabel: "الملخص التنفيذي",
+    restockAlertsLabel: "تنبيهات إعادة التزويد",
+    highPriority: "أولوية عالية",
+    followUpPriority: "متابعة",
+    pricingTipsLabel: "توصيات التسعير والباقات",
+    actionChecklistLabel: "خطة عمل فورية اليوم",
+    trendsTitle: "رادار اتجاهات السوق والأسعار (بحث جوجل الحي)",
+    trendsDesc:
+      "يقارن صيحات الموسم وأسعار السوق الفعلية عبر الويب مباشرة لمساعدتك على التسعير الذكي وتوسيع تشكيلتك.",
+    trendsPlaceholder: "مثال: قفاطين سهرة جزائرية 2026 أو ملابس أطفال شتوية...",
+    trendsSearchingBtn: "جارٍ البحث...",
+    trendsRunBtn: "رصد السوق والأسعار",
+    trendsResultFor: "نتيجة الرصد لـ:",
+    trendsSourcesLabel: "المصادر من بحث جوجل:",
+  },
+  fr: {
+    insightsReady: "Rapport du conseiller IA généré avec succès",
+    insightsError: "Impossible d'analyser les rapports pour le moment",
+    trendsReady: "Radar des tendances mis à jour via Google Search",
+    trendsError: "Impossible de récupérer les tendances du marché",
+    cartDraftReady: "Message de relance WhatsApp rédigé",
+    cartDraftError: "Impossible de rédiger le message de relance",
+    copiedMsg: "Message copié avec succès",
+    copyManuallyMsg: "Veuillez copier le message manuellement",
+    smartRecoverBtn: "Rédiger un message de relance IA",
+    copyMsgBtn: "Copier le message",
+    sendWaBtn: "Envoyer sur WhatsApp",
+    advisorTitle: "Conseiller ventes & tarifs IA Gemini",
+    advisorDesc:
+      "Analyse vos marges, stocks et paniers abandonnés pour recommander réassorts et offres à fort impact.",
+    advisorUpdateBtn: "Actualiser l'analyse IA",
+    advisorAnalyzeBtn: "Analyser performances & stock",
+    executiveSummaryLabel: "Synthèse exécutive",
+    restockAlertsLabel: "Alertes de réapprovisionnement",
+    highPriority: "Haute priorité",
+    followUpPriority: "À suivre",
+    pricingTipsLabel: "Conseils tarifs & lots",
+    actionChecklistLabel: "Plan d'action immédiat du jour",
+    trendsTitle: "Radar tendances marché & prix (Google Search)",
+    trendsDesc:
+      "Compare les tendances de saison et les prix réels du marché en ligne pour affiner votre offre.",
+    trendsPlaceholder: "Ex : caftans de soirée 2026 ou vêtements enfants hiver...",
+    trendsSearchingBtn: "Recherche...",
+    trendsRunBtn: "Analyser marché & prix",
+    trendsResultFor: "Résultats pour :",
+    trendsSourcesLabel: "Sources Google Search :",
+  },
+  en: {
+    insightsReady: "AI Advisor report ready",
+    insightsError: "Could not analyze store reports right now",
+    trendsReady: "Market trends radar updated via live Google Search",
+    trendsError: "Could not fetch market trends right now",
+    cartDraftReady: "WhatsApp cart recovery message drafted",
+    cartDraftError: "Could not draft recovery message right now",
+    copiedMsg: "Message copied successfully",
+    copyManuallyMsg: "Please copy the message manually",
+    smartRecoverBtn: "Draft Smart Recovery Message",
+    copyMsgBtn: "Copy Message",
+    sendWaBtn: "Send via WhatsApp",
+    advisorTitle: "Gemini AI Sales & Pricing Advisor",
+    advisorDesc:
+      "Analyzes margins, stock levels, and abandoned carts to deliver actionable restock and growth advice.",
+    advisorUpdateBtn: "Refresh AI Analysis",
+    advisorAnalyzeBtn: "Analyze Performance & Stock",
+    executiveSummaryLabel: "Executive Summary",
+    restockAlertsLabel: "Restock Alerts",
+    highPriority: "High Priority",
+    followUpPriority: "Monitor",
+    pricingTipsLabel: "Pricing & Bundle Tips",
+    actionChecklistLabel: "Today's Action Checklist",
+    trendsTitle: "Market Trends & Pricing Radar (Live Google Search)",
+    trendsDesc:
+      "Benchmarks seasonal fashion trends and live online market pricing to guide smart pricing and assortment.",
+    trendsPlaceholder: "e.g. evening caftans 2026 or winter kids clothing...",
+    trendsSearchingBtn: "Searching...",
+    trendsRunBtn: "Scan Market & Prices",
+    trendsResultFor: "Scan results for:",
+    trendsSourcesLabel: "Sources from Google Search:",
+  },
+  tr: {
+    insightsReady: "Akıllı danışman raporu başarıyla hazırlandı",
+    insightsError: "Mağaza raporları şu anda analiz edilemiyor",
+    trendsReady: "Pazar trendleri radarı canlı Google Arama ile güncellendi",
+    trendsError: "Pazar trendleri şu anda getirilemiyor",
+    cartDraftReady: "WhatsApp sepet kurtarma mesajı hazırlandı",
+    cartDraftError: "Kurtarma mesajı şu anda oluşturulamadı",
+    copiedMsg: "Mesaj başarıyla kopyalandı",
+    copyManuallyMsg: "Lütfen mesajı elle kopyalayın",
+    smartRecoverBtn: "Akıllı Kurtarma Mesajı Oluştur",
+    copyMsgBtn: "Mesajı Kopyala",
+    sendWaBtn: "WhatsApp ile Gönder",
+    advisorTitle: "Gemini Akıllı Satış ve Fiyatlandırma Danışmanı",
+    advisorDesc:
+      "Stok yenileme ve satış artışı için kâr marjlarını, stoku ve terk edilen sepetleri analiz eder.",
+    advisorUpdateBtn: "Akıllı Analizi Güncelle",
+    advisorAnalyzeBtn: "Performans ve Stok Analizi",
+    executiveSummaryLabel: "Yönetici Özeti",
+    restockAlertsLabel: "Stok Yenileme Uyarıları",
+    highPriority: "Yüksek Öncelik",
+    followUpPriority: "Takip",
+    pricingTipsLabel: "Fiyatlandırma ve Paket Önerileri",
+    actionChecklistLabel: "Bugün İçin Hemen Aksiyon Planı",
+    trendsTitle: "Pazar Trendleri ve Fiyat Radarı (Canlı Google Arama)",
+    trendsDesc:
+      "Akıllı fiyatlandırma ve ürün çeşitliliği için sezon trendlerini ve güncel web fiyatlarını karşılaştırır.",
+    trendsPlaceholder: "Örn: 2026 abiye kaftanlar veya kışlık çocuk giyim...",
+    trendsSearchingBtn: "Aranıyor...",
+    trendsRunBtn: "Pazarı ve Fiyatları Tara",
+    trendsResultFor: "Tarama sonucu:",
+    trendsSourcesLabel: "Google Arama kaynakları:",
+  },
+  zh: {
+    insightsReady: "智能经营顾问报告已生成",
+    insightsError: "暂时无法分析店铺报表",
+    trendsReady: "已通过 Google 实时搜索更新市场趋势雷达",
+    trendsError: "暂时无法获取市场趋势",
+    cartDraftReady: "已生成 WhatsApp 召回消息",
+    cartDraftError: "暂时无法生成召回消息",
+    copiedMsg: "消息已成功复制",
+    copyManuallyMsg: "请手动复制消息",
+    smartRecoverBtn: "AI 生成弃单召回消息",
+    copyMsgBtn: "复制消息",
+    sendWaBtn: "通过 WhatsApp 发送",
+    advisorTitle: "Gemini 智能销售与定价顾问",
+    advisorDesc: "分析利润、库存和弃单数据，提供实用的补货与促销增收建议。",
+    advisorUpdateBtn: "刷新智能分析",
+    advisorAnalyzeBtn: "分析业绩与库存",
+    executiveSummaryLabel: "核心摘要",
+    restockAlertsLabel: "补货提醒",
+    highPriority: "高优先级",
+    followUpPriority: "关注",
+    pricingTipsLabel: "定价与组合建议",
+    actionChecklistLabel: "今日立即行动清单",
+    trendsTitle: "市场趋势与价格雷达（Google 实时搜索）",
+    trendsDesc: "直接对比当季流行趋势与在线实际市场价，辅助科学定价与选品。",
+    trendsPlaceholder: "例如：2026 晚礼服长袍或冬季童装...",
+    trendsSearchingBtn: "正在搜索...",
+    trendsRunBtn: "扫描市场与价格",
+    trendsResultFor: "洞察结果：",
+    trendsSourcesLabel: "Google 搜索来源：",
+  },
+};
+
 type OperationsData = Awaited<ReturnType<typeof getAdminOperationsData>>;
 
 export function AdminOperationsPanel({
   mode,
   token,
+  canViewProfitAndCost = false,
 }: {
   mode: "reports" | "security" | "pixels";
   token: string;
+  canViewProfitAndCost?: boolean;
 }) {
   const { locale, t } = useLanguage();
+  const copy = OPS_COPY[locale] ?? OPS_COPY.ar;
+  const numLocale =
+    locale === "fr"
+      ? "fr-DZ"
+      : locale === "en"
+        ? "en-US"
+        : locale === "tr"
+          ? "tr-TR"
+          : locale === "zh"
+            ? "zh-CN"
+            : "ar-DZ";
   const { refreshConfig } = useShippingConfig();
   const loadFn = useServerFn(getAdminOperationsData);
   const saveInvFn = useServerFn(saveAdminInventoryItem);
@@ -68,7 +278,7 @@ export function AdminOperationsPanel({
   const [data, setData] = useState<OperationsData | null>(null);
   const [loading, setLoading] = useState(true);
   const [invDrafts, setInvDrafts] = useState<
-    Record<string, { stockQty: number; purchaseCostDzd: number }>
+    Record<string, { stockQty: number; purchaseCostDzd: number | null }>
   >({});
   const [savingCode, setSavingCode] = useState<string | null>(null);
   const [manualBlockPhone, setManualBlockPhone] = useState("");
@@ -92,9 +302,9 @@ export function AdminOperationsPanel({
     try {
       const res = await insightsFn({ data: { token, locale } });
       setInsights(res);
-      toast.success("تم تجهيز تقرير المستشار الذكي بنجاح");
+      toast.success(copy.insightsReady);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "تعذر تحليل تقارير المتجر حالياً");
+      toast.error(err instanceof Error ? err.message : copy.insightsError);
     } finally {
       setInsightsLoading(false);
     }
@@ -112,9 +322,9 @@ export function AdminOperationsPanel({
         },
       });
       setTrends(res);
-      toast.success("تم تحديث رادار اتجاهات السوق من بحث جوجل الحي");
+      toast.success(copy.trendsReady);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "تعذر جلب اتجاهات السوق حالياً");
+      toast.error(err instanceof Error ? err.message : copy.trendsError);
     } finally {
       setTrendsLoading(false);
     }
@@ -124,11 +334,11 @@ export function AdminOperationsPanel({
     if (recoveringCartId) return;
     setRecoveringCartId(cartId);
     try {
-      const res = await recoverCartFn({ data: { token, cartId } });
+      const res = await recoverCartFn({ data: { token, cartId, locale } });
       setCartDrafts((prev) => ({ ...prev, [cartId]: res.message }));
-      toast.success("تمت صياغة رسالة الاسترجاع عبر واتساب");
+      toast.success(copy.cartDraftReady);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "تعذر صياغة رسالة الاسترجاع حالياً");
+      toast.error(err instanceof Error ? err.message : copy.cartDraftError);
     } finally {
       setRecoveringCartId(null);
     }
@@ -137,9 +347,9 @@ export function AdminOperationsPanel({
   const handleCopyMessage = async (text: string) => {
     try {
       await navigator.clipboard?.writeText(text);
-      toast.success("تم نسخ الرسالة بنجاح");
+      toast.success(copy.copiedMsg);
     } catch {
-      toast.info("يرجى نسخ الرسالة يدوياً");
+      toast.info(copy.copyManuallyMsg);
     }
   };
 
@@ -155,7 +365,7 @@ export function AdminOperationsPanel({
       setData(res);
       setMetaPixelId(res.pixels.metaPixelId);
       setTiktokPixelId(res.pixels.tiktokPixelId);
-      const drafts: Record<string, { stockQty: number; purchaseCostDzd: number }> = {};
+      const drafts: Record<string, { stockQty: number; purchaseCostDzd: number | null }> = {};
       for (const row of res.report.inventoryRows) {
         drafts[row.code] = { stockQty: row.stockQty, purchaseCostDzd: row.purchaseCostDzd };
       }
@@ -259,7 +469,7 @@ export function AdminOperationsPanel({
   };
 
   const exportProfitCsv = () => {
-    if (!data) return;
+    if (!data || !canViewProfitAndCost || !data.canViewProfitAndCost) return;
     const csv = buildArabicCsv(
       [
         t("productCodeField"),
@@ -273,15 +483,15 @@ export function AdminOperationsPanel({
       ],
       data.report.inventoryRows.map((r) => [
         r.code,
-        r.name,
+        localizeProductName({ code: r.code, name: r.name }, locale),
         localizeCategory(r.category, locale),
         r.stockQty <= 0 || r.status === "out_of_stock"
           ? t("statusOutOfStock")
           : t("statusAvailable"),
         r.stockQty,
-        r.purchaseCostDzd,
+        r.purchaseCostDzd ?? 0,
         r.unitPriceDzd,
-        r.marginPerPieceDzd,
+        r.marginPerPieceDzd ?? 0,
       ]),
     );
     downloadCsvFile(
@@ -493,7 +703,10 @@ export function AdminOperationsPanel({
                   </div>
                   <p className="mt-2 text-[11px] text-foreground">
                     {cart.items
-                      .map((item) => `${item.name} (${item.total_pieces} ${t("pieceUnitWord")})`)
+                      .map(
+                        (item) =>
+                          `${localizeProductName({ code: item.code, name: item.name }, locale)} (${item.total_pieces} ${t("pieceUnitWord")})`,
+                      )
                       .join(" · ")}
                   </p>
 
@@ -511,7 +724,7 @@ export function AdminOperationsPanel({
                       ) : (
                         <Sparkles className="size-3.5 text-gold" />
                       )}
-                      <span>صياغة رسالة استرجاع ذكية</span>
+                      <span>{copy.smartRecoverBtn}</span>
                     </Button>
                   </div>
 
@@ -533,7 +746,7 @@ export function AdminOperationsPanel({
                           onClick={() => void handleCopyMessage(cartDrafts[cart.id] ?? "")}
                           className="h-7 gap-1 rounded-full border-gold/45 px-3 text-[10px] font-bold"
                         >
-                          <Copy className="size-3 text-gold" /> نسخ الرسالة
+                          <Copy className="size-3 text-gold" /> {copy.copyMsgBtn}
                         </Button>
                         <a
                           href={buildSafeWaUrl(cart.phone, cartDrafts[cart.id] ?? "")}
@@ -541,7 +754,7 @@ export function AdminOperationsPanel({
                           rel="noopener noreferrer"
                           className="inline-flex h-7 items-center gap-1 rounded-full bg-[#1f8a4c] px-3 text-[10px] font-bold text-white hover:opacity-90"
                         >
-                          <MessageCircle className="size-3" /> إرسال عبر واتساب
+                          <MessageCircle className="size-3" /> {copy.sendWaBtn}
                         </a>
                       </div>
                     </div>
@@ -554,6 +767,8 @@ export function AdminOperationsPanel({
       </div>
     );
   }
+
+  const showProfit = Boolean(canViewProfitAndCost && data.canViewProfitAndCost);
 
   const filteredInventory = data.report.inventoryRows.filter((row) => {
     const q = searchInv.trim().toLowerCase();
@@ -574,29 +789,35 @@ export function AdminOperationsPanel({
           <Button variant="outline" size="sm" className="rounded-full" onClick={exportOrdersCsv}>
             <Download className="size-3.5 text-gold" /> {t("exportOrdersCsvBtn")}
           </Button>
-          <Button
-            size="sm"
-            onClick={exportProfitCsv}
-            className="rounded-full border border-gold/55 bg-ink text-champagne hover:bg-ink/90"
-          >
-            <Download className="size-3.5 text-gold" /> {t("exportInventoryCsvBtn")}
-          </Button>
+          {showProfit && (
+            <Button
+              size="sm"
+              onClick={exportProfitCsv}
+              className="rounded-full border border-gold/55 bg-ink text-champagne hover:bg-ink/90"
+            >
+              <Download className="size-3.5 text-gold" /> {t("exportInventoryCsvBtn")}
+            </Button>
+          )}
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div
+        className={cn("grid grid-cols-2 gap-3", showProfit ? "lg:grid-cols-4" : "lg:grid-cols-3")}
+      >
         <div className="rounded-2xl border border-gold/30 bg-card p-4">
           <p className="text-[11px] text-muted-foreground">{t("activeOrdersKpi")}</p>
           <p className="mt-2 text-2xl font-bold tabular-nums">
             {data.report.summary.activeOrdersCount}
           </p>
         </div>
-        <div className="rounded-2xl border border-gold/30 bg-card p-4">
-          <p className="text-[11px] text-muted-foreground">{t("netProfitKpi")}</p>
-          <p className="mt-2 text-xl font-bold text-success tabular-nums">
-            {fmtDzdPrice(data.report.summary.totalProfitDzd)}
-          </p>
-        </div>
+        {showProfit && data.report.summary.totalProfitDzd !== null && (
+          <div className="rounded-2xl border border-gold/30 bg-card p-4">
+            <p className="text-[11px] text-muted-foreground">{t("netProfitKpi")}</p>
+            <p className="mt-2 text-xl font-bold text-success tabular-nums">
+              {fmtDzdPrice(data.report.summary.totalProfitDzd)}
+            </p>
+          </div>
+        )}
         <div className="rounded-2xl border border-gold/30 bg-card p-4">
           <p className="text-[11px] text-muted-foreground">{t("outOfStockKpi")}</p>
           <p className="mt-2 text-2xl font-bold tabular-nums">
@@ -612,114 +833,124 @@ export function AdminOperationsPanel({
       </div>
 
       {/* Gemini AI Business & Restock Advisor */}
-      <section className="rounded-2xl border border-gold/45 bg-gradient-to-l from-champagne/25 via-champagne/10 to-card p-4 shadow-sm sm:p-5">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h3 className="flex items-center gap-2 text-sm font-extrabold text-ink">
-              <Sparkles className="size-4 text-gold" />
-              <span>مستشار المبيعات والتسعير الذكي بـ Gemini</span>
-            </h3>
-            <p className="mt-0.5 text-[11px] text-muted-foreground">
-              يحلل مؤشرات الأرباح والمخزون والسلات المتروكة لتقديم توصيات عملية لإعادة التزويد
-              وزيادة المبيعات.
-            </p>
+      {showProfit && (
+        <section className="rounded-2xl border border-gold/45 bg-gradient-to-l from-champagne/25 via-champagne/10 to-card p-4 shadow-sm sm:p-5">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h3 className="flex items-center gap-2 text-sm font-extrabold text-ink">
+                <Sparkles className="size-4 text-gold" />
+                <span>{copy.advisorTitle}</span>
+              </h3>
+              <p className="mt-0.5 text-[11px] text-muted-foreground">{copy.advisorDesc}</p>
+            </div>
+            <Button
+              type="button"
+              size="sm"
+              disabled={insightsLoading}
+              data-testid="advisor-generate-btn"
+              onClick={() => void handleGenerateInsights()}
+              className="h-9 gap-1.5 rounded-full border border-gold bg-ink px-4 text-xs font-extrabold text-champagne hover:bg-ink/90 disabled:opacity-50"
+            >
+              {insightsLoading ? (
+                <LoaderCircle className="size-3.5 animate-spin text-gold" />
+              ) : (
+                <Sparkles className="size-3.5 text-gold" />
+              )}
+              <span>{insights ? copy.advisorUpdateBtn : copy.advisorAnalyzeBtn}</span>
+            </Button>
           </div>
-          <Button
-            type="button"
-            size="sm"
-            disabled={insightsLoading}
-            data-testid="advisor-generate-btn"
-            onClick={() => void handleGenerateInsights()}
-            className="h-9 gap-1.5 rounded-full border border-gold bg-ink px-4 text-xs font-extrabold text-champagne hover:bg-ink/90 disabled:opacity-50"
-          >
-            {insightsLoading ? (
-              <LoaderCircle className="size-3.5 animate-spin text-gold" />
-            ) : (
-              <Sparkles className="size-3.5 text-gold" />
-            )}
-            <span>{insights ? "تحديث التحليل الذكي" : "تحليل الأداء والمخزون"}</span>
-          </Button>
-        </div>
 
-        {insights && (
-          <div data-testid="advisor-insights-box" className="mt-4 space-y-3.5">
-            {insights.executiveSummary && (
-              <div className="rounded-xl border border-gold/35 bg-background/90 p-3.5">
-                <p className="text-[10px] font-extrabold text-gold">الملخص التنفيذي</p>
-                <p className="mt-1 text-xs leading-6 text-foreground">
-                  {insights.executiveSummary}
-                </p>
-              </div>
-            )}
-
-            <div className="grid gap-3 md:grid-cols-2">
-              {insights.restockAlerts.length > 0 && (
-                <div className="space-y-2 rounded-xl border border-gold/30 bg-background/90 p-3.5">
-                  <p className="text-[11px] font-extrabold text-ink">تنبيهات إعادة التزويد</p>
-                  <ul className="space-y-2">
-                    {insights.restockAlerts.map((alert) => (
-                      <li
-                        key={alert.code}
-                        className="rounded-lg border border-gold/25 bg-card p-2.5 text-[11px]"
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="truncate font-bold text-ink">{alert.name}</span>
-                          <span
-                            className={cn(
-                              "shrink-0 rounded-full px-2 py-0.5 text-[9px] font-extrabold",
-                              alert.priority === "high"
-                                ? "bg-destructive/15 text-destructive"
-                                : "bg-champagne/40 text-ink",
-                            )}
-                          >
-                            {alert.priority === "high" ? "أولوية عالية" : "متابعة"}
-                          </span>
-                        </div>
-                        <p dir="ltr" className="mt-0.5 text-start font-mono text-[10px] text-gold">
-                          {alert.code}
-                        </p>
-                        <p className="mt-1 text-[10px] leading-4 text-muted-foreground">
-                          {alert.reason}
-                        </p>
-                      </li>
-                    ))}
-                  </ul>
+          {insights && (
+            <div data-testid="advisor-insights-box" className="mt-4 space-y-3.5">
+              {insights.executiveSummary && (
+                <div className="rounded-xl border border-gold/35 bg-background/90 p-3.5">
+                  <p className="text-[10px] font-extrabold text-gold">
+                    {copy.executiveSummaryLabel}
+                  </p>
+                  <p className="mt-1 text-xs leading-6 text-foreground">
+                    {insights.executiveSummary}
+                  </p>
                 </div>
               )}
 
-              <div className="space-y-3">
-                {insights.pricingAndBundleTips.length > 0 && (
-                  <div className="space-y-1.5 rounded-xl border border-gold/30 bg-background/90 p-3.5">
-                    <p className="text-[11px] font-extrabold text-ink">توصيات التسعير والباقات</p>
-                    <ul className="space-y-1.5 text-[11px] leading-5 text-foreground">
-                      {insights.pricingAndBundleTips.map((tip) => (
-                        <li key={tip} className="flex items-start gap-1.5">
-                          <span className="text-gold">✦</span>
-                          <span>{tip}</span>
+              <div className="grid gap-3 md:grid-cols-2">
+                {insights.restockAlerts.length > 0 && (
+                  <div className="space-y-2 rounded-xl border border-gold/30 bg-background/90 p-3.5">
+                    <p className="text-[11px] font-extrabold text-ink">{copy.restockAlertsLabel}</p>
+                    <ul className="space-y-2">
+                      {insights.restockAlerts.map((alert) => (
+                        <li
+                          key={alert.code}
+                          className="rounded-lg border border-gold/25 bg-card p-2.5 text-[11px]"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="truncate font-bold text-ink">
+                              {localizeProductName({ code: alert.code, name: alert.name }, locale)}
+                            </span>
+                            <span
+                              className={cn(
+                                "shrink-0 rounded-full px-2 py-0.5 text-[9px] font-extrabold",
+                                alert.priority === "high"
+                                  ? "bg-destructive/15 text-destructive"
+                                  : "bg-champagne/40 text-ink",
+                              )}
+                            >
+                              {alert.priority === "high"
+                                ? copy.highPriority
+                                : copy.followUpPriority}
+                            </span>
+                          </div>
+                          <p
+                            dir="ltr"
+                            className="mt-0.5 text-start font-mono text-[10px] text-gold"
+                          >
+                            {alert.code}
+                          </p>
+                          <p className="mt-1 text-[10px] leading-4 text-muted-foreground">
+                            {alert.reason}
+                          </p>
                         </li>
                       ))}
                     </ul>
                   </div>
                 )}
 
-                {insights.actionChecklist.length > 0 && (
-                  <div className="space-y-1.5 rounded-xl border border-gold/30 bg-ink p-3.5 text-champagne">
-                    <p className="text-[11px] font-extrabold text-gold">خطة عمل فورية اليوم</p>
-                    <ul className="space-y-1.5 text-[11px] leading-5">
-                      {insights.actionChecklist.map((step) => (
-                        <li key={step} className="flex items-start gap-1.5">
-                          <span className="text-gold">✓</span>
-                          <span>{step}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
+                <div className="space-y-3">
+                  {insights.pricingAndBundleTips.length > 0 && (
+                    <div className="space-y-1.5 rounded-xl border border-gold/30 bg-background/90 p-3.5">
+                      <p className="text-[11px] font-extrabold text-ink">{copy.pricingTipsLabel}</p>
+                      <ul className="space-y-1.5 text-[11px] leading-5 text-foreground">
+                        {insights.pricingAndBundleTips.map((tip) => (
+                          <li key={tip} className="flex items-start gap-1.5">
+                            <span className="text-gold">✦</span>
+                            <span>{tip}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+
+                  {insights.actionChecklist.length > 0 && (
+                    <div className="space-y-1.5 rounded-xl border border-gold/30 bg-ink p-3.5 text-champagne">
+                      <p className="text-[11px] font-extrabold text-gold">
+                        {copy.actionChecklistLabel}
+                      </p>
+                      <ul className="space-y-1.5 text-[11px] leading-5">
+                        {insights.actionChecklist.map((step) => (
+                          <li key={step} className="flex items-start gap-1.5">
+                            <span className="text-gold">✓</span>
+                            <span>{step}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
-          </div>
-        )}
-      </section>
+          )}
+        </section>
+      )}
 
       {/* Google Search Grounding: Market Trends & Price Radar */}
       <section className="rounded-2xl border border-gold/45 bg-card p-4 shadow-sm sm:p-5">
@@ -727,19 +958,16 @@ export function AdminOperationsPanel({
           <div>
             <h3 className="flex items-center gap-2 text-sm font-extrabold text-ink">
               <Globe2 className="size-4 text-gold" />
-              <span>رادار اتجاهات السوق والأسعار (بحث جوجل الحي)</span>
+              <span>{copy.trendsTitle}</span>
             </h3>
-            <p className="mt-0.5 text-[11px] text-muted-foreground">
-              يقارن صيحات الموسم وأسعار السوق الفعلية عبر الويب مباشرة لمساعدتك على التسعير الذكي
-              وتوسيع تشكيلتك.
-            </p>
+            <p className="mt-0.5 text-[11px] text-muted-foreground">{copy.trendsDesc}</p>
           </div>
         </div>
         <div className="mt-3 flex flex-col gap-2 sm:flex-row">
           <Input
             value={trendTopic}
             onChange={(event) => setTrendTopic(event.target.value)}
-            placeholder="مثال: قفاطين سهرة جزائرية 2026 أو ملابس أطفال شتوية..."
+            placeholder={copy.trendsPlaceholder}
             className="h-9 flex-1 text-xs"
             data-testid="market-trends-input"
           />
@@ -756,7 +984,7 @@ export function AdminOperationsPanel({
             ) : (
               <Globe2 className="size-3.5 text-gold" />
             )}
-            <span>{trendsLoading ? "جارٍ البحث..." : "رصد السوق والأسعار"}</span>
+            <span>{trendsLoading ? copy.trendsSearchingBtn : copy.trendsRunBtn}</span>
           </Button>
         </div>
 
@@ -765,13 +993,17 @@ export function AdminOperationsPanel({
             data-testid="market-trends-result"
             className="mt-4 space-y-3 rounded-xl border border-gold/30 bg-champagne/10 p-3.5"
           >
-            <p className="text-[10px] font-extrabold text-gold">نتيجة الرصد لـ: {trends.query}</p>
+            <p className="text-[10px] font-extrabold text-gold">
+              {copy.trendsResultFor} {trends.query}
+            </p>
             <div className="whitespace-pre-line text-xs leading-6 text-foreground">
               {trends.report}
             </div>
             {trends.sources.length > 0 && (
               <div className="border-t border-gold/25 pt-2.5">
-                <p className="mb-1.5 text-[10px] font-extrabold text-ink">المصادر من بحث جوجل:</p>
+                <p className="mb-1.5 text-[10px] font-extrabold text-ink">
+                  {copy.trendsSourcesLabel}
+                </p>
                 <div className="flex flex-wrap gap-1.5">
                   {trends.sources.map((src) => (
                     <a
@@ -782,7 +1014,7 @@ export function AdminOperationsPanel({
                       className="inline-flex max-w-full items-center gap-1 rounded-full border border-gold/40 bg-background px-2.5 py-1 text-[10px] font-semibold text-ink hover:border-gold hover:bg-champagne/30"
                     >
                       <ExternalLink className="size-3 shrink-0 text-gold" />
-                      <span className="truncate max-w-[200px]">{src.title}</span>
+                      <span className="max-w-[200px] truncate">{src.title}</span>
                     </a>
                   ))}
                 </div>
@@ -802,7 +1034,9 @@ export function AdminOperationsPanel({
                 className="rounded-xl border border-gold/30 bg-black/50 px-4 py-2 text-xs"
               >
                 <span className="text-champagne/75">{currency}: </span>
-                <strong className="text-gold tabular-nums">{amount.toLocaleString("fr-DZ")}</strong>
+                <strong className="text-gold tabular-nums">
+                  {amount.toLocaleString(numLocale)}
+                </strong>
               </div>
             ))}
           </div>
@@ -841,15 +1075,17 @@ export function AdminOperationsPanel({
                     <span>
                       {t("salesCol")}:{" "}
                       <strong className="text-foreground">
-                        {row.salesAmount.toLocaleString("fr-DZ")}
+                        {row.salesAmount.toLocaleString(numLocale)}
                       </strong>
                     </span>
-                    <span>
-                      {t("profitCol")}:{" "}
-                      <strong className="text-success">
-                        {fmtDzdPrice(row.estimatedProfitDzd)}
-                      </strong>
-                    </span>
+                    {showProfit && row.estimatedProfitDzd !== null && (
+                      <span>
+                        {t("profitCol")}:{" "}
+                        <strong className="text-success">
+                          {fmtDzdPrice(row.estimatedProfitDzd)}
+                        </strong>
+                      </span>
+                    )}
                   </div>
                 </div>
               ))}
@@ -863,8 +1099,12 @@ export function AdminOperationsPanel({
                     <th className="px-4 py-2.5 text-start">{t("ordersCol")}</th>
                     <th className="px-4 py-2.5 text-start">{t("unitsCol")}</th>
                     <th className="px-4 py-2.5 text-start">{t("salesCol")}</th>
-                    <th className="px-4 py-2.5 text-start">{t("estCostCol")}</th>
-                    <th className="px-4 py-2.5 text-start">{t("netProfitCol")}</th>
+                    {showProfit && (
+                      <>
+                        <th className="px-4 py-2.5 text-start">{t("estCostCol")}</th>
+                        <th className="px-4 py-2.5 text-start">{t("netProfitCol")}</th>
+                      </>
+                    )}
                   </tr>
                 </thead>
                 <tbody className="divide-y">
@@ -877,14 +1117,22 @@ export function AdminOperationsPanel({
                       <td className="px-4 py-2.5 tabular-nums">{row.ordersCount}</td>
                       <td className="px-4 py-2.5 tabular-nums">{row.unitsSold}</td>
                       <td className="px-4 py-2.5 tabular-nums">
-                        {row.salesAmount.toLocaleString("fr-DZ")}
+                        {row.salesAmount.toLocaleString(numLocale)}
                       </td>
-                      <td className="px-4 py-2.5 tabular-nums">
-                        {fmtDzdPrice(row.estimatedCostDzd)}
-                      </td>
-                      <td className="px-4 py-2.5 font-bold text-success tabular-nums">
-                        {fmtDzdPrice(row.estimatedProfitDzd)}
-                      </td>
+                      {showProfit && (
+                        <>
+                          <td className="px-4 py-2.5 tabular-nums">
+                            {row.estimatedCostDzd !== null
+                              ? fmtDzdPrice(row.estimatedCostDzd)
+                              : "—"}
+                          </td>
+                          <td className="px-4 py-2.5 font-bold text-success tabular-nums">
+                            {row.estimatedProfitDzd !== null
+                              ? fmtDzdPrice(row.estimatedProfitDzd)
+                              : "—"}
+                          </td>
+                        </>
+                      )}
                     </tr>
                   ))}
                 </tbody>
@@ -903,9 +1151,11 @@ export function AdminOperationsPanel({
             <div key={`${row.category}-m`} className="space-y-1.5 p-3.5 text-xs">
               <div className="flex items-center justify-between gap-2">
                 <span className="font-bold">{localizeCategory(row.category, locale)}</span>
-                <span className="text-[11px] font-bold text-gold tabular-nums">
-                  {fmtDzdPrice(row.inventoryCostValueDzd)}
-                </span>
+                {showProfit && row.inventoryCostValueDzd !== null && (
+                  <span className="text-[11px] font-bold text-gold tabular-nums">
+                    {fmtDzdPrice(row.inventoryCostValueDzd)}
+                  </span>
+                )}
               </div>
               <div className="grid grid-cols-3 gap-1.5 text-[11px] text-muted-foreground tabular-nums">
                 <span>
@@ -931,7 +1181,7 @@ export function AdminOperationsPanel({
                 <th className="px-4 py-2.5 text-start">{t("modelsCol")}</th>
                 <th className="px-4 py-2.5 text-start">{t("totalUnitsCol")}</th>
                 <th className="px-4 py-2.5 text-start">{t("outOfStockCol")}</th>
-                <th className="px-4 py-2.5 text-start">{t("costValueCol")}</th>
+                {showProfit && <th className="px-4 py-2.5 text-start">{t("costValueCol")}</th>}
               </tr>
             </thead>
             <tbody className="divide-y">
@@ -943,9 +1193,13 @@ export function AdminOperationsPanel({
                   <td className="px-4 py-2.5 tabular-nums">{row.productsCount}</td>
                   <td className="px-4 py-2.5 tabular-nums">{row.totalUnits}</td>
                   <td className="px-4 py-2.5 tabular-nums">{row.outOfStockCount}</td>
-                  <td className="px-4 py-2.5 tabular-nums">
-                    {fmtDzdPrice(row.inventoryCostValueDzd)}
-                  </td>
+                  {showProfit && (
+                    <td className="px-4 py-2.5 tabular-nums">
+                      {row.inventoryCostValueDzd !== null
+                        ? fmtDzdPrice(row.inventoryCostValueDzd)
+                        : "—"}
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>
@@ -974,6 +1228,7 @@ export function AdminOperationsPanel({
               purchaseCostDzd: row.purchaseCostDzd,
             };
             const out = draft.stockQty <= 0;
+            const costValue = draft.purchaseCostDzd ?? 0;
             return (
               <div
                 key={row.code}
@@ -986,10 +1241,18 @@ export function AdminOperationsPanel({
                   <span dir="ltr" className="text-[10px] font-bold text-gold">
                     {row.code}
                   </span>
-                  <p className="truncate text-xs font-semibold">{row.name}</p>
+                  <p className="truncate text-xs font-semibold">
+                    {localizeProductName({ code: row.code, name: row.name }, locale)}
+                  </p>
                   <p className="text-[10px] text-muted-foreground">
-                    {t("salePriceLabel")}: {fmtDzdPrice(row.unitPriceDzd)} • {t("marginLabel")}:{" "}
-                    {fmtDzdPrice(row.unitPriceDzd - draft.purchaseCostDzd)}
+                    {t("salePriceLabel")}: {fmtDzdPrice(row.unitPriceDzd)}
+                    {showProfit && draft.purchaseCostDzd !== null && (
+                      <>
+                        {" "}
+                        • {t("marginLabel")}:{" "}
+                        {fmtDzdPrice(row.unitPriceDzd - draft.purchaseCostDzd)}
+                      </>
+                    )}
                   </p>
                 </div>
                 <div className="flex flex-wrap items-end gap-3">
@@ -1011,24 +1274,26 @@ export function AdminOperationsPanel({
                       className="mt-0.5 h-8 w-24 text-xs"
                     />
                   </div>
-                  <div>
-                    <Label className="text-[10px]">{t("purchaseCostLabel")}</Label>
-                    <Input
-                      type="number"
-                      min={0}
-                      value={draft.purchaseCostDzd}
-                      onChange={(e) =>
-                        setInvDrafts((prev) => ({
-                          ...prev,
-                          [row.code]: {
-                            ...draft,
-                            purchaseCostDzd: Math.max(0, Math.round(Number(e.target.value) || 0)),
-                          },
-                        }))
-                      }
-                      className="mt-0.5 h-8 w-28 text-xs"
-                    />
-                  </div>
+                  {showProfit && (
+                    <div>
+                      <Label className="text-[10px]">{t("purchaseCostLabel")}</Label>
+                      <Input
+                        type="number"
+                        min={0}
+                        value={costValue}
+                        onChange={(e) =>
+                          setInvDrafts((prev) => ({
+                            ...prev,
+                            [row.code]: {
+                              ...draft,
+                              purchaseCostDzd: Math.max(0, Math.round(Number(e.target.value) || 0)),
+                            },
+                          }))
+                        }
+                        className="mt-0.5 h-8 w-28 text-xs"
+                      />
+                    </div>
+                  )}
                   <Button
                     size="sm"
                     disabled={savingCode === row.code}
@@ -1040,7 +1305,7 @@ export function AdminOperationsPanel({
                           item: {
                             code: row.code,
                             stockQty: draft.stockQty,
-                            purchaseCostDzd: draft.purchaseCostDzd,
+                            purchaseCostDzd: showProfit ? costValue : 0,
                           },
                         },
                       });

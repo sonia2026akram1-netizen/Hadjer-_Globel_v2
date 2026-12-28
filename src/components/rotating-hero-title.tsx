@@ -1,14 +1,11 @@
 import { useEffect, useState } from "react";
 import { Pause, Play } from "lucide-react";
 import { cn } from "@/lib/utils";
-
-const titles = [
-  "أناقة منزلكِ وإطلالتكِ في مكان واحد",
-  "تشكيلة متكاملة من الأزياء، التجميل، والأواني",
-  "جودة مختارة وأسعار جملة تخدم تجارتكِ",
-];
+import { useLanguage } from "./language-provider";
 
 export function RotatingHeroTitle() {
+  const { t } = useLanguage();
+  const titles = [t("rotatingHero1"), t("rotatingHero2"), t("rotatingHero3")];
   const [active, setActive] = useState(0);
   const [playing, setPlaying] = useState(false);
 
@@ -24,7 +21,7 @@ export function RotatingHeroTitle() {
 
   useEffect(() => {
     if (!playing) return;
-    const timer = window.setInterval(() => setActive((index) => (index + 1) % titles.length), 3000);
+    const timer = window.setInterval(() => setActive((index) => (index + 1) % 3), 3000);
     return () => window.clearInterval(timer);
   }, [playing]);
 
@@ -33,7 +30,7 @@ export function RotatingHeroTitle() {
       <h1 className="grid text-[2.1rem] font-semibold leading-[1.4] tracking-tight text-ink sm:text-5xl lg:text-[3.1rem] lg:leading-[1.4]">
         {titles.map((title, index) => (
           <span
-            key={title}
+            key={index}
             aria-hidden={active !== index}
             className={cn(
               "col-start-1 row-start-1 transition-[opacity,transform] duration-700 ease-in-out motion-reduce:transition-none",
@@ -58,7 +55,7 @@ export function RotatingHeroTitle() {
           ) : (
             <Play className="size-3" aria-hidden="true" />
           )}
-          {playing ? "إيقاف تبديل العنوان" : "تشغيل تبديل العنوان"}
+          {playing ? t("rotatingHeroPause") : t("rotatingHeroPlay")}
         </button>
       </div>
     </>

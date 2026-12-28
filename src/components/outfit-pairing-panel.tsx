@@ -39,6 +39,24 @@ const COPY = {
     view: "View",
     error: "Could not suggest outfit pairings right now.",
   },
+  tr: {
+    title: "Yapay Zekâ Stilisti — Kombini Tamamla",
+    subtitle: "AVM mağazalarından uyumlu parça önerileri.",
+    cta: "Kombini Tamamla ✨",
+    loading: "Kombin hazırlanıyor...",
+    empty: "Bu ürün için henüz ek kombin önerisi yok.",
+    view: "İncele",
+    error: "Şu anda kombin önerileri getirilemedi.",
+  },
+  zh: {
+    title: "AI 搭配师 — 完善整体造型",
+    subtitle: "为您甄选商城各店相互呼应的搭配单品。",
+    cta: "智能搭配 ✨",
+    loading: "正在搭配中...",
+    empty: "暂无该商品的更多搭配建议。",
+    view: "查看",
+    error: "暂时无法生成搭配建议。",
+  },
 } as const;
 
 export function OutfitPairingPanel({

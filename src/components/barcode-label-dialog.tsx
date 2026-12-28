@@ -2,9 +2,70 @@ import { Download, LoaderCircle, Printer, QrCode, Tag } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { buildQrDataUrl, getCode128Bars, renderBarcodeLabelPng } from "@/lib/barcode";
-import { formatPrice, type Product } from "@/lib/catalog";
+import type { Product } from "@/lib/catalog";
+import { formatMarketPrice } from "@/lib/pricing";
+import { localizeProductName, type AppLocale } from "@/lib/translations";
+import { useLanguage } from "./language-provider";
 import { Button } from "./ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "./ui/dialog";
+
+type LabelCopy = {
+  title: string;
+  desc: string;
+  footer: string;
+  printBtn: string;
+  downloadBtn: string;
+  downloadedToast: (code: string) => string;
+  downloadError: string;
+};
+
+const LABEL_COPY: Record<AppLocale, LabelCopy> = {
+  ar: {
+    title: "ملصق الكود بار / QR للطباعة",
+    desc: "اطبع هذا الملصق أو حمّله كصورة وألصقه على السلعة لمسحه فوراً عبر الكاسة السريعة (POS).",
+    footer: "هاجر مول العالمي · جاهز للمسح بالكاسة السريعة POS",
+    printBtn: "🖨️ طباعة",
+    downloadBtn: "📥 تحميل كصورة",
+    downloadedToast: (code) => `تم تحميل ملصق الكود للموديل ${code}`,
+    downloadError: "تعذر تحميل صورة الملصق",
+  },
+  fr: {
+    title: "Étiquette Code-barres / QR à imprimer",
+    desc: "Imprimez cette étiquette ou téléchargez-la en image et collez-la sur l'article pour la scanner en caisse POS.",
+    footer: "Hadjer Global Mall · Prêt pour scan caisse POS",
+    printBtn: "🖨️ Imprimer",
+    downloadBtn: "📥 Télécharger l'image",
+    downloadedToast: (code) => `Étiquette du modèle ${code} téléchargée`,
+    downloadError: "Impossible de télécharger l'image de l'étiquette",
+  },
+  en: {
+    title: "Printable Barcode / QR Label",
+    desc: "Print this label or download it as an image and attach it to the item for instant scanning in Quick POS.",
+    footer: "Hadjer Global Mall · Ready for Quick POS scan",
+    printBtn: "🖨️ Print",
+    downloadBtn: "📥 Download Image",
+    downloadedToast: (code) => `Downloaded label for model ${code}`,
+    downloadError: "Could not download label image",
+  },
+  tr: {
+    title: "Yazdırılabilir Barkod / QR Etiketi",
+    desc: "Bu etiketi yazdırın veya görsel olarak indirip Hızlı POS kasasında anında okutmak için ürüne yapıştırın.",
+    footer: "Hadjer Global Mall · Hızlı POS taramasına hazır",
+    printBtn: "🖨️ Yazdır",
+    downloadBtn: "📥 Görsel İndir",
+    downloadedToast: (code) => `${code} modeli için etiket indirildi`,
+    downloadError: "Etiket görseli indirilemedi",
+  },
+  zh: {
+    title: "可打印条形码 / 二维码标签",
+    desc: "打印此标签或保存为图片贴在商品上，即可在快捷 POS 收银台立即扫码。",
+    footer: "Hadjer Global Mall · 支持快捷 POS 扫码",
+    printBtn: "🖨️ 打印",
+    downloadBtn: "📥 下载图片",
+    downloadedToast: (code) => `已下载型号 ${code} 的标签`,
+    downloadError: "无法下载标签图片",
+  },
+};
 
 export function Code128BarcodeSvg({
   code,
@@ -43,16 +104,19 @@ export function BarcodeLabelDialog({
   shopName?: string | undefined;
   onOpenChange: (open: boolean) => void;
 }) {
+  const { locale, dir, t } = useLanguage();
+  const copy = LABEL_COPY[locale] ?? LABEL_COPY.ar;
   const [qrDataUrl, setQrDataUrl] = useState<string>("");
   const [downloading, setDownloading] = useState(false);
 
-  const resolvedShopName = shopName?.trim() || "هاجر مول العالمي";
+  const resolvedShopName = shopName?.trim() || t("mallName");
   const effectivePrice = product
     ? product.sale_mode === "wholesale"
       ? (product.wholesale_price ?? product.unit_price)
       : (product.retail_price ?? product.unit_price)
     : 0;
-  const priceText = formatPrice(effectivePrice);
+  const priceText = formatMarketPrice(effectivePrice, "DZD", locale);
+  const displayProductName = product ? localizeProductName(product, locale) : "";
 
   useEffect(() => {
     if (!open || !product) {
@@ -82,9 +146,10 @@ export function BarcodeLabelDialog({
     try {
       const pngUrl = await renderBarcodeLabelPng({
         shopName: resolvedShopName,
-        productName: product.name,
+        productName: displayProductName,
         priceText,
         code: product.code,
+        locale,
         ...(qrDataUrl ? { qrDataUrl } : {}),
       });
       const link = document.createElement("a");
@@ -93,9 +158,9 @@ export function BarcodeLabelDialog({
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
-      toast.success(`تم تحميل ملصق الكود للموديل ${product.code}`);
+      toast.success(copy.downloadedToast(product.code));
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "تعذر تحميل صورة الملصق");
+      toast.error(err instanceof Error ? err.message : copy.downloadError);
     } finally {
       setDownloading(false);
     }
@@ -104,16 +169,16 @@ export function BarcodeLabelDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
-        dir="rtl"
+        dir={dir}
         className="w-[calc(100%-1rem)] max-w-md rounded-3xl border-gold/50 bg-background p-4 sm:p-6"
       >
-        <DialogHeader className="no-print text-right">
+        <DialogHeader className="no-print text-start">
           <DialogTitle className="flex items-center gap-2 text-lg font-extrabold text-ink">
             <Tag className="size-5 text-gold" />
-            ملصق الكود بار / QR للطباعة
+            {copy.title}
           </DialogTitle>
           <DialogDescription className="text-xs text-muted-foreground">
-            اطبع هذا الملصق أو حمّله كصورة وألصقه على السلعة لمسحه فوراً عبر الكاسة السريعة (POS).
+            {copy.desc}
           </DialogDescription>
         </DialogHeader>
 
@@ -129,7 +194,7 @@ export function BarcodeLabelDialog({
               </div>
 
               <div className="mt-3 text-center">
-                <h3 className="truncate text-base font-extrabold text-ink">{product.name}</h3>
+                <h3 className="truncate text-base font-extrabold text-ink">{displayProductName}</h3>
                 <div className="mt-2 inline-flex items-center rounded-full border border-gold bg-champagne/30 px-4 py-1 text-base font-black text-ink tabular-nums">
                   {priceText}
                 </div>
@@ -159,9 +224,7 @@ export function BarcodeLabelDialog({
                 </div>
               </div>
 
-              <p className="mt-2.5 text-center text-[10px] font-bold text-ink/60">
-                هاجر مول العالمي · جاهز للمسح بالكاسة السريعة POS
-              </p>
+              <p className="mt-2.5 text-center text-[10px] font-bold text-ink/60">{copy.footer}</p>
             </div>
 
             <div className="no-print grid grid-cols-2 gap-2.5">
@@ -170,7 +233,7 @@ export function BarcodeLabelDialog({
                 onClick={handlePrint}
                 className="h-11 rounded-full bg-ink text-xs font-extrabold text-champagne hover:bg-ink/90"
               >
-                <Printer className="size-4 text-gold" /> 🖨️ طباعة
+                <Printer className="size-4 text-gold" /> {copy.printBtn}
               </Button>
               <Button
                 type="button"
@@ -184,7 +247,7 @@ export function BarcodeLabelDialog({
                 ) : (
                   <Download className="size-4 text-gold" />
                 )}{" "}
-                📥 تحميل كصورة
+                {copy.downloadBtn}
               </Button>
             </div>
           </div>

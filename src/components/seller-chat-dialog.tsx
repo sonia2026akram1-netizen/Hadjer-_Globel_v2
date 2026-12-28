@@ -21,7 +21,7 @@ import {
 } from "@/lib/ai-chat.functions";
 import { formatPrice } from "@/lib/catalog";
 import {
-  CUSTOMER_QUICK_REPLIES,
+  CUSTOMER_QUICK_REPLIES_I18N,
   compressChatImageFile,
   formatChatTime,
   getOrCreateChatCustomerId,
@@ -34,6 +34,7 @@ import {
   type ChatProductContext,
   type ChatThread,
 } from "@/lib/chat";
+import type { AppLocale } from "@/lib/translations";
 import { getCustomerChatThread, sendCustomerChatMessage } from "@/lib/chat.functions";
 import {
   isSafeChatImageSrc,
@@ -56,6 +57,179 @@ import { Input } from "./ui/input";
 
 type AuthViewMode = "signup" | "signin" | "forgot";
 
+const CHAT_UI_COPY: Record<
+  AppLocale,
+  {
+    guestName: string;
+    defaultCustomer: string;
+    sendError: string;
+    imagePrepError: string;
+    confirmedOrderToast: string;
+    translateError: string;
+    defaultAssistantPrompt: string;
+    assistantError: string;
+    sentImageAlt: string;
+    translatedLabel: string;
+    translateBtn: string;
+    readLabel: string;
+    sentLabel: string;
+    zoomAria: string;
+    closeZoomAria: string;
+    zoomAlt: string;
+    aiBoxTitle: string;
+    closeBtn: string;
+    aiLoading: string;
+    askAiBtn: string;
+    attachedReadyAlt: string;
+    attachedHint: string;
+    removeImageAria: string;
+    pickImageAria: string;
+    sendPhotoAria: string;
+    sendPhotoTitle: string;
+  }
+> = {
+  ar: {
+    guestName: "زبون المول",
+    defaultCustomer: "زبون",
+    sendError: "تعذر إرسال الرسالة، حاول مجدداً",
+    imagePrepError: "تعذر تجهيز الصورة",
+    confirmedOrderToast: "تم تأكيد الطلب وإبلاغ البائع ✓",
+    translateError: "تعذر ترجمة الرسالة حالياً",
+    defaultAssistantPrompt: "أعطني ملخصاً عن هذا المنتج والتوصيل والسعر",
+    assistantError: "تعذر تشغيل المساعد الذكي حالياً",
+    sentImageAlt: "صورة مرسلة في المحادثة",
+    translatedLabel: "مترجمة",
+    translateBtn: "ترجمة",
+    readLabel: "تمت القراءة",
+    sentLabel: "تم الإرسال",
+    zoomAria: "معاينة الصورة",
+    closeZoomAria: "إغلاق المعاينة",
+    zoomAlt: "معاينة الصورة بالحجم الكامل",
+    aiBoxTitle: "رد المساعد الذكي للمول",
+    closeBtn: "إغلاق",
+    aiLoading: "جارٍ تجهيز الإجابة الفورية من بيانات المنتج...",
+    askAiBtn: "مساعد ذكي",
+    attachedReadyAlt: "صورة جاهزة للإرسال",
+    attachedHint: "صورة مرفقة — اضغط «إرسال» لإرسالها الآن",
+    removeImageAria: "إزالة الصورة",
+    pickImageAria: "اختيار صورة للإرسال",
+    sendPhotoAria: "إرسال صورة",
+    sendPhotoTitle: "إرسال صورة أو التقاط صورة",
+  },
+  fr: {
+    guestName: "Client du Mall",
+    defaultCustomer: "Client",
+    sendError: "Impossible d'envoyer le message, réessayez",
+    imagePrepError: "Impossible de préparer l'image",
+    confirmedOrderToast: "Commande confirmée et vendeur informé ✓",
+    translateError: "Impossible de traduire le message actuellement",
+    defaultAssistantPrompt: "Donne-moi un résumé de ce produit, de la livraison et du prix",
+    assistantError: "Assistant IA indisponible pour le moment",
+    sentImageAlt: "Image envoyée dans la discussion",
+    translatedLabel: "Traduite",
+    translateBtn: "Traduire",
+    readLabel: "Lu",
+    sentLabel: "Envoyé",
+    zoomAria: "Aperçu de l'image",
+    closeZoomAria: "Fermer l'aperçu",
+    zoomAlt: "Image en taille réelle",
+    aiBoxTitle: "Réponse de l'assistant IA",
+    closeBtn: "Fermer",
+    aiLoading: "Préparation de la réponse à partir des détails du produit...",
+    askAiBtn: "Assistant IA",
+    attachedReadyAlt: "Image prête à envoyer",
+    attachedHint: "Image jointe — appuyez sur « Envoyer » maintenant",
+    removeImageAria: "Retirer l'image",
+    pickImageAria: "Choisir une image à envoyer",
+    sendPhotoAria: "Envoyer une photo",
+    sendPhotoTitle: "Envoyer ou prendre une photo",
+  },
+  en: {
+    guestName: "Mall Customer",
+    defaultCustomer: "Customer",
+    sendError: "Could not send message, please try again",
+    imagePrepError: "Could not prepare image",
+    confirmedOrderToast: "Order confirmed and seller notified ✓",
+    translateError: "Could not translate message right now",
+    defaultAssistantPrompt: "Give me a quick summary of this product, delivery, and price",
+    assistantError: "AI assistant unavailable right now",
+    sentImageAlt: "Image sent in chat",
+    translatedLabel: "Translated",
+    translateBtn: "Translate",
+    readLabel: "Read",
+    sentLabel: "Sent",
+    zoomAria: "Image preview",
+    closeZoomAria: "Close preview",
+    zoomAlt: "Full size image preview",
+    aiBoxTitle: "Mall AI Assistant Reply",
+    closeBtn: "Close",
+    aiLoading: "Preparing instant answer from product details...",
+    askAiBtn: "AI Assistant",
+    attachedReadyAlt: "Image ready to send",
+    attachedHint: "Image attached — tap Send now",
+    removeImageAria: "Remove image",
+    pickImageAria: "Choose an image to send",
+    sendPhotoAria: "Send photo",
+    sendPhotoTitle: "Send or take a photo",
+  },
+  tr: {
+    guestName: "AVM Müşterisi",
+    defaultCustomer: "Müşteri",
+    sendError: "Mesaj gönderilemedi, lütfen tekrar deneyin",
+    imagePrepError: "Görsel hazırlanamadı",
+    confirmedOrderToast: "Sipariş onaylandı ve satıcı bilgilendirildi ✓",
+    translateError: "Mesaj şu anda çevrilemedi",
+    defaultAssistantPrompt: "Bu ürün, teslimat ve fiyat hakkında özet bilgi ver",
+    assistantError: "Yapay zekâ asistanı şu anda kullanılamıyor",
+    sentImageAlt: "Sohbette gönderilen görsel",
+    translatedLabel: "Çevrildi",
+    translateBtn: "Çevir",
+    readLabel: "Okundu",
+    sentLabel: "Gönderildi",
+    zoomAria: "Görsel önizleme",
+    closeZoomAria: "Önizlemeyi kapat",
+    zoomAlt: "Tam boyutlu görsel önizleme",
+    aiBoxTitle: "Yapay Zekâ Asistanı Yanıtı",
+    closeBtn: "Kapat",
+    aiLoading: "Ürün bilgilerinden anında yanıt hazırlanıyor...",
+    askAiBtn: "Akıllı Asistan",
+    attachedReadyAlt: "Gönderilmeye hazır görsel",
+    attachedHint: "Görsel eklendi — göndermek için «Gönder»e dokunun",
+    removeImageAria: "Görseli kaldır",
+    pickImageAria: "Göndermek için görsel seç",
+    sendPhotoAria: "Fotoğraf gönder",
+    sendPhotoTitle: "Fotoğraf gönder veya çek",
+  },
+  zh: {
+    guestName: "商城顾客",
+    defaultCustomer: "顾客",
+    sendError: "消息发送失败，请重试",
+    imagePrepError: "图片准备失败",
+    confirmedOrderToast: "订单已确认并通知卖家 ✓",
+    translateError: "暂时无法翻译此消息",
+    defaultAssistantPrompt: "请简述这款商品、配送方式与价格信息",
+    assistantError: "智能助手暂时无法使用",
+    sentImageAlt: "聊天中发送的图片",
+    translatedLabel: "已翻译",
+    translateBtn: "翻译",
+    readLabel: "已读",
+    sentLabel: "已发送",
+    zoomAria: "图片预览",
+    closeZoomAria: "关闭预览",
+    zoomAlt: "完整尺寸图片预览",
+    aiBoxTitle: "商城智能助手回复",
+    closeBtn: "关闭",
+    aiLoading: "正在根据商品信息生成即时回复...",
+    askAiBtn: "智能助手",
+    attachedReadyAlt: "准备发送的图片",
+    attachedHint: "已添加图片 — 点击“发送”立即发出",
+    removeImageAria: "移除图片",
+    pickImageAria: "选择要发送的图片",
+    sendPhotoAria: "发送图片",
+    sendPhotoTitle: "发送或拍摄照片",
+  },
+};
+
 export function SellerChatDialog({
   open,
   onOpenChange,
@@ -70,6 +244,7 @@ export function SellerChatDialog({
   product?: ChatProductContext | null;
 }) {
   const { locale, dir, t } = useLanguage();
+  const chatCopy = CHAT_UI_COPY[locale];
   const { user, customerName, loading: authLoading, configured, signOut } = useCustomerAuth();
   const queryClient = useQueryClient();
   const getThreadFn = useServerFn(getCustomerChatThread);
@@ -81,9 +256,8 @@ export function SellerChatDialog({
   const [localCustomerName, setLocalCustomerName] = useState("");
   const effectiveCustomerId = configured ? (user?.id ?? "guest") : localCustomerId;
   const customerDefaultName = configured
-    ? customerName.trim() || (locale === "ar" ? "زبون" : locale === "fr" ? "Client" : "Customer")
-    : localCustomerName.trim() ||
-      (locale === "ar" ? "زبون المول" : locale === "fr" ? "Client" : "Customer");
+    ? customerName.trim() || chatCopy.defaultCustomer
+    : localCustomerName.trim() || chatCopy.guestName;
 
   // Chat state
   const [draft, setDraft] = useState("");
@@ -267,7 +441,7 @@ export function SellerChatDialog({
       }
       setDraft(variables.text);
       setPendingImage(variables.imageDataUrl ?? null);
-      toast.error(err instanceof Error ? err.message : "تعذر إرسال الرسالة، حاول مجدداً");
+      toast.error(err instanceof Error ? err.message : chatCopy.sendError);
     },
   });
 
@@ -281,17 +455,17 @@ export function SellerChatDialog({
 
   const handleFileSelected = async (file: File | undefined) => {
     if (!file) return;
-    const validationError = validateChatImageFile(file);
+    const validationError = validateChatImageFile(file, locale);
     if (validationError) {
       toast.error(validationError);
       return;
     }
     setPreparingImage(true);
     try {
-      const compressed = await compressChatImageFile(file, 960);
+      const compressed = await compressChatImageFile(file, 960, locale);
       setPendingImage(compressed);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "تعذر تجهيز الصورة");
+      toast.error(err instanceof Error ? err.message : chatCopy.imagePrepError);
     } finally {
       setPreparingImage(false);
     }
@@ -312,10 +486,18 @@ export function SellerChatDialog({
       prev.includes(invoice.orderRef) ? prev : [...prev, invoice.orderRef],
     );
     const total = invoice.quantity * invoice.unitPrice + (invoice.shippingCost ?? 0);
-    handleSend(
-      `✓ تم تأكيد الطلب رقم #${invoice.orderRef} — ${invoice.productName} (الكمية: ${invoice.quantity}) بمبلغ إجمالي ${formatPrice(total)}. يرجى الشحن.`,
-    );
-    toast.success(`تم تأكيد الطلب #${invoice.orderRef} وإبلاغ البائع`);
+    const confirmMsg =
+      locale === "fr"
+        ? `✓ Commande confirmée #${invoice.orderRef} — ${invoice.productName} (Qté : ${invoice.quantity}) Total : ${formatPrice(total)}. Merci d'expédier.`
+        : locale === "en"
+          ? `✓ Order confirmed #${invoice.orderRef} — ${invoice.productName} (Qty: ${invoice.quantity}) Total: ${formatPrice(total)}. Please ship.`
+          : locale === "tr"
+            ? `✓ Sipariş onaylandı #${invoice.orderRef} — ${invoice.productName} (Adet: ${invoice.quantity}) Toplam: ${formatPrice(total)}. Lütfen kargolayın.`
+            : locale === "zh"
+              ? `✓ 订单已确认 #${invoice.orderRef} — ${invoice.productName}（数量：${invoice.quantity}）总额：${formatPrice(total)}，请安排发货。`
+              : `✓ تم تأكيد الطلب رقم #${invoice.orderRef} — ${invoice.productName} (الكمية: ${invoice.quantity}) بمبلغ إجمالي ${formatPrice(total)}. يرجى الشحن.`;
+    handleSend(confirmMsg);
+    toast.success(`${chatCopy.confirmedOrderToast} (#${invoice.orderRef})`);
   };
 
   const handleSubmitMessage = (event: FormEvent) => {
@@ -330,14 +512,14 @@ export function SellerChatDialog({
       const res = await translateFn({ data: { text, targetLocale: locale } });
       setTranslatedByMsgId((prev) => ({ ...prev, [msgId]: res.translatedText }));
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "تعذر ترجمة الرسالة حالياً");
+      toast.error(err instanceof Error ? err.message : chatCopy.translateError);
     } finally {
       setTranslatingMsgId(null);
     }
   };
 
   const handleAskBuyerAssistant = async (overrideQuestion?: string) => {
-    const q = (overrideQuestion ?? draft).trim() || "أعطني ملخصاً عن هذا المنتج والتوصيل والسعر";
+    const q = (overrideQuestion ?? draft).trim() || chatCopy.defaultAssistantPrompt;
     if (assistantLoading) return;
     setAssistantLoading(true);
     setAssistantReply(null);
@@ -354,7 +536,7 @@ export function SellerChatDialog({
       });
       setAssistantReply(res);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "تعذر تشغيل المساعد الذكي حالياً");
+      toast.error(err instanceof Error ? err.message : chatCopy.assistantError);
     } finally {
       setAssistantLoading(false);
     }
@@ -411,7 +593,7 @@ export function SellerChatDialog({
   const confirmedRefsInStream = useMemo(() => {
     const set = new Set<string>(confirmedInvoiceRefs);
     for (const msg of messages) {
-      if (msg.senderRole === "customer" && msg.text.includes("تم تأكيد الطلب رقم #")) {
+      if (msg.senderRole === "customer" && msg.text.startsWith("✓")) {
         const match = /#([A-Za-z0-9-]+)/.exec(msg.text);
         if (match?.[1]) set.add(match[1]);
       }
@@ -771,7 +953,7 @@ export function SellerChatDialog({
                             >
                               <img
                                 src={safeImg}
-                                alt="صورة مرسلة في المحادثة"
+                                alt={chatCopy.sentImageAlt}
                                 className="max-h-52 w-full rounded-xl object-cover transition hover:opacity-95"
                               />
                             </button>
@@ -787,7 +969,7 @@ export function SellerChatDialog({
                         </div>
                       )}
                       <span className="mt-1 flex items-center gap-1.5 px-1 text-[10px] text-muted-foreground tabular-nums">
-                        <span>{formatChatTime(msg.createdAt)}</span>
+                        <span>{formatChatTime(msg.createdAt, locale)}</span>
                         {!isCustomer && msg.text && !invoice && (
                           <button
                             type="button"
@@ -800,13 +982,17 @@ export function SellerChatDialog({
                             ) : (
                               <Languages className="size-3" />
                             )}
-                            <span>{translatedByMsgId[msg.id] ? "مترجمة" : "ترجمة"}</span>
+                            <span>
+                              {translatedByMsgId[msg.id]
+                                ? chatCopy.translatedLabel
+                                : chatCopy.translateBtn}
+                            </span>
                           </button>
                         )}
                         {isCustomer && (
                           <CheckCheck
                             data-testid="message-read-receipt"
-                            aria-label={isReadBySeller ? "تمت القراءة" : "تم الإرسال"}
+                            aria-label={isReadBySeller ? chatCopy.readLabel : chatCopy.sentLabel}
                             className={cn(
                               "size-3.5",
                               isReadBySeller ? "text-sky-500" : "text-muted-foreground/70",
@@ -825,13 +1011,13 @@ export function SellerChatDialog({
             {zoomImageUrl && (
               <div
                 role="dialog"
-                aria-label="معاينة الصورة"
+                aria-label={chatCopy.zoomAria}
                 onClick={() => setZoomImageUrl(null)}
                 className="absolute inset-0 z-50 flex items-center justify-center bg-black/85 p-4"
               >
                 <button
                   type="button"
-                  aria-label="إغلاق المعاينة"
+                  aria-label={chatCopy.closeZoomAria}
                   onClick={() => setZoomImageUrl(null)}
                   className="absolute start-3 top-3 grid size-9 place-items-center rounded-full bg-white/15 text-white hover:bg-white/25"
                 >
@@ -839,7 +1025,7 @@ export function SellerChatDialog({
                 </button>
                 <img
                   src={zoomImageUrl}
-                  alt="معاينة الصورة بالحجم الكامل"
+                  alt={chatCopy.zoomAlt}
                   className="max-h-[85%] max-w-full rounded-2xl object-contain"
                   onClick={(e) => e.stopPropagation()}
                 />
@@ -856,12 +1042,12 @@ export function SellerChatDialog({
                   <div className="flex items-center justify-between gap-2">
                     <p className="flex items-center gap-1.5 text-[11px] font-extrabold text-ink">
                       <Sparkles className="size-3.5 text-gold" />
-                      <span>رد المساعد الذكي للمول</span>
+                      <span>{chatCopy.aiBoxTitle}</span>
                     </p>
                     <button
                       type="button"
                       onClick={() => setAssistantReply(null)}
-                      aria-label="إغلاق"
+                      aria-label={chatCopy.closeBtn}
                       className="grid size-5 place-items-center rounded-full bg-ink/10 text-ink hover:bg-ink/20"
                     >
                       <X className="size-3" />
@@ -870,7 +1056,7 @@ export function SellerChatDialog({
                   {assistantLoading ? (
                     <p className="mt-1.5 flex items-center gap-1.5 text-[11px] text-muted-foreground">
                       <LoaderCircle className="size-3.5 animate-spin text-gold" />
-                      <span>جارٍ تجهيز الإجابة الفورية من بيانات المنتج...</span>
+                      <span>{chatCopy.aiLoading}</span>
                     </p>
                   ) : (
                     assistantReply && (
@@ -911,11 +1097,11 @@ export function SellerChatDialog({
                   ) : (
                     <Sparkles className="size-3.5 text-gold" />
                   )}
-                  <span>مساعد ذكي</span>
+                  <span>{chatCopy.askAiBtn}</span>
                 </button>
 
                 <div className="grid grid-cols-2 gap-1.5">
-                  {CUSTOMER_QUICK_REPLIES.map((replyText) => (
+                  {CUSTOMER_QUICK_REPLIES_I18N[locale].map((replyText) => (
                     <button
                       key={replyText}
                       type="button"
@@ -932,15 +1118,15 @@ export function SellerChatDialog({
                 <div className="flex items-center gap-2.5 rounded-2xl border border-gold/40 bg-champagne/20 p-2">
                   <img
                     src={pendingImage}
-                    alt="صورة جاهزة للإرسال"
+                    alt={chatCopy.attachedReadyAlt}
                     className="size-14 shrink-0 rounded-xl border border-gold/35 object-cover"
                   />
                   <p className="min-w-0 flex-1 text-[11px] font-bold text-ink">
-                    صورة مرفقة — اضغط «إرسال» لإرسالها الآن
+                    {chatCopy.attachedHint}
                   </p>
                   <button
                     type="button"
-                    aria-label="إزالة الصورة"
+                    aria-label={chatCopy.removeImageAria}
                     onClick={() => setPendingImage(null)}
                     className="grid size-7 shrink-0 place-items-center rounded-full bg-ink/10 text-ink hover:bg-ink/20"
                   >
@@ -954,7 +1140,7 @@ export function SellerChatDialog({
                 type="file"
                 accept="image/*"
                 className="sr-only"
-                aria-label="اختيار صورة للإرسال"
+                aria-label={chatCopy.pickImageAria}
                 onChange={(e) => {
                   void handleFileSelected(e.target.files?.[0]);
                   e.target.value = "";
@@ -966,8 +1152,8 @@ export function SellerChatDialog({
                   type="button"
                   disabled={preparingImage || sendMutation.isPending}
                   onClick={() => fileInputRef.current?.click()}
-                  aria-label="إرسال صورة"
-                  title="إرسال صورة أو التقاط صورة"
+                  aria-label={chatCopy.sendPhotoAria}
+                  title={chatCopy.sendPhotoTitle}
                   className="grid size-10 shrink-0 place-items-center rounded-full border-2 border-gold/55 bg-champagne/25 text-ink transition hover:bg-champagne/50 active:scale-95 disabled:opacity-50 sm:size-11"
                 >
                   {preparingImage ? (

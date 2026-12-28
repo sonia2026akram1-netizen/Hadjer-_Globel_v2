@@ -18,7 +18,6 @@ import {
   loginOwnerSession,
   loginStaffAccount,
   logoutCommerceSession,
-  setupInitialAdminPassword,
 } from "@/lib/commerce.functions";
 import type { AdminAuthStatus, PublicSessionInfo } from "@/lib/commerce-shared";
 import type { Product } from "@/lib/catalog";
@@ -46,8 +45,6 @@ function AdminPage() {
   const { locale, dir, t } = useLanguage();
   const [loginMode, setLoginMode] = useState<"mall_owner" | "shop">("mall_owner");
   const [password, setPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] = useState("");
-  const [setupError, setSetupError] = useState("");
   const [username, setUsername] = useState("");
   const [staffPassword, setStaffPassword] = useState("");
   const [session, setSession] = useState<PublicSessionInfo | null>(null);
@@ -58,7 +55,6 @@ function AdminPage() {
 
   const statusFn = useServerFn(getAdminAuthStatus);
   const previewEnterFn = useServerFn(enterPreviewMallOwnerSession);
-  const setupFn = useServerFn(setupInitialAdminPassword);
   const ownerLoginFn = useServerFn(loginOwnerSession);
   const staffLoginFn = useServerFn(loginStaffAccount);
   const logoutFn = useServerFn(logoutCommerceSession);
@@ -114,18 +110,6 @@ function AdminPage() {
     },
   });
 
-  const setupMutation = useMutation({
-    mutationFn: setupFn,
-    onSuccess: (res) => {
-      setAuthStatus(res.status);
-      setSession(res.session);
-      setProducts([]);
-      setPassword("");
-      setConfirmPassword("");
-      setSetupError("");
-    },
-  });
-
   const ownerLogin = useMutation({
     mutationFn: ownerLoginFn,
     onSuccess: (res) => {
@@ -145,37 +129,7 @@ function AdminPage() {
   });
 
   const isPreviewBypass = authStatus?.previewBypassEnabled === true;
-  const needsFirstRunSetup =
-    authStatus !== null &&
-    !isPreviewBypass &&
-    !authStatus.envPasswordConfigured &&
-    !authStatus.passwordClaimed;
-
-  const submitSetup = (event: FormEvent) => {
-    event.preventDefault();
-    setSetupError("");
-    if (password.trim().length < 8) {
-      setSetupError(
-        locale === "fr"
-          ? "Le mot de passe doit contenir au moins 8 caractères"
-          : locale === "en"
-            ? "Admin password must be at least 8 characters"
-            : "كلمة سر الإدارة يجب أن تكون 8 أحرف على الأقل",
-      );
-      return;
-    }
-    if (password !== confirmPassword) {
-      setSetupError(
-        locale === "fr"
-          ? "Les mots de passe ne correspondent pas"
-          : locale === "en"
-            ? "Passwords do not match"
-            : "كلمتا السر غير متطابقتين",
-      );
-      return;
-    }
-    setupMutation.mutate({ data: { password } });
-  };
+  const isEnvPasswordLocked = !isPreviewBypass && authStatus?.envPasswordConfigured !== true;
 
   const submitOwner = (event: FormEvent) => {
     event.preventDefault();
@@ -195,7 +149,6 @@ function AdminPage() {
     setSession(null);
     setProducts([]);
     setPassword("");
-    setConfirmPassword("");
     setStaffPassword("");
   };
 
@@ -313,73 +266,35 @@ function AdminPage() {
                   )}
                 </Button>
               </div>
-            ) : needsFirstRunSetup ? (
-              <form onSubmit={submitSetup} className="mt-6 space-y-4">
-                <div className="rounded-xl bg-muted/50 p-3 text-[11px] leading-5 text-muted-foreground">
-                  {t("setupAdminPasswordHint")}
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="setup-admin-password">{t("newAdminPasswordLabel")}</Label>
-                  <div className="relative">
-                    <KeyRound className="absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-                    <Input
-                      id="setup-admin-password"
-                      type="password"
-                      required
-                      minLength={8}
-                      autoComplete="new-password"
-                      dir="ltr"
-                      value={password}
-                      onChange={(event) => setPassword(event.target.value)}
-                      className="h-12 ps-10 text-start"
-                      placeholder="••••••••"
-                    />
-                  </div>
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="setup-admin-password-confirm">{t("confirmPasswordLabel")}</Label>
-                  <div className="relative">
-                    <KeyRound className="absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-                    <Input
-                      id="setup-admin-password-confirm"
-                      type="password"
-                      required
-                      minLength={8}
-                      autoComplete="new-password"
-                      dir="ltr"
-                      value={confirmPassword}
-                      onChange={(event) => setConfirmPassword(event.target.value)}
-                      className="h-12 ps-10 text-start"
-                      placeholder="••••••••"
-                    />
-                  </div>
-                </div>
-                {(setupError || setupMutation.isError) && (
-                  <p
-                    role="alert"
-                    className="rounded-xl bg-destructive/10 p-3 text-xs leading-5 text-destructive"
-                  >
-                    {setupError ||
-                      (setupMutation.error instanceof Error
-                        ? setupMutation.error.message
-                        : t("savePasswordAndEnter"))}
-                  </p>
-                )}
-                <Button
-                  type="submit"
-                  size="lg"
-                  disabled={setupMutation.isPending}
-                  className="h-12 w-full rounded-full bg-ink text-ink-foreground"
-                >
-                  {setupMutation.isPending ? (
-                    <>
-                      <LoaderCircle className="animate-spin" /> {t("enteringLoader")}
-                    </>
-                  ) : (
-                    t("savePasswordAndEnter")
-                  )}
-                </Button>
-              </form>
+            ) : isEnvPasswordLocked ? (
+              <div
+                role="alert"
+                data-testid="admin-env-locked"
+                className="mt-6 space-y-3 rounded-2xl border border-destructive/40 bg-destructive/10 p-4 text-center"
+              >
+                <p className="text-sm font-bold text-destructive">
+                  {locale === "fr"
+                    ? "Accès verrouillé"
+                    : locale === "en"
+                      ? "Admin access locked"
+                      : locale === "tr"
+                        ? "Yönetici girişi kilitli"
+                        : locale === "zh"
+                          ? "管理员登录已锁定"
+                          : "الدخول مغلق"}
+                </p>
+                <p className="text-xs leading-6 text-foreground">
+                  {locale === "fr"
+                    ? "Le mot de passe administrateur doit être défini uniquement dans les variables d'environnement du serveur (ADMIN_PANEL ou ADMIN_PANEL_PASSWORD)."
+                    : locale === "en"
+                      ? "Admin password must be configured exclusively via server environment variables (ADMIN_PANEL or ADMIN_PANEL_PASSWORD). UI setup is disabled."
+                      : locale === "tr"
+                        ? "Yönetici şifresi yalnızca sunucu ortam değişkenlerinden (ADMIN_PANEL veya ADMIN_PANEL_PASSWORD) ayarlanmalıdır. Arayüzden şifre belirleme kapalıdır."
+                        : locale === "zh"
+                          ? "正式环境中管理员密码仅支持通过服务器环境变量（ADMIN_PANEL 或 ADMIN_PANEL_PASSWORD）配置，已禁用从页面设置密码。"
+                          : "تعيين كلمة سر المدير من الواجهة معطل في النسخة المنشورة. يجب ضبطها من متغيرات البيئة فقط (ADMIN_PANEL أو ADMIN_PANEL_PASSWORD)، ويبقى الدخول مغلقاً حتى يتم ضبطها."}
+                </p>
+              </div>
             ) : (
               <form onSubmit={submitOwner} className="mt-6 space-y-4">
                 <div className="space-y-2">

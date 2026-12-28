@@ -30,13 +30,12 @@ import {
   type MallPavilionKey,
 } from "@/lib/mall";
 import {
-  CUSTOMS_INCLUDED_TEXT,
-  CUSTOMS_NOTICE_TEXT,
-  INTERNATIONAL_PAYMENT_NOTICE,
   evaluateOrderShipping,
   formatShippingAmount,
   getAvailableCountriesForPavilions,
   getCountryInfo,
+  getCustomsNoticeText,
+  getInternationalPaymentNotice,
   getRouteDisplayLabel,
   isInternationalPavilion,
 } from "@/lib/shipping";
@@ -107,6 +106,34 @@ const QUICK_VIEW_COPY = {
     deliveryToPrefix: "Delivery to",
     deliverySummaryChoose: "Choose delivery country for pricing",
     deliveryTapHint: "Change",
+  },
+  tr: {
+    shareAria: "Ürün bağlantısını paylaş",
+    shareTitle: "Bu modeli paylaş",
+    shareText: "Hadjer Global Mall'da bu modeli inceleyin",
+    whatsapp: "WhatsApp",
+    messenger: "Facebook / Messenger",
+    copyLink: "Bağlantıyı kopyala",
+    copied: "Kopyalandı!",
+    copiedToast: "Ürün bağlantısı kopyalandı",
+    copyFailedToast: "Bağlantı kopyalanamadı",
+    deliveryToPrefix: "Teslimat:",
+    deliverySummaryChoose: "Fiyat ve süre için teslimat ülkesini seçin",
+    deliveryTapHint: "Değiştir",
+  },
+  zh: {
+    shareAria: "分享商品链接",
+    shareTitle: "分享此款式",
+    shareText: "快来看看 Hadjer Global Mall 的这款商品",
+    whatsapp: "WhatsApp",
+    messenger: "Facebook / Messenger",
+    copyLink: "复制链接",
+    copied: "已复制！",
+    copiedToast: "商品链接已复制",
+    copyFailedToast: "无法复制链接，请手动复制",
+    deliveryToPrefix: "配送至",
+    deliverySummaryChoose: "选择配送国家以查看运费与时效",
+    deliveryTapHint: "更改",
   },
 } as const;
 
@@ -189,7 +216,7 @@ export function QuickView({ product, onClose }: { product: Product | null; onClo
   const travelerAllowed = Boolean(evaluation?.travelerDeliveryAllowed);
   const routeLabel =
     destinationCountry && routeAvailable
-      ? getRouteDisplayLabel(originPavilion, destinationCountry)
+      ? getRouteDisplayLabel(originPavilion, destinationCountry, locale)
       : "";
   const baseLineUnitPrice = getLineUnitPrice(product, mode);
   const currencyPiecePrice = getProductCurrencyPrice(product, product.unit_price, marketCurrency);
@@ -626,7 +653,7 @@ export function QuickView({ product, onClose }: { product: Product | null; onClo
                     {evaluation?.hasCrossBorder && (
                       <div className="flex items-start gap-2 rounded-xl border border-gold/45 bg-ink p-2.5 text-[10px] leading-4 text-champagne">
                         <CreditCard className="mt-0.5 size-3.5 shrink-0 text-gold" />
-                        <span>{INTERNATIONAL_PAYMENT_NOTICE}</span>
+                        <span>{getInternationalPaymentNotice(locale)}</span>
                       </div>
                     )}
                     {showCustomsNotice && evaluation && (
@@ -636,9 +663,7 @@ export function QuickView({ product, onClose }: { product: Product | null; onClo
                         ) : (
                           <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-gold" />
                         )}
-                        <span>
-                          {evaluation.customsIncluded ? CUSTOMS_INCLUDED_TEXT : CUSTOMS_NOTICE_TEXT}
-                        </span>
+                        <span>{getCustomsNoticeText(evaluation.customsIncluded, locale)}</span>
                       </div>
                     )}
                   </div>
@@ -660,7 +685,7 @@ export function QuickView({ product, onClose }: { product: Product | null; onClo
                     {t("kgUnit")})
                   </p>
                   <p className="text-xl font-extrabold leading-tight tabular-nums text-ink sm:text-2xl">
-                    {formatMarketPrice(totalAmount, marketCurrency)}
+                    {formatMarketPrice(totalAmount, marketCurrency, locale)}
                   </p>
                 </div>
 

@@ -1,7 +1,18 @@
 import "./lib/error-capture";
 
+import { ensureMallOwnerInitialized } from "./lib/commerce-repository.server";
 import { consumeLastCapturedError, isAbortError } from "./lib/error-capture";
 import { renderErrorPage } from "./lib/error-page";
+
+let bootInitStarted = false;
+function triggerBootInitOnce() {
+  if (bootInitStarted) return;
+  bootInitStarted = true;
+  void ensureMallOwnerInitialized().catch((err) => {
+    bootInitStarted = false;
+    console.error("[Server Boot] ensureMallOwnerInitialized failed:", err);
+  });
+}
 
 type ServerEntry = {
   fetch: (request: Request, env: unknown, ctx: unknown) => Promise<Response> | Response;
@@ -58,6 +69,7 @@ function isH3SwallowedErrorBody(body: string): boolean {
 export default {
   async fetch(request: Request, env: unknown, ctx: unknown) {
     try {
+      triggerBootInitOnce();
       const handler = await getServerEntry();
       const response = await handler.fetch(request, env, ctx);
       return await normalizeCatastrophicSsrResponse(response, request);

@@ -59,17 +59,81 @@ const INSIGHTS_JSON_SCHEMA = {
   required: ["executiveSummary", "restockAlerts", "pricingAndBundleTips", "actionChecklist"],
 };
 
+const AI_ADVISOR_LANG: Record<"ar" | "fr" | "en" | "tr" | "zh", string> = {
+  ar: "clear, professional Arabic",
+  fr: "clear, professional French",
+  en: "clear, professional English",
+  tr: "clear, professional Turkish",
+  zh: "clear, professional Simplified Chinese",
+};
+
+const AI_ADVISOR_ERR: Record<
+  "ar" | "fr" | "en" | "tr" | "zh",
+  {
+    insightsEmpty: string;
+    insightsParse: string;
+    cartNotFound: string;
+    cartEmpty: string;
+    cartParse: string;
+    trendsEmpty: string;
+  }
+> = {
+  ar: {
+    insightsEmpty: "لم يتمكن Gemini من تحليل تقارير المتجر حالياً. يرجى المحاولة مجدداً.",
+    insightsParse: "استلمنا استجابة غير متوقعة من مستشار الأعمال الذكي.",
+    cartNotFound: "السلة المتروكة غير موجودة أو لا تتبع لهذا المحل.",
+    cartEmpty: "تعذر صياغة رسالة الاسترجاع حالياً.",
+    cartParse: "استلمنا استجابة غير متوقعة من خدمة صياغة الرسائل.",
+    trendsEmpty: "لم يتمكن Gemini من جلب اتجاهات السوق حالياً. يرجى المحاولة لاحقاً.",
+  },
+  fr: {
+    insightsEmpty: "Gemini n'a pas pu analyser les rapports pour le moment. Veuillez réessayer.",
+    insightsParse: "Réponse inattendue du conseiller IA.",
+    cartNotFound: "Panier abandonné introuvable pour cette boutique.",
+    cartEmpty: "Impossible de rédiger le message de relance.",
+    cartParse: "Réponse inattendue du service de messagerie.",
+    trendsEmpty: "Gemini n'a pas pu récupérer les tendances du marché pour le moment.",
+  },
+  en: {
+    insightsEmpty: "Gemini could not analyze store reports right now. Please try again.",
+    insightsParse: "Received an unexpected response from the AI business advisor.",
+    cartNotFound: "Abandoned cart not found or does not belong to this shop.",
+    cartEmpty: "Could not draft the recovery message right now.",
+    cartParse: "Received an unexpected response from the message drafting service.",
+    trendsEmpty: "Gemini could not fetch market trends right now. Please try again later.",
+  },
+  tr: {
+    insightsEmpty: "Gemini şu anda mağaza raporlarını analiz edemedi. Lütfen tekrar deneyin.",
+    insightsParse: "Akıllı iş danışmanından beklenmeyen bir yanıt alındı.",
+    cartNotFound: "Terk edilen sepet bulunamadı veya bu mağazaya ait değil.",
+    cartEmpty: "Kurtarma mesajı şu anda oluşturulamadı.",
+    cartParse: "Mesaj oluşturma servisinden beklenmeyen bir yanıt alındı.",
+    trendsEmpty: "Gemini şu anda pazar trendlerini getiremedi. Lütfen daha sonra tekrar deneyin.",
+  },
+  zh: {
+    insightsEmpty: "Gemini 暂时无法分析店铺报表，请稍后重试。",
+    insightsParse: "智能经营顾问返回了意外响应。",
+    cartNotFound: "未找到该弃单或该弃单不属于此店铺。",
+    cartEmpty: "暂时无法生成召回消息。",
+    cartParse: "消息生成服务返回了意外响应。",
+    trendsEmpty: "Gemini 暂时无法获取市场趋势，请稍后重试。",
+  },
+};
+
 export const generateBusinessInsightsWithGemini = createServerFn({ method: "POST" })
   .inputValidator((data) =>
     z
       .object({
         token: tokenSchema,
-        locale: z.enum(["ar", "fr", "en", "tr"]).optional(),
+        locale: z.enum(["ar", "fr", "en", "tr", "zh"]).optional(),
       })
       .parse(data),
   )
   .handler(async ({ data }): Promise<BusinessInsightsResult> => {
-    const { shopId } = assertShopSession(data.token, ["shop_manager"]);
+    const locale = data.locale ?? "ar";
+    const errCopy = AI_ADVISOR_ERR[locale];
+    const targetLang = AI_ADVISOR_LANG[locale];
+    const { shopId } = await assertShopSession(data.token, ["shop_owner"]);
     const products = await fetchAdminProducts(shopId);
     const report = buildAnalyticsReport(products, shopId);
     const orders = listTrackingRecords(shopId);
@@ -127,7 +191,7 @@ export const generateBusinessInsightsWithGemini = createServerFn({ method: "POST
     const ai = getGeminiClient();
     const systemInstruction = [
       "You are an expert e-commerce business, pricing, and inventory advisor for a merchant inside 'Hadjer Global Mall' (هاجر مول العالمي).",
-      "Analyze the real aggregated store snapshot provided below and produce actionable insights strictly in clear, professional Arabic.",
+      `Analyze the real aggregated store snapshot provided below and produce all JSON text fields (executiveSummary, restockAlerts.reason, pricingAndBundleTips, actionChecklist) strictly in ${targetLang}.`,
       "Ground every figure, product code, and claim in the provided JSON — never invent sales numbers or fake products.",
       "If orders or sales are still low/zero, focus constructively on inventory readiness, margin optimization, abandoned cart recovery, and catalog bundles.",
       "Only cite exact product codes present in lowOrOutStockHighMargin or topMarginAvailable.",
@@ -150,14 +214,14 @@ export const generateBusinessInsightsWithGemini = createServerFn({ method: "POST
 
     const rawText = interaction.output_text?.trim();
     if (!rawText) {
-      throw new Error("لم يتمكن Gemini من تحليل تقارير المتجر حالياً. يرجى المحاولة مجدداً.");
+      throw new Error(errCopy.insightsEmpty);
     }
 
     let parsed: Record<string, unknown>;
     try {
       parsed = JSON.parse(rawText) as Record<string, unknown>;
     } catch {
-      throw new Error("استلمنا استجابة غير متوقعة من مستشار الأعمال الذكي.");
+      throw new Error(errCopy.insightsParse);
     }
 
     const rawAlerts = Array.isArray(parsed.restockAlerts) ? parsed.restockAlerts : [];
@@ -214,15 +278,19 @@ const cartDraftInputSchema = z.object({
   token: tokenSchema,
   cartId: z.string().trim().min(1).max(128),
   offerHint: z.string().trim().max(160).optional(),
+  locale: z.enum(["ar", "fr", "en", "tr", "zh"]).optional(),
 });
 
 export const draftAbandonedCartMessageWithGemini = createServerFn({ method: "POST" })
   .inputValidator((data) => cartDraftInputSchema.parse(data))
   .handler(async ({ data }): Promise<{ message: string }> => {
-    const { shopId } = assertShopSession(data.token, ["shop_manager"]);
+    const locale = data.locale ?? "ar";
+    const errCopy = AI_ADVISOR_ERR[locale];
+    const targetLang = AI_ADVISOR_LANG[locale];
+    const { shopId } = await assertShopSession(data.token, ["shop_owner", "shop_manager"]);
     const cart = listAbandonedCarts(shopId).find((entry) => entry.id === data.cartId);
     if (!cart) {
-      throw new Error("السلة المتروكة غير موجودة أو لا تتبع لهذا المحل.");
+      throw new Error(errCopy.cartNotFound);
     }
 
     // Do NOT pass the customer's phone number to Gemini (privacy minimization)
@@ -241,7 +309,7 @@ export const draftAbandonedCartMessageWithGemini = createServerFn({ method: "POS
 
     const ai = getGeminiClient();
     const systemInstruction = [
-      "You write a short, polite, warm Arabic WhatsApp follow-up message for a merchant in 'Hadjer Global Mall' (هاجر مول العالمي) to recover an abandoned shopping cart.",
+      `You write a short, polite, warm WhatsApp follow-up message in ${targetLang} for a merchant in 'Hadjer Global Mall' (هاجر مول العالمي) to recover an abandoned shopping cart.`,
       "Be friendly and non-pushy, mention the exact product names from the cart, offer help with sizing or delivery, and keep it under 6 lines with tasteful emojis.",
       "Never invent fake discounts unless explicitly provided in offerNote.",
     ].join(" ");
@@ -269,7 +337,7 @@ export const draftAbandonedCartMessageWithGemini = createServerFn({ method: "POS
 
     const rawText = interaction.output_text?.trim();
     if (!rawText) {
-      throw new Error("تعذر صياغة رسالة الاسترجاع حالياً.");
+      throw new Error(errCopy.cartEmpty);
     }
     try {
       const parsed = JSON.parse(rawText) as { message?: unknown };
@@ -277,7 +345,7 @@ export const draftAbandonedCartMessageWithGemini = createServerFn({ method: "POS
       if (!message) throw new Error("Empty message");
       return { message };
     } catch {
-      throw new Error("استلمنا استجابة غير متوقعة من خدمة صياغة الرسائل.");
+      throw new Error(errCopy.cartParse);
     }
   });
 
@@ -298,12 +366,15 @@ export const analyzeMarketTrendsWithGemini = createServerFn({ method: "POST" })
       .object({
         token: tokenSchema,
         topic: z.string().trim().max(160).optional(),
-        locale: z.enum(["ar", "fr", "en", "tr"]).optional(),
+        locale: z.enum(["ar", "fr", "en", "tr", "zh"]).optional(),
       })
       .parse(data),
   )
   .handler(async ({ data }): Promise<MarketTrendsResult> => {
-    const { shopId } = assertShopSession(data.token, ["shop_manager"]);
+    const locale = data.locale ?? "ar";
+    const errCopy = AI_ADVISOR_ERR[locale];
+    const targetLang = AI_ADVISOR_LANG[locale];
+    const { shopId } = await assertShopSession(data.token, ["shop_owner", "shop_manager"]);
     const products = await fetchAdminProducts(shopId);
     const categories = Array.from(new Set(products.map((p) => p.category))).slice(0, 4);
     const sampleNames = products
@@ -311,22 +382,37 @@ export const analyzeMarketTrendsWithGemini = createServerFn({ method: "POST" })
       .slice(0, 6)
       .map((p) => p.name);
 
-    const searchTopic =
-      data.topic?.trim() ||
-      (categories.includes("clothing")
-        ? "أحدث صيحات الملابس والأزياء وأسعارها في الجزائر"
-        : "أحدث اتجاهات التجارة الإلكترونية وأسعار المنتجات في الجزائر");
+    const defaultTopic =
+      locale === "fr"
+        ? categories.includes("clothing")
+          ? "dernières tendances mode et prix en Algérie"
+          : "dernières tendances e-commerce et prix produits en Algérie"
+        : locale === "en"
+          ? categories.includes("clothing")
+            ? "latest fashion trends and approximate prices in Algeria"
+            : "latest e-commerce product trends and prices in Algeria"
+          : locale === "tr"
+            ? categories.includes("clothing")
+              ? "Cezayir ve bölge pazarında son moda trendleri ve fiyatları"
+              : "güncel e-ticaret ürün trendleri ve fiyatları"
+            : locale === "zh"
+              ? categories.includes("clothing")
+                ? "最新时尚服饰趋势与市场价格区间"
+                : "最新电商热销品趋势与价格区间"
+              : categories.includes("clothing")
+                ? "أحدث صيحات الملابس والأزياء وأسعارها في الجزائر"
+                : "أحدث اتجاهات التجارة الإلكترونية وأسعار المنتجات في الجزائر";
+
+    const searchTopic = data.topic?.trim() || defaultTopic;
 
     const prompt = [
-      `أبحث عن أحدث اتجاهات الموضة والطلب والأسعار التقريبية في السوق الجزائري والمغاربي حول: "${searchTopic}".`,
-      sampleNames.length > 0
-        ? `أمثلة من منتجات المحل الحالية للمقارنة: ${sampleNames.join("، ")}.`
-        : "",
-      "قدّم تقريراً عملياً وموجزاً باللغة العربية يتضمن:",
-      "1) أبرز الموديلات أو الألوان أو الخامات الرائجة حالياً.",
-      "2) نطاقات الأسعار الشائعة في السوق (إن توفرت في نتائج البحث مع ذكر المصدر بوضوح دون اختلاق أرقام).",
-      "3) 3 توصيات عملية لتسعير أو توسيع تشكيلة المحل.",
-      "اكتب بنقاط واضحة بدون حشو.",
+      `Search for the latest fashion/product demand trends and approximate market price ranges for: "${searchTopic}".`,
+      sampleNames.length > 0 ? `Current store items for reference: ${sampleNames.join(", ")}.` : "",
+      `Provide a concise, practical report strictly in ${targetLang} covering:`,
+      "1) Top trending styles, colors, or materials right now.",
+      "2) Typical market price ranges found in search results (cite sources without inventing prices).",
+      "3) 3 practical recommendations to price or expand the store assortment.",
+      "Write clearly with concise bullet points.",
     ]
       .filter(Boolean)
       .join("\n");
@@ -335,8 +421,7 @@ export const analyzeMarketTrendsWithGemini = createServerFn({ method: "POST" })
     const interaction = await withGeminiRetry(() =>
       ai.interactions.create({
         model: DEFAULT_GEMINI_MODEL,
-        system_instruction:
-          "You are a live retail market analyst for merchants in 'Hadjer Global Mall' (هاجر مول العالمي). Use Google Search results to report real, current market trends and approximate pricing ranges in Arabic. Never invent fake prices or ungrounded citations.",
+        system_instruction: `You are a live retail market analyst for merchants in 'Hadjer Global Mall' (هاجر مول العالمي). Use Google Search results to report real, current market trends and approximate pricing ranges strictly in ${targetLang}. Never invent fake prices or ungrounded citations.`,
         input: prompt,
         tools: [{ type: "google_search" }],
         store: false,
@@ -345,7 +430,7 @@ export const analyzeMarketTrendsWithGemini = createServerFn({ method: "POST" })
 
     const report = interaction.output_text?.trim();
     if (!report) {
-      throw new Error("لم يتمكن Gemini من جلب اتجاهات السوق حالياً. يرجى المحاولة لاحقاً.");
+      throw new Error(errCopy.trendsEmpty);
     }
 
     const sourcesByUrl = new Map<string, MarketTrendSource>();

@@ -4,9 +4,250 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { suggestPhotoStudioPresetWithGemini } from "@/lib/ai-marketing.functions";
 import { canvasToCompressedFile, formatBytesCompact } from "@/lib/image-compress";
+import type { AppLocale } from "@/lib/translations";
 import { cn } from "@/lib/utils";
+import { useLanguage } from "./language-provider";
 import { Button } from "./ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "./ui/dialog";
+
+type StudioCopy = {
+  externalCorsError: string;
+  loginRequiredAi: string;
+  canvasReadError: string;
+  aiAppliedToast: string;
+  aiError: string;
+  savedInfoPrefix: string;
+  exportError: string;
+  title: string;
+  descWithName: (name: string) => string;
+  descDefault: string;
+  emptyStateHint: string;
+  chooseDevicePhotoBtn: string;
+  uploadOtherPhotoBtn: string;
+  resetBtn: string;
+  aiDirectorTitle: string;
+  aiDirectorDesc: string;
+  autoAdjustBtn: string;
+  chooseBgLabel: string;
+  brightnessLabel: string;
+  shadowLabel: string;
+  contrastLabel: string;
+  scaleLabel: string;
+  goldFrameBtn: string;
+  blendWhiteBtn: string;
+  corsBanner: string;
+  savingBtn: string;
+  savePrimaryBtn: string;
+  cancelBtn: string;
+};
+
+const STUDIO_COPY: Record<AppLocale, StudioCopy> = {
+  ar: {
+    externalCorsError:
+      "تعذر تعديل هذه الصورة الخارجية مباشرة بسبب حماية المصدر. اختر صورة من جهازك لإكمال التحسين.",
+    loginRequiredAi: "يرجى تسجيل الدخول إلى لوحة التاجر لاستخدام التحليل الذكي.",
+    canvasReadError: "تعذر قراءة الصورة للتحليل",
+    aiAppliedToast: "تم تطبيق أفضل إضاءة وخلفية مقترحة بواسطة Gemini",
+    aiError: "تعذر تحليل إضاءة الصورة حالياً",
+    savedInfoPrefix: "استوديو:",
+    exportError: "تعذر تصدير الصورة الحالية. يرجى اختيار الصورة مباشرة من جهازك ثم إعادة المحاولة.",
+    title: "استوديو الخلفيات الذكي لتصوير السلعة",
+    descWithName: (name) =>
+      `اختر خلفية احترافية لمنتج «${name}» واضبط الإضاءة والظل لحفظها كصورة رئيسية.`,
+    descDefault: "اختر خلفية احترافية واضبط الإضاءة والظل لحفظها كصورة رئيسية للموديل.",
+    emptyStateHint: "اختر صورة من جهازك أو من صور الموديل لتبدأ التحسين",
+    chooseDevicePhotoBtn: "اختيار صورة من الجهاز",
+    uploadOtherPhotoBtn: "رفع صورة أخرى من الجهاز",
+    resetBtn: "إعادة الضبط",
+    aiDirectorTitle: "مخرج تصوير ذكي بـ Gemini",
+    aiDirectorDesc: "يحلل ألوان المنتج ويختار الخلفية والإضاءة الأنسب تلقائياً.",
+    autoAdjustBtn: "ضبط تلقائي",
+    chooseBgLabel: "اختر الخلفية الاحترافية",
+    brightnessLabel: "الإضاءة",
+    shadowLabel: "الظل حول المنتج",
+    contrastLabel: "تباين الصورة",
+    scaleLabel: "حجم المنتج داخل الإطار",
+    goldFrameBtn: "إطار ذهبي أنيق",
+    blendWhiteBtn: "دمج الخلفية البيضاء تلقائياً",
+    corsBanner:
+      "الصورة الحالية من رابط خارجي محمي؛ اضغط «رفع صورة أخرى من الجهاز» لحفظ النسخة المحسّنة.",
+    savingBtn: "جاري الحفظ...",
+    savePrimaryBtn: "حفظ كصورة رئيسية للموديل",
+    cancelBtn: "إلغاء",
+  },
+  fr: {
+    externalCorsError:
+      "Impossible d'éditer cette image externe en raison des restrictions CORS. Choisissez une photo depuis votre appareil.",
+    loginRequiredAi: "Veuillez vous connecter au tableau marchand pour utiliser l'IA.",
+    canvasReadError: "Impossible de lire l'image pour l'analyse",
+    aiAppliedToast: "Éclairage et arrière-plan optimaux appliqués par Gemini",
+    aiError: "Impossible d'analyser l'éclairage de l'image pour le moment",
+    savedInfoPrefix: "Studio :",
+    exportError:
+      "Impossible d'exporter cette image. Veuillez sélectionner la photo depuis votre appareil et réessayer.",
+    title: "Studio Photo & Arrière-plans IA",
+    descWithName: (name) =>
+      `Choisissez un décor professionnel pour « ${name} » et ajustez lumière et ombre pour l'enregistrer en photo principale.`,
+    descDefault:
+      "Choisissez un décor professionnel et ajustez lumière et ombre pour l'enregistrer en photo principale.",
+    emptyStateHint: "Choisissez une photo de votre appareil ou du modèle pour commencer",
+    chooseDevicePhotoBtn: "Choisir depuis l'appareil",
+    uploadOtherPhotoBtn: "Importer une autre photo",
+    resetBtn: "Réinitialiser",
+    aiDirectorTitle: "Directeur photo IA Gemini",
+    aiDirectorDesc: "Analyse les couleurs du produit et choisit le meilleur décor automatiquement.",
+    autoAdjustBtn: "Réglage auto",
+    chooseBgLabel: "Choisir un arrière-plan pro",
+    brightnessLabel: "Luminosité",
+    shadowLabel: "Ombre portée",
+    contrastLabel: "Contraste",
+    scaleLabel: "Taille du produit",
+    goldFrameBtn: "Cadre doré élégant",
+    blendWhiteBtn: "Fusionner le fond blanc auto",
+    corsBanner:
+      "L'image actuelle provient d'un lien externe protégé ; cliquez sur « Importer une autre photo » pour enregistrer.",
+    savingBtn: "Enregistrement...",
+    savePrimaryBtn: "Enregistrer comme photo principale",
+    cancelBtn: "Annuler",
+  },
+  en: {
+    externalCorsError:
+      "Could not edit this external image due to source CORS protection. Choose a photo from your device instead.",
+    loginRequiredAi: "Please sign in to the merchant panel to use AI suggestions.",
+    canvasReadError: "Could not read image for analysis",
+    aiAppliedToast: "Applied Gemini's recommended studio lighting & backdrop",
+    aiError: "Could not analyze image lighting right now",
+    savedInfoPrefix: "Studio:",
+    exportError:
+      "Could not export the current image. Please select the photo directly from your device and retry.",
+    title: "AI Product Photo Studio",
+    descWithName: (name) =>
+      `Pick a luxury backdrop for «${name}» and tune lighting and shadow to save as the primary photo.`,
+    descDefault:
+      "Pick a luxury backdrop and tune lighting and shadow to save as the model's primary photo.",
+    emptyStateHint: "Choose a photo from your device or the model gallery to start enhancing",
+    chooseDevicePhotoBtn: "Choose Photo from Device",
+    uploadOtherPhotoBtn: "Upload Another Photo",
+    resetBtn: "Reset",
+    aiDirectorTitle: "Gemini AI Art Director",
+    aiDirectorDesc: "Analyzes product colors and automatically picks the ideal backdrop & light.",
+    autoAdjustBtn: "Auto Adjust",
+    chooseBgLabel: "Choose Pro Backdrop",
+    brightnessLabel: "Brightness",
+    shadowLabel: "Drop Shadow",
+    contrastLabel: "Contrast",
+    scaleLabel: "Product Scale",
+    goldFrameBtn: "Elegant Gold Frame",
+    blendWhiteBtn: "Auto-blend White Background",
+    corsBanner:
+      "The current photo is from a protected external link; click «Upload Another Photo» to save the enhanced version.",
+    savingBtn: "Saving...",
+    savePrimaryBtn: "Save as Primary Model Photo",
+    cancelBtn: "Cancel",
+  },
+  tr: {
+    externalCorsError:
+      "Kaynak koruması nedeniyle bu harici görsel doğrudan düzenlenemedi. Cihazınızdan bir fotoğraf seçin.",
+    loginRequiredAi: "Yapay zekâ analizini kullanmak için satıcı paneline giriş yapın.",
+    canvasReadError: "Analiz için görsel okunamadı",
+    aiAppliedToast: "Gemini tarafından önerilen en iyi ışık ve arka plan uygulandı",
+    aiError: "Görsel ışığı şu anda analiz edilemiyor",
+    savedInfoPrefix: "Stüdyo:",
+    exportError:
+      "Mevcut görsel dışa aktarılamadı. Lütfen fotoğrafı doğrudan cihazınızdan seçip tekrar deneyin.",
+    title: "Akıllı Ürün Fotoğraf Stüdyosu",
+    descWithName: (name) =>
+      `«${name}» için profesyonel bir arka plan seçin, ışık ve gölgeyi ayarlayıp ana görsel olarak kaydedin.`,
+    descDefault:
+      "Profesyonel bir arka plan seçip ışık ve gölgeyi ayarlayarak modelin ana görseli olarak kaydedin.",
+    emptyStateHint:
+      "İyileştirmeye başlamak için cihazınızdan veya model galerisinden fotoğraf seçin",
+    chooseDevicePhotoBtn: "Cihazdan Fotoğraf Seç",
+    uploadOtherPhotoBtn: "Cihazdan Başka Fotoğraf Yükle",
+    resetBtn: "Sıfırla",
+    aiDirectorTitle: "Gemini Akıllı Stüdyo Yönetmeni",
+    aiDirectorDesc: "Ürün renklerini analiz edip en uygun arka plan ve ışığı otomatik seçer.",
+    autoAdjustBtn: "Otomatik Ayar",
+    chooseBgLabel: "Profesyonel Arka Plan Seç",
+    brightnessLabel: "Parlaklık",
+    shadowLabel: "Ürün Gölgesi",
+    contrastLabel: "Kontrast",
+    scaleLabel: "Çerçeve İçi Ürün Boyutu",
+    goldFrameBtn: "Şık Altın Çerçeve",
+    blendWhiteBtn: "Beyaz Arka Planı Otomatik Karıştır",
+    corsBanner:
+      "Mevcut görsel korumalı harici bağlantıdan geliyor; kaydetmek için «Cihazdan Başka Fotoğraf Yükle»ye tıklayın.",
+    savingBtn: "Kaydediliyor...",
+    savePrimaryBtn: "Modelin Ana Görseli Olarak Kaydet",
+    cancelBtn: "İptal",
+  },
+  zh: {
+    externalCorsError: "由于外部来源保护限制，无法直接编辑此图片。请从您的设备选择照片继续优化。",
+    loginRequiredAi: "请先登录商家面板以使用智能分析。",
+    canvasReadError: "无法读取图片进行分析",
+    aiAppliedToast: "已应用 Gemini 推荐的最佳布光与背景",
+    aiError: "暂时无法分析图片光线",
+    savedInfoPrefix: "影棚：",
+    exportError: "无法导出当前图片，请直接从设备选择照片后重试。",
+    title: "智能商品摄影背景影棚",
+    descWithName: (name) => `为商品 «${name}» 选择专业背景并调节光线与阴影，保存为主图。`,
+    descDefault: "选择专业背景并调节光线与阴影，将其保存为型号主图。",
+    emptyStateHint: "从设备或型号图片中选择一张照片开始美化",
+    chooseDevicePhotoBtn: "从设备选择照片",
+    uploadOtherPhotoBtn: "从设备上传其他照片",
+    resetBtn: "重置",
+    aiDirectorTitle: "Gemini 智能摄影指导",
+    aiDirectorDesc: "分析商品色彩并自动匹配最合适的背景与灯光。",
+    autoAdjustBtn: "自动调节",
+    chooseBgLabel: "选择专业背景",
+    brightnessLabel: "亮度",
+    shadowLabel: "商品阴影",
+    contrastLabel: "对比度",
+    scaleLabel: "画框内商品大小",
+    goldFrameBtn: "典雅金色边框",
+    blendWhiteBtn: "自动融合白色背景",
+    corsBanner: "当前图片来自受保护的外部链接；请点击「从设备上传其他照片」以保存优化版。",
+    savingBtn: "正在保存...",
+    savePrimaryBtn: "保存为型号主图",
+    cancelBtn: "取消",
+  },
+};
+
+const PRESET_I18N: Record<
+  AppLocale,
+  Record<StudioPresetId, { label: string; subtitle: string }>
+> = {
+  ar: {
+    marble: { label: "خلفية رخامية فخمة", subtitle: "رخام عاجي بعروق ذهبية" },
+    beige: { label: "خلفية استوديو بيج ناعم", subtitle: "إضاءة استوديو دافئة ناعمة" },
+    boutique: { label: "خلفية ديكور بوتيك عصري", subtitle: "قوس معماري ومنصة حجرية" },
+    royal_gold: { label: "خلفية ذهبية ملكية", subtitle: "أسود فحمي مع توهج ذهبي" },
+  },
+  fr: {
+    marble: { label: "Marbre de luxe", subtitle: "Marbre ivoire veiné or" },
+    beige: { label: "Studio beige doux", subtitle: "Lumière studio chaude et douce" },
+    boutique: { label: "Décor boutique moderne", subtitle: "Arche architecturale et socle pierre" },
+    royal_gold: { label: "Or royal", subtitle: "Noir charbon & halo doré" },
+  },
+  en: {
+    marble: { label: "Luxury Marble", subtitle: "Ivory marble with gold veins" },
+    beige: { label: "Soft Beige Studio", subtitle: "Warm diffused studio lighting" },
+    boutique: { label: "Modern Boutique", subtitle: "Architectural arch & stone plinth" },
+    royal_gold: { label: "Royal Gold", subtitle: "Charcoal black with golden glow" },
+  },
+  tr: {
+    marble: { label: "Lüks Mermer Fon", subtitle: "Altın damarlı fildişi mermer" },
+    beige: { label: "Yumuşak Bej Stüdyo", subtitle: "Sıcak ve yumuşak stüdyo ışığı" },
+    boutique: { label: "Modern Butik Dekoru", subtitle: "Mimari kemer ve taş kaide" },
+    royal_gold: { label: "Kraliyet Altını Fon", subtitle: "Kömür siyahı ve altın ışıltı" },
+  },
+  zh: {
+    marble: { label: "奢华大理石背景", subtitle: "象牙白大理石金纹" },
+    beige: { label: "柔光米白影棚", subtitle: "温暖柔和影棚布光" },
+    boutique: { label: "现代精品店布景", subtitle: "建筑拱门与石材底座" },
+    royal_gold: { label: "皇家黑金背景", subtitle: "曜石黑配金色光晕" },
+  },
+};
 
 export type StudioPresetId = "marble" | "beige" | "boutique" | "royal_gold";
 
@@ -462,6 +703,9 @@ export function ProductPhotoStudioDialog({
   token?: string | undefined;
   onSave: (file: File, info: string) => void;
 }) {
+  const { locale, dir } = useLanguage();
+  const copy = STUDIO_COPY[locale] ?? STUDIO_COPY.ar;
+  const presetLabels = PRESET_I18N[locale] ?? PRESET_I18N.ar;
   const suggestStudioFn = useServerFn(suggestPhotoStudioPresetWithGemini);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const localFileInputRef = useRef<HTMLInputElement | null>(null);
@@ -534,9 +778,7 @@ export function ProductPhotoStudioDialog({
       }
       setLoadedImage(null);
       setLoadingImage(false);
-      setLoadError(
-        "تعذر تعديل هذه الصورة الخارجية مباشرة بسبب حماية المصدر. اختر صورة من جهازك لإكمال التحسين.",
-      );
+      setLoadError(copy.externalCorsError);
     };
     img.src = activeSrc;
 
@@ -673,7 +915,7 @@ export function ProductPhotoStudioDialog({
   const handleAiSuggestPreset = async () => {
     if (!loadedImage || aiSuggesting) return;
     if (!token) {
-      toast.error("يرجى تسجيل الدخول إلى لوحة التاجر لاستخدام التحليل الذكي.");
+      toast.error(copy.loginRequiredAi);
       return;
     }
     setAiSuggesting(true);
@@ -687,7 +929,7 @@ export function ProductPhotoStudioDialog({
       tmp.width = Math.max(1, Math.round(iw * ratio));
       tmp.height = Math.max(1, Math.round(ih * ratio));
       const tCtx = tmp.getContext("2d");
-      if (!tCtx) throw new Error("تعذر قراءة الصورة للتحليل");
+      if (!tCtx) throw new Error(copy.canvasReadError);
       tCtx.drawImage(loadedImage, 0, 0, tmp.width, tmp.height);
       const imageDataUrl = tmp.toDataURL("image/jpeg", 0.8);
 
@@ -695,6 +937,7 @@ export function ProductPhotoStudioDialog({
         data: {
           token,
           imageDataUrl,
+          locale,
           ...(productName ? { productName } : {}),
         },
       });
@@ -705,9 +948,9 @@ export function ProductPhotoStudioDialog({
       setGoldFrame(advice.goldFrame);
       setBlendWhiteBg(advice.blendWhiteBg);
       setAiTip(advice.tip);
-      toast.success("تم تطبيق أفضل إضاءة وخلفية مقترحة بواسطة Gemini");
+      toast.success(copy.aiAppliedToast);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "تعذر تحليل إضاءة الصورة حالياً");
+      toast.error(err instanceof Error ? err.message : copy.aiError);
     } finally {
       setAiSuggesting(false);
     }
@@ -720,13 +963,11 @@ export function ProductPhotoStudioDialog({
     setLoadError("");
     try {
       const file = await canvasToCompressedFile(canvas, "studio-product", 0.88);
-      const label = activePreset.label;
-      onSave(file, `استوديو: ${label} • ${formatBytesCompact(file.size)}`);
+      const label = presetLabels[activePreset.id].label;
+      onSave(file, `${copy.savedInfoPrefix} ${label} • ${formatBytesCompact(file.size)}`);
       onOpenChange(false);
     } catch {
-      setLoadError(
-        "تعذر تصدير الصورة الحالية. يرجى اختيار الصورة مباشرة من جهازك ثم إعادة المحاولة.",
-      );
+      setLoadError(copy.exportError);
     } finally {
       setSaving(false);
     }
@@ -735,18 +976,16 @@ export function ProductPhotoStudioDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
-        dir="rtl"
+        dir={dir}
         className="max-h-[92dvh] max-w-3xl overflow-y-auto border-gold/45 bg-background p-4 sm:p-6"
       >
-        <DialogHeader className="text-right">
+        <DialogHeader className="text-start">
           <DialogTitle className="flex items-center gap-2 text-lg font-bold text-ink">
             <Sparkles className="size-5 text-gold" />
-            استوديو الخلفيات الذكي لتصوير السلعة
+            {copy.title}
           </DialogTitle>
           <DialogDescription className="text-xs text-muted-foreground">
-            {productName
-              ? `اختر خلفية احترافية لمنتج «${productName}» واضبط الإضاءة والظل لحفظها كصورة رئيسية.`
-              : "اختر خلفية احترافية واضبط الإضاءة والظل لحفظها كصورة رئيسية للموديل."}
+            {productName ? copy.descWithName(productName) : copy.descDefault}
           </DialogDescription>
         </DialogHeader>
 
@@ -767,16 +1006,14 @@ export function ProductPhotoStudioDialog({
               )}
               {!loadingImage && !loadedImage && (
                 <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-ink/55 p-4 text-center text-champagne">
-                  <p className="max-w-xs text-xs font-medium">
-                    {loadError || "اختر صورة من جهازك أو من صور الموديل لتبدأ التحسين"}
-                  </p>
+                  <p className="max-w-xs text-xs font-medium">{loadError || copy.emptyStateHint}</p>
                   <Button
                     type="button"
                     size="sm"
                     onClick={() => localFileInputRef.current?.click()}
                     className="rounded-full border border-gold/60 bg-gold text-ink hover:bg-gold/90"
                   >
-                    <ImagePlus className="size-4" /> اختيار صورة من الجهاز
+                    <ImagePlus className="size-4" /> {copy.chooseDevicePhotoBtn}
                   </Button>
                 </div>
               )}
@@ -817,7 +1054,7 @@ export function ProductPhotoStudioDialog({
                 onClick={() => localFileInputRef.current?.click()}
                 className="rounded-full border-gold/45 text-xs hover:bg-champagne/25"
               >
-                <ImagePlus className="size-3.5 text-gold" /> رفع صورة أخرى من الجهاز
+                <ImagePlus className="size-3.5 text-gold" /> {copy.uploadOtherPhotoBtn}
               </Button>
               <Button
                 type="button"
@@ -826,7 +1063,7 @@ export function ProductPhotoStudioDialog({
                 onClick={handleReset}
                 className="rounded-full text-xs text-muted-foreground"
               >
-                <RotateCcw className="size-3.5" /> إعادة الضبط
+                <RotateCcw className="size-3.5" /> {copy.resetBtn}
               </Button>
               <input
                 ref={localFileInputRef}
@@ -849,10 +1086,10 @@ export function ProductPhotoStudioDialog({
                   <div className="min-w-0">
                     <p className="flex items-center gap-1.5 text-xs font-extrabold text-ink">
                       <Sparkles className="size-3.5 text-gold" />
-                      <span>مخرج تصوير ذكي بـ Gemini</span>
+                      <span>{copy.aiDirectorTitle}</span>
                     </p>
                     <p className="mt-0.5 text-[10px] text-muted-foreground">
-                      يحلل ألوان المنتج ويختار الخلفية والإضاءة الأنسب تلقائياً.
+                      {copy.aiDirectorDesc}
                     </p>
                   </div>
                   <Button
@@ -868,7 +1105,7 @@ export function ProductPhotoStudioDialog({
                     ) : (
                       <Sparkles className="size-3.5 text-gold" />
                     )}
-                    <span>ضبط تلقائي</span>
+                    <span>{copy.autoAdjustBtn}</span>
                   </Button>
                 </div>
                 {aiTip && (
@@ -883,10 +1120,11 @@ export function ProductPhotoStudioDialog({
             )}
 
             <div className="space-y-2">
-              <p className="text-xs font-bold text-ink">اختر الخلفية الاحترافية</p>
+              <p className="text-xs font-bold text-ink">{copy.chooseBgLabel}</p>
               <div className="grid grid-cols-2 gap-2">
                 {STUDIO_PRESETS.map((item) => {
                   const active = item.id === preset;
+                  const localized = presetLabels[item.id];
                   return (
                     <button
                       key={item.id}
@@ -894,7 +1132,7 @@ export function ProductPhotoStudioDialog({
                       aria-pressed={active}
                       onClick={() => setPreset(item.id)}
                       className={cn(
-                        "flex items-center gap-2.5 rounded-xl border p-2.5 text-right transition",
+                        "flex items-center gap-2.5 rounded-xl border p-2.5 text-start transition",
                         active
                           ? "border-gold bg-ink text-champagne shadow-sm"
                           : "border-border bg-card hover:border-gold/55",
@@ -905,14 +1143,16 @@ export function ProductPhotoStudioDialog({
                         style={{ background: item.swatch }}
                       />
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate text-[11px] font-bold">{item.label}</span>
+                        <span className="block truncate text-[11px] font-bold">
+                          {localized.label}
+                        </span>
                         <span
                           className={cn(
                             "block truncate text-[10px]",
                             active ? "text-champagne/75" : "text-muted-foreground",
                           )}
                         >
-                          {item.subtitle}
+                          {localized.subtitle}
                         </span>
                       </span>
                       {active && <Check className="size-3.5 shrink-0 text-gold" />}
@@ -926,7 +1166,7 @@ export function ProductPhotoStudioDialog({
               <label className="block space-y-1.5">
                 <span className="flex items-center justify-between text-xs font-medium">
                   <span className="inline-flex items-center gap-1.5">
-                    <Sun className="size-3.5 text-gold" /> الإضاءة
+                    <Sun className="size-3.5 text-gold" /> {copy.brightnessLabel}
                   </span>
                   <span className="font-bold text-gold tabular-nums">{brightness}%</span>
                 </span>
@@ -943,7 +1183,7 @@ export function ProductPhotoStudioDialog({
               <label className="block space-y-1.5">
                 <span className="flex items-center justify-between text-xs font-medium">
                   <span className="inline-flex items-center gap-1.5">
-                    <Layers className="size-3.5 text-gold" /> الظل حول المنتج
+                    <Layers className="size-3.5 text-gold" /> {copy.shadowLabel}
                   </span>
                   <span className="font-bold text-gold tabular-nums">{shadowIntensity}%</span>
                 </span>
@@ -959,7 +1199,7 @@ export function ProductPhotoStudioDialog({
 
               <label className="block space-y-1.5">
                 <span className="flex items-center justify-between text-xs font-medium">
-                  <span>تباين الصورة</span>
+                  <span>{copy.contrastLabel}</span>
                   <span className="font-bold text-gold tabular-nums">{contrast}%</span>
                 </span>
                 <input
@@ -974,7 +1214,7 @@ export function ProductPhotoStudioDialog({
 
               <label className="block space-y-1.5">
                 <span className="flex items-center justify-between text-xs font-medium">
-                  <span>حجم المنتج داخل الإطار</span>
+                  <span>{copy.scaleLabel}</span>
                   <span className="font-bold text-gold tabular-nums">{scalePct}%</span>
                 </span>
                 <input
@@ -999,7 +1239,7 @@ export function ProductPhotoStudioDialog({
                       : "border-border text-muted-foreground",
                   )}
                 >
-                  إطار ذهبي أنيق
+                  {copy.goldFrameBtn}
                 </button>
                 {activePreset.supportsMultiply && (
                   <button
@@ -1013,7 +1253,7 @@ export function ProductPhotoStudioDialog({
                         : "border-border text-muted-foreground",
                     )}
                   >
-                    دمج الخلفية البيضاء تلقائياً
+                    {copy.blendWhiteBtn}
                   </button>
                 )}
               </div>
@@ -1021,8 +1261,7 @@ export function ProductPhotoStudioDialog({
 
             {corsBlocked && (
               <p className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-2.5 text-[11px] text-amber-800 dark:text-amber-200">
-                الصورة الحالية من رابط خارجي محمي؛ اضغط «رفع صورة أخرى من الجهاز» لحفظ النسخة
-                المحسّنة.
+                {copy.corsBanner}
               </p>
             )}
 
@@ -1035,11 +1274,11 @@ export function ProductPhotoStudioDialog({
               >
                 {saving ? (
                   <>
-                    <LoaderCircle className="size-4 animate-spin text-gold" /> جاري الحفظ...
+                    <LoaderCircle className="size-4 animate-spin text-gold" /> {copy.savingBtn}
                   </>
                 ) : (
                   <>
-                    <Sparkles className="size-4 text-gold" /> حفظ كصورة رئيسية للموديل
+                    <Sparkles className="size-4 text-gold" /> {copy.savePrimaryBtn}
                   </>
                 )}
               </Button>
@@ -1049,7 +1288,7 @@ export function ProductPhotoStudioDialog({
                 onClick={() => onOpenChange(false)}
                 className="rounded-full text-xs"
               >
-                إلغاء
+                {copy.cancelBtn}
               </Button>
             </div>
           </div>

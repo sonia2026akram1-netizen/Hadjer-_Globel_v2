@@ -1,13 +1,12 @@
-import { createHash, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
+import bcrypt from "bcryptjs";
 import { z } from "zod";
-import type { OrderReceipt } from "./catalog";
+import { assertAdminPassword, getConfiguredAdminPasscode } from "./admin.server";
 import type { OrderSource } from "./attribution";
-import { INITIAL_MALL_SHOPS, getProductShop, type MallPavilionKey } from "./mall";
-import { normalizePhoneKey } from "./phone";
-import { validateSheetsWebhookUrl } from "./sheets.server";
-
+import type { OrderReceipt } from "./catalog";
 import {
   COMMISSION_TYPES,
+  MANAGED_SHOP_STAFF_ROLES,
   SHOP_STAFF_ROLES,
   STAFF_ROLES,
   STAFF_ROLE_LABELS,
@@ -19,6 +18,7 @@ import {
   type DailySummary,
   type InvoiceItem,
   type InvoiceRecord,
+  type ManagedShopStaffRole,
   type MallOwnerOverview,
   type MallOwnerShopSummary,
   type OrderAttributionRecord,
@@ -31,9 +31,15 @@ import {
   type StaffAccountPublic,
   type StaffRole,
 } from "./commerce-shared";
+import { INITIAL_MALL_SHOPS, getProductShop, type MallPavilionKey } from "./mall";
+import { hasSupabaseAdminEnv } from "./mock-store.server";
+import { normalizePhoneKey } from "./phone";
+import { validateSheetsWebhookUrl } from "./sheets.server";
+import { supabaseShopsDal, type DbShopRow } from "./supabase-shops-dal.server";
 
 export {
   COMMISSION_TYPES,
+  MANAGED_SHOP_STAFF_ROLES,
   SHOP_STAFF_ROLES,
   STAFF_ROLES,
   STAFF_ROLE_LABELS,
@@ -45,6 +51,7 @@ export {
   type DailySummary,
   type InvoiceItem,
   type InvoiceRecord,
+  type ManagedShopStaffRole,
   type MallOwnerOverview,
   type MallOwnerShopSummary,
   type OrderAttributionRecord,
@@ -66,6 +73,11 @@ export type ShopRecord = {
   city: string;
   isActive: boolean;
   isVip: boolean;
+  isVerified?: boolean;
+  commercialRegister?: string;
+  nif?: string;
+  activityProof?: string;
+  isLifetimeLicense?: boolean;
   referralCode: string;
   referredByCode?: string | undefined;
   subscriptionPaidMonth: string | null;
@@ -75,6 +87,19 @@ export type ShopRecord = {
   commissionCurrency: string;
   createdAt: string;
   updatedAt: string;
+};
+
+type ShopExtraMeta = {
+  isVip?: boolean;
+  isVerified?: boolean;
+  commercialRegister?: string;
+  nif?: string;
+  activityProof?: string;
+  isLifetimeLicense?: boolean;
+  referralCode?: string;
+  referredByCode?: string;
+  subscriptionPaidMonth?: string | null;
+  monthlyPlanPriceDzd?: number;
 };
 
 export const REFERRAL_TARGET_SHOPS = 3;
@@ -138,7 +163,7 @@ export const createShopWithManagerSchema = z
     commissionType: z.enum(COMMISSION_TYPES).default("percentage"),
     commissionValue: z.number().min(0, "قيمة العمولة يجب أن تكون موجبة").max(1_000_000),
     commissionCurrency: z.enum(["DZD", "EUR", "USD", "TRY", "TND"]).default("DZD"),
-    managerDisplayName: z.string().trim().min(2, "اكتب اسم مدير المحل").max(80),
+    managerDisplayName: z.string().trim().min(2, "اكتب اسم صاحب المحل").max(80),
     managerUsername: z
       .string()
       .trim()
@@ -165,7 +190,7 @@ export const updateShopCommissionSchema = z
 
 export const assignShopManagerSchema = z.object({
   shopId: z.string().trim().min(2).max(80),
-  displayName: z.string().trim().min(2, "اكتب اسم المدير").max(80),
+  displayName: z.string().trim().min(2, "اكتب اسم صاحب المحل").max(80),
   username: z
     .string()
     .trim()
@@ -187,13 +212,13 @@ export const createStaffSchema = z.object({
     .toLowerCase()
     .regex(/^[a-z0-9_.-]{3,32}$/, "اسم المستخدم: 3-32 حرفاً إنجليزياً أو رقماً"),
   displayName: z.string().trim().min(2, "اكتب اسم الموظف").max(80),
-  role: z.enum(SHOP_STAFF_ROLES),
+  role: z.enum(MANAGED_SHOP_STAFF_ROLES),
   password: z.string().min(8, "كلمة المرور 8 أحرف على الأقل").max(120),
 });
 
 export const updateStaffSchema = z.object({
   id: z.string().trim().min(3).max(80),
-  role: z.enum(SHOP_STAFF_ROLES).optional(),
+  role: z.enum(MANAGED_SHOP_STAFF_ROLES).optional(),
   isActive: z.boolean().optional(),
   newPassword: z.string().min(8).max(120).optional(),
 });
@@ -212,20 +237,12 @@ export const updateInvoiceVersementSchema = z.object({
 });
 
 export function hashStaffPassword(password: string): string {
-  const salt = randomBytes(16).toString("hex");
-  const derived = scryptSync(password, salt, 64).toString("hex");
-  return `${salt}:${derived}`;
+  return bcrypt.hashSync(password, 10);
 }
 
 export function verifyStaffPassword(password: string, storedHash: string): boolean {
-  const parts = storedHash.split(":");
-  if (parts.length !== 2) return false;
-  const [salt, hex] = parts;
-  if (!salt || !hex) return false;
-  const derived = scryptSync(password, salt, 64);
-  const expected = Buffer.from(hex, "hex");
-  if (derived.length !== expected.length) return false;
-  return timingSafeEqual(derived, expected);
+  if (!storedHash || !storedHash.startsWith("$2")) return false;
+  return bcrypt.compareSync(password, storedHash);
 }
 
 export function computeNouveauSolde(
@@ -271,6 +288,11 @@ function slugifyShopId(name: string): string {
   return base ? `${base}-${suffix}` : `shop-${suffix}`;
 }
 
+function defaultReferralCodeForShopId(shopId: string): string {
+  const hash = createHash("sha256").update(shopId).digest("hex").slice(0, 6).toUpperCase();
+  return `HM-${hash}`;
+}
+
 export function resolveOrderShopId(receipt: Pick<OrderReceipt, "items">): string {
   const firstCode = receipt.items[0]?.code;
   if (!firstCode) return DEFAULT_SHOP_ID;
@@ -288,25 +310,35 @@ export function resolveOrderSubtotalsByShop(
   return map;
 }
 
-// Repository interface — swap this single implementation when connecting Supabase later.
 export interface CommerceRepository {
-  // Mall owner shop directory & commission operations
-  getShop(shopId: string): ShopRecord | null;
-  listActivePublicShops(): ShopRecord[];
-  listPublicShopFlags(): PublicShopFlag[];
-  isShopActive(shopId: string): boolean;
-  getMallOwnerOverview(): MallOwnerOverview;
-  createShopWithManager(input: z.infer<typeof createShopWithManagerSchema>): MallOwnerShopSummary;
-  setShopActive(shopId: string, isActive: boolean): MallOwnerShopSummary;
-  setShopVip(shopId: string, isVip: boolean): MallOwnerShopSummary;
-  setShopSubscriptionPaid(shopId: string, paidThisMonth: boolean): MallOwnerShopSummary;
-  getShopReferralStatus(shopId: string): ShopReferralStatus;
-  updateShopCommission(input: z.infer<typeof updateShopCommissionSchema>): MallOwnerShopSummary;
-  assignShopManager(input: z.infer<typeof assignShopManagerSchema>): MallOwnerShopSummary;
+  // Mall owner shop directory & commission operations (shops & staff backed by Supabase DAL when configured)
+  getShop(shopId: string): Promise<ShopRecord | null>;
+  listActivePublicShops(): Promise<ShopRecord[]>;
+  listPublicShopFlags(): Promise<PublicShopFlag[]>;
+  isShopActive(shopId: string): Promise<boolean>;
+  getMallOwnerOverview(): Promise<MallOwnerOverview>;
+  createShopWithManager(
+    input: z.infer<typeof createShopWithManagerSchema>,
+  ): Promise<MallOwnerShopSummary>;
+  setShopActive(shopId: string, isActive: boolean): Promise<MallOwnerShopSummary>;
+  setShopVip(shopId: string, isVip: boolean): Promise<MallOwnerShopSummary>;
+  setShopVerified(shopId: string, isVerified: boolean): Promise<MallOwnerShopSummary>;
+  updateShopVerification(input: {
+    shopId: string;
+    commercialRegister?: string;
+    nif?: string;
+    activityProof?: string;
+  }): Promise<MallOwnerShopSummary>;
+  setShopSubscriptionPaid(shopId: string, paidThisMonth: boolean): Promise<MallOwnerShopSummary>;
+  getShopReferralStatus(shopId: string): Promise<ShopReferralStatus>;
+  updateShopCommission(
+    input: z.infer<typeof updateShopCommissionSchema>,
+  ): Promise<MallOwnerShopSummary>;
+  assignShopManager(input: z.infer<typeof assignShopManagerSchema>): Promise<MallOwnerShopSummary>;
   recordCommissionPayment(
     input: z.infer<typeof recordCommissionPaymentSchema>,
     actor: string,
-  ): { payment: CommissionPaymentRecord; shop: MallOwnerShopSummary };
+  ): Promise<{ payment: CommissionPaymentRecord; shop: MallOwnerShopSummary }>;
   listCommissionPayments(shopId: string): CommissionPaymentRecord[];
   // Strictly server-internal commission calculation triggered by order status transitions
   syncOrderCommission(
@@ -359,20 +391,37 @@ export interface CommerceRepository {
   setSheetsWebhookUrl(shopId: string, rawUrl: string): string;
 
   // Accounts & Sessions
-  listStaff(shopId: string): StaffAccountPublic[];
-  createStaff(input: z.infer<typeof createStaffSchema>, shopId: string): StaffAccountPublic;
-  updateStaff(input: z.infer<typeof updateStaffSchema>, shopId: string): StaffAccountPublic;
-  authenticateStaff(username: string, password: string): PublicSessionInfo;
-  createMallOwnerSession(displayName?: string): PublicSessionInfo;
-  verifySession(token: string): AuthSession | null;
+  listStaff(shopId: string): Promise<StaffAccountPublic[]>;
+  createStaff(
+    input: z.infer<typeof createStaffSchema>,
+    shopId: string,
+  ): Promise<StaffAccountPublic>;
+  updateStaff(
+    input: z.infer<typeof updateStaffSchema>,
+    shopId: string,
+  ): Promise<StaffAccountPublic>;
+  authenticateStaff(username: string, password: string): Promise<PublicSessionInfo>;
+  authenticateMallOwner(password: string): Promise<PublicSessionInfo>;
+  createMallOwnerSession(
+    displayName?: string,
+    userId?: string,
+    username?: string,
+  ): PublicSessionInfo;
+  verifySession(token: string): Promise<AuthSession | null>;
   revokeSession(token: string): void;
   buildDailySummary(orderCountToday: number, shopId: string): DailySummary;
 }
 
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
 
-class InMemoryCommerceRepository implements CommerceRepository {
-  private shops = new Map<string, ShopRecord>();
+class HybridCommerceRepository implements CommerceRepository {
+  // Auxiliary metadata for optional UI flags not stored in minimal public.shops columns
+  private shopExtraMeta = new Map<string, ShopExtraMeta>();
+
+  // Test/non-Supabase fallback ONLY when SUPABASE_URL / SUPABASE_SERVICE_ROLE_KEY are absent
+  private fallbackShops = new Map<string, ShopRecord>();
+  private fallbackStaff = new Map<string, StaffAccountRecord>();
+
   private commissions = new Map<string, CommissionLedgerEntry>();
   private commissionPayments: CommissionPaymentRecord[] = [];
   private invoiceSeq = 0;
@@ -380,7 +429,6 @@ class InMemoryCommerceRepository implements CommerceRepository {
   private customers = new Map<string, CustomerLedger>(); // keyed by shopId::phoneKey
   private payments: CustomerPaymentEntry[] = [];
   private attributions = new Map<string, OrderAttributionRecord>();
-  private staff = new Map<string, StaffAccountRecord>();
   private sessions = new Map<string, AuthSession>();
   private sheetsWebhookUrls = new Map<string, string>(); // keyed by shopId
   private previewSeeded = false;
@@ -403,7 +451,8 @@ class InMemoryCommerceRepository implements CommerceRepository {
           : seed.planId === "quarterly"
             ? 13000
             : DEFAULT_MONTHLY_PLAN_PRICE_DZD;
-      this.shops.set(seed.id, {
+
+      this.fallbackShops.set(seed.id, {
         id: seed.id,
         name: seed.name,
         phone: seed.phone,
@@ -424,42 +473,92 @@ class InMemoryCommerceRepository implements CommerceRepository {
     });
   }
 
-  getShop(shopId: string): ShopRecord | null {
-    const found = this.shops.get(shopId);
+  private mapDbShopRow(row: DbShopRow): ShopRecord {
+    const extra = this.shopExtraMeta.get(row.id);
+    const currentMonth = getCurrentBillingMonth();
+    return {
+      id: row.id,
+      name: row.name,
+      phone: row.phone,
+      pavilion: row.pavilion,
+      city: row.city,
+      isActive: row.is_active,
+      isVip: extra?.isVip ?? false,
+      isVerified: extra?.isVerified,
+      commercialRegister: extra?.commercialRegister,
+      nif: extra?.nif,
+      activityProof: extra?.activityProof,
+      isLifetimeLicense: extra?.isLifetimeLicense,
+      referralCode: extra?.referralCode ?? defaultReferralCodeForShopId(row.id),
+      referredByCode: extra?.referredByCode,
+      subscriptionPaidMonth:
+        extra && "subscriptionPaidMonth" in extra
+          ? (extra.subscriptionPaidMonth ?? null)
+          : currentMonth,
+      monthlyPlanPriceDzd: extra?.monthlyPlanPriceDzd ?? DEFAULT_MONTHLY_PLAN_PRICE_DZD,
+      commissionType: row.commission_type,
+      commissionValue: Number(row.commission_value),
+      commissionCurrency: row.commission_currency,
+      createdAt: row.created_at,
+      updatedAt: row.updated_at,
+    };
+  }
+
+  private async listAllShops(): Promise<ShopRecord[]> {
+    if (hasSupabaseAdminEnv()) {
+      const rows = await supabaseShopsDal.listShops();
+      return rows.map((row) => this.mapDbShopRow(row));
+    }
+    return [...this.fallbackShops.values()]
+      .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+      .map((s) => ({ ...s }));
+  }
+
+  async getShop(shopId: string): Promise<ShopRecord | null> {
+    if (hasSupabaseAdminEnv()) {
+      const row = await supabaseShopsDal.getShopById(shopId);
+      return row ? this.mapDbShopRow(row) : null;
+    }
+    const found = this.fallbackShops.get(shopId);
     return found ? { ...found } : null;
   }
 
-  listActivePublicShops(): ShopRecord[] {
-    return [...this.shops.values()].filter((s) => s.isActive).map((s) => ({ ...s }));
+  async listActivePublicShops(): Promise<ShopRecord[]> {
+    const all = await this.listAllShops();
+    return all.filter((s) => s.isActive);
   }
 
-  listPublicShopFlags(): PublicShopFlag[] {
-    return [...this.shops.values()].map((s) => ({
+  async listPublicShopFlags(): Promise<PublicShopFlag[]> {
+    const all = await this.listAllShops();
+    return all.map((s) => ({
       id: s.id,
       isActive: s.isActive,
       isVip: s.isVip,
     }));
   }
 
-  isShopActive(shopId: string): boolean {
-    return this.shops.get(shopId)?.isActive === true;
+  async isShopActive(shopId: string): Promise<boolean> {
+    const shop = await this.getShop(shopId);
+    return shop?.isActive === true;
   }
 
   private getQualifiedReferralCount(
+    allShops: ShopRecord[],
     referralCode: string,
     currentMonth = getCurrentBillingMonth(),
   ): number {
-    return [...this.shops.values()].filter(
+    return allShops.filter(
       (s) =>
         s.referredByCode === referralCode && s.isActive && s.subscriptionPaidMonth === currentMonth,
     ).length;
   }
 
-  getShopReferralStatus(shopId: string): ShopReferralStatus {
-    const shop = this.shops.get(shopId);
+  async getShopReferralStatus(shopId: string): Promise<ShopReferralStatus> {
+    const allShops = await this.listAllShops();
+    const shop = allShops.find((s) => s.id === shopId);
     if (!shop) throw new Error("المحل غير موجود");
     const currentMonth = getCurrentBillingMonth();
-    const invitedShops: ReferralInvitedShopItem[] = [...this.shops.values()]
+    const invitedShops: ReferralInvitedShopItem[] = allShops
       .filter((candidate) => candidate.referredByCode === shop.referralCode)
       .map((candidate) => {
         const isPaidThisMonth = candidate.subscriptionPaidMonth === currentMonth;
@@ -494,7 +593,11 @@ class InMemoryCommerceRepository implements CommerceRepository {
     };
   }
 
-  private buildShopSummary(shop: ShopRecord): MallOwnerShopSummary {
+  private buildShopSummary(
+    shop: ShopRecord,
+    allShops: ShopRecord[],
+    allStaff: StaffAccountPublic[],
+  ): MallOwnerShopSummary {
     let dueCommission = 0;
     for (const entry of this.commissions.values()) {
       if (entry.shopId === shop.id && entry.status === "accrued") {
@@ -510,10 +613,10 @@ class InMemoryCommerceRepository implements CommerceRepository {
     const due = Number(dueCommission.toFixed(2));
     const paid = Number(paidCommission.toFixed(2));
     const remaining = Number((due - paid).toFixed(2));
-    const manager = [...this.staff.values()].find(
-      (s) => s.shopId === shop.id && s.role === "shop_manager",
-    );
-    const activeReferredCount = this.getQualifiedReferralCount(shop.referralCode);
+    const shopOwner =
+      allStaff.find((s) => s.shopId === shop.id && s.role === "shop_owner") ??
+      allStaff.find((s) => s.shopId === shop.id && s.role === "shop_manager");
+    const activeReferredCount = this.getQualifiedReferralCount(allShops, shop.referralCode);
     const feeCalc = computeMonthlyFeeWithReferral(shop.monthlyPlanPriceDzd, activeReferredCount);
 
     return {
@@ -542,11 +645,11 @@ class InMemoryCommerceRepository implements CommerceRepository {
       dueCommission: due,
       paidCommission: paid,
       remainingCommission: remaining,
-      ...(manager
+      ...(shopOwner
         ? {
-            managerUsername: manager.username,
-            managerDisplayName: manager.displayName,
-            managerActive: manager.isActive,
+            managerUsername: shopOwner.username,
+            managerDisplayName: shopOwner.displayName,
+            managerActive: shopOwner.isActive,
           }
         : {}),
       createdAt: shop.createdAt,
@@ -554,10 +657,18 @@ class InMemoryCommerceRepository implements CommerceRepository {
     };
   }
 
-  getMallOwnerOverview(): MallOwnerOverview {
-    const shops = [...this.shops.values()]
+  private async getAllPublicStaff(): Promise<StaffAccountPublic[]> {
+    if (hasSupabaseAdminEnv()) {
+      return supabaseShopsDal.listAllPublicStaff();
+    }
+    return [...this.fallbackStaff.values()].map(({ passwordHash: _ignored, ...pub }) => pub);
+  }
+
+  async getMallOwnerOverview(): Promise<MallOwnerOverview> {
+    const [allShops, allStaff] = await Promise.all([this.listAllShops(), this.getAllPublicStaff()]);
+    const shops = allShops
       .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
-      .map((s) => this.buildShopSummary(s));
+      .map((s) => this.buildShopSummary(s, allShops, allStaff));
 
     let totalDue = 0;
     let totalPaid = 0;
@@ -579,22 +690,67 @@ class InMemoryCommerceRepository implements CommerceRepository {
     };
   }
 
-  createShopWithManager(input: z.infer<typeof createShopWithManagerSchema>): MallOwnerShopSummary {
+  async createShopWithManager(
+    input: z.infer<typeof createShopWithManagerSchema>,
+  ): Promise<MallOwnerShopSummary> {
     const username = input.managerUsername.toLowerCase();
-    if ([...this.staff.values()].some((s) => s.username === username)) {
-      throw new Error("اسم المستخدم لمدير المحل مستعمل مسبقاً");
-    }
     const referredByCode = input.referredByCode?.trim().toUpperCase() || undefined;
-    if (
-      referredByCode &&
-      ![...this.shops.values()].some((s) => s.referralCode === referredByCode)
-    ) {
+    const allShops = await this.listAllShops();
+
+    if (referredByCode && !allShops.some((s) => s.referralCode === referredByCode)) {
       throw new Error("كود الإحالة المدخل غير موجود ضمن محلات المول");
     }
-    const now = new Date().toISOString();
-    const currentMonth = getCurrentBillingMonth();
+
     const id = slugifyShopId(input.name);
-    const referralCode = `HM-${randomBytes(3).toString("hex").toUpperCase()}`;
+    const currentMonth = getCurrentBillingMonth();
+    const referralCode = defaultReferralCodeForShopId(id);
+
+    if (hasSupabaseAdminEnv()) {
+      const existingUser = await supabaseShopsDal.findPublicStaffByUsername(username);
+      if (existingUser) {
+        throw new Error("اسم المستخدم لصاحب المحل مستعمل مسبقاً");
+      }
+
+      const insertedShop = await supabaseShopsDal.insertShop({
+        id,
+        name: input.name,
+        phone: input.phone,
+        pavilion: input.pavilion,
+        city: input.city,
+        is_active: true,
+        commission_type: input.commissionType,
+        commission_value: Number(input.commissionValue.toFixed(2)),
+        commission_currency: input.commissionCurrency,
+      });
+
+      this.shopExtraMeta.set(id, {
+        isVip: Boolean(input.isVip),
+        referralCode,
+        ...(referredByCode ? { referredByCode } : {}),
+        subscriptionPaidMonth: currentMonth,
+        monthlyPlanPriceDzd: DEFAULT_MONTHLY_PLAN_PRICE_DZD,
+      });
+
+      await supabaseShopsDal.insertStaffAccount({
+        shop_id: id,
+        username,
+        display_name: input.managerDisplayName,
+        role: "shop_owner",
+        password_hash: hashStaffPassword(input.managerPassword),
+        is_active: true,
+      });
+
+      const shop = this.mapDbShopRow(insertedShop);
+      const updatedAllShops = await this.listAllShops();
+      const allStaff = await this.getAllPublicStaff();
+      return this.buildShopSummary(shop, updatedAllShops, allStaff);
+    }
+
+    if ([...this.fallbackStaff.values()].some((s) => s.username === username)) {
+      throw new Error("اسم المستخدم لصاحب المحل مستعمل مسبقاً");
+    }
+
+    const now = new Date().toISOString();
     const shop: ShopRecord = {
       id,
       name: input.name,
@@ -608,35 +764,53 @@ class InMemoryCommerceRepository implements CommerceRepository {
       subscriptionPaidMonth: currentMonth,
       monthlyPlanPriceDzd: DEFAULT_MONTHLY_PLAN_PRICE_DZD,
       commissionType: input.commissionType,
-      commissionValue: input.commissionValue,
+      commissionValue: Number(input.commissionValue.toFixed(2)),
       commissionCurrency: input.commissionCurrency,
       createdAt: now,
       updatedAt: now,
     };
-    this.shops.set(id, shop);
+    this.fallbackShops.set(id, shop);
 
-    const manager: StaffAccountRecord = {
+    const ownerRecord: StaffAccountRecord = {
       id: crypto.randomUUID(),
       shopId: id,
       username,
       displayName: input.managerDisplayName,
-      role: "shop_manager",
+      role: "shop_owner",
       passwordHash: hashStaffPassword(input.managerPassword),
       isActive: true,
       createdAt: now,
       updatedAt: now,
     };
-    this.staff.set(manager.id, manager);
+    this.fallbackStaff.set(ownerRecord.id, ownerRecord);
 
-    return this.buildShopSummary(shop);
+    const updatedAllShops = await this.listAllShops();
+    const allStaff = await this.getAllPublicStaff();
+    return this.buildShopSummary(shop, updatedAllShops, allStaff);
   }
 
-  setShopActive(shopId: string, isActive: boolean): MallOwnerShopSummary {
-    const shop = this.shops.get(shopId);
+  async setShopActive(shopId: string, isActive: boolean): Promise<MallOwnerShopSummary> {
+    if (hasSupabaseAdminEnv()) {
+      const updatedRow = await supabaseShopsDal.updateShop(shopId, { is_active: isActive });
+      if (!isActive) {
+        for (const [token, session] of this.sessions.entries()) {
+          if (session.shopId === shopId) {
+            this.sessions.delete(token);
+          }
+        }
+      }
+      const shop = this.mapDbShopRow(updatedRow);
+      const [allShops, allStaff] = await Promise.all([
+        this.listAllShops(),
+        this.getAllPublicStaff(),
+      ]);
+      return this.buildShopSummary(shop, allShops, allStaff);
+    }
+
+    const shop = this.fallbackShops.get(shopId);
     if (!shop) throw new Error("المحل غير موجود");
     shop.isActive = isActive;
     shop.updatedAt = new Date().toISOString();
-    // Immediately revoke active sessions belonging to a deactivated shop.
     if (!isActive) {
       for (const [token, session] of this.sessions.entries()) {
         if (session.shopId === shopId) {
@@ -644,101 +818,219 @@ class InMemoryCommerceRepository implements CommerceRepository {
         }
       }
     }
-    return this.buildShopSummary(shop);
+    const [allShops, allStaff] = await Promise.all([this.listAllShops(), this.getAllPublicStaff()]);
+    return this.buildShopSummary(shop, allShops, allStaff);
   }
 
-  setShopVip(shopId: string, isVip: boolean): MallOwnerShopSummary {
-    const shop = this.shops.get(shopId);
+  async setShopVip(shopId: string, isVip: boolean): Promise<MallOwnerShopSummary> {
+    const shop = await this.getShop(shopId);
     if (!shop) throw new Error("المحل غير موجود");
-    shop.isVip = isVip;
-    shop.updatedAt = new Date().toISOString();
-    return this.buildShopSummary(shop);
+    const extra = this.shopExtraMeta.get(shopId) ?? {};
+    extra.isVip = isVip;
+    this.shopExtraMeta.set(shopId, extra);
+
+    const fallback = this.fallbackShops.get(shopId);
+    if (fallback) {
+      fallback.isVip = isVip;
+      fallback.updatedAt = new Date().toISOString();
+    }
+
+    const refreshed = (await this.getShop(shopId))!;
+    const [allShops, allStaff] = await Promise.all([this.listAllShops(), this.getAllPublicStaff()]);
+    return this.buildShopSummary(refreshed, allShops, allStaff);
   }
 
-  setShopVerified(shopId: string, isVerified: boolean): MallOwnerShopSummary {
-    const shop = this.shops.get(shopId);
+  async setShopVerified(shopId: string, isVerified: boolean): Promise<MallOwnerShopSummary> {
+    const shop = await this.getShop(shopId);
     if (!shop) throw new Error("المحل غير موجود");
-    shop.isVerified = isVerified;
-    shop.updatedAt = new Date().toISOString();
-    return this.buildShopSummary(shop);
+    const extra = this.shopExtraMeta.get(shopId) ?? {};
+    extra.isVerified = isVerified;
+    this.shopExtraMeta.set(shopId, extra);
+
+    const fallback = this.fallbackShops.get(shopId);
+    if (fallback) {
+      fallback.isVerified = isVerified;
+      fallback.updatedAt = new Date().toISOString();
+    }
+
+    const refreshed = (await this.getShop(shopId))!;
+    const [allShops, allStaff] = await Promise.all([this.listAllShops(), this.getAllPublicStaff()]);
+    return this.buildShopSummary(refreshed, allShops, allStaff);
   }
 
-  updateShopVerification(input: {
+  async updateShopVerification(input: {
     shopId: string;
     commercialRegister?: string;
     nif?: string;
     activityProof?: string;
-  }): MallOwnerShopSummary {
-    const shop = this.shops.get(input.shopId);
+  }): Promise<MallOwnerShopSummary> {
+    const shop = await this.getShop(input.shopId);
     if (!shop) throw new Error("المحل غير موجود");
-    if (input.commercialRegister !== undefined) shop.commercialRegister = input.commercialRegister;
-    if (input.nif !== undefined) shop.nif = input.nif;
-    if (input.activityProof !== undefined) shop.activityProof = input.activityProof;
-    shop.updatedAt = new Date().toISOString();
-    return this.buildShopSummary(shop);
+    const extra = this.shopExtraMeta.get(input.shopId) ?? {};
+    if (input.commercialRegister !== undefined) extra.commercialRegister = input.commercialRegister;
+    if (input.nif !== undefined) extra.nif = input.nif;
+    if (input.activityProof !== undefined) extra.activityProof = input.activityProof;
+    this.shopExtraMeta.set(input.shopId, extra);
+
+    const fallback = this.fallbackShops.get(input.shopId);
+    if (fallback) {
+      if (input.commercialRegister !== undefined) {
+        fallback.commercialRegister = input.commercialRegister;
+      }
+      if (input.nif !== undefined) fallback.nif = input.nif;
+      if (input.activityProof !== undefined) fallback.activityProof = input.activityProof;
+      fallback.updatedAt = new Date().toISOString();
+    }
+
+    const refreshed = (await this.getShop(input.shopId))!;
+    const [allShops, allStaff] = await Promise.all([this.listAllShops(), this.getAllPublicStaff()]);
+    return this.buildShopSummary(refreshed, allShops, allStaff);
   }
 
-  setShopSubscriptionPaid(shopId: string, paidThisMonth: boolean): MallOwnerShopSummary {
-    const shop = this.shops.get(shopId);
+  async setShopSubscriptionPaid(
+    shopId: string,
+    paidThisMonth: boolean,
+  ): Promise<MallOwnerShopSummary> {
+    const shop = await this.getShop(shopId);
     if (!shop) throw new Error("المحل غير موجود");
-    shop.subscriptionPaidMonth = paidThisMonth ? getCurrentBillingMonth() : null;
-    shop.updatedAt = new Date().toISOString();
-    return this.buildShopSummary(shop);
+    const paidMonth = paidThisMonth ? getCurrentBillingMonth() : null;
+    const extra = this.shopExtraMeta.get(shopId) ?? {};
+    extra.subscriptionPaidMonth = paidMonth;
+    this.shopExtraMeta.set(shopId, extra);
+
+    const fallback = this.fallbackShops.get(shopId);
+    if (fallback) {
+      fallback.subscriptionPaidMonth = paidMonth;
+      fallback.updatedAt = new Date().toISOString();
+    }
+
+    const refreshed = (await this.getShop(shopId))!;
+    const [allShops, allStaff] = await Promise.all([this.listAllShops(), this.getAllPublicStaff()]);
+    return this.buildShopSummary(refreshed, allShops, allStaff);
   }
 
-  updateShopCommission(input: z.infer<typeof updateShopCommissionSchema>): MallOwnerShopSummary {
-    const shop = this.shops.get(input.shopId);
+  async updateShopCommission(
+    input: z.infer<typeof updateShopCommissionSchema>,
+  ): Promise<MallOwnerShopSummary> {
+    const cleanValue = Number(input.commissionValue.toFixed(2));
+    if (hasSupabaseAdminEnv()) {
+      const updatedRow = await supabaseShopsDal.updateShop(input.shopId, {
+        commission_type: input.commissionType,
+        commission_value: cleanValue,
+        commission_currency: input.commissionCurrency,
+      });
+      const shop = this.mapDbShopRow(updatedRow);
+      const [allShops, allStaff] = await Promise.all([
+        this.listAllShops(),
+        this.getAllPublicStaff(),
+      ]);
+      return this.buildShopSummary(shop, allShops, allStaff);
+    }
+
+    const shop = this.fallbackShops.get(input.shopId);
     if (!shop) throw new Error("المحل غير موجود");
     shop.commissionType = input.commissionType;
-    shop.commissionValue = Number(input.commissionValue.toFixed(2));
+    shop.commissionValue = cleanValue;
     shop.commissionCurrency = input.commissionCurrency;
     shop.updatedAt = new Date().toISOString();
-    return this.buildShopSummary(shop);
+    const [allShops, allStaff] = await Promise.all([this.listAllShops(), this.getAllPublicStaff()]);
+    return this.buildShopSummary(shop, allShops, allStaff);
   }
 
-  assignShopManager(input: z.infer<typeof assignShopManagerSchema>): MallOwnerShopSummary {
-    const shop = this.shops.get(input.shopId);
-    if (!shop) throw new Error("المحل غير موجود");
+  async assignShopManager(
+    input: z.infer<typeof assignShopManagerSchema>,
+  ): Promise<MallOwnerShopSummary> {
     const username = input.username.toLowerCase();
-    const existingManager = [...this.staff.values()].find(
-      (s) => s.shopId === shop.id && s.role === "shop_manager",
-    );
-    const conflict = [...this.staff.values()].find(
-      (s) => s.username === username && s.id !== existingManager?.id,
+
+    if (hasSupabaseAdminEnv()) {
+      const shopRow = await supabaseShopsDal.getShopById(input.shopId);
+      if (!shopRow) throw new Error("المحل غير موجود");
+
+      const existingOwner = await supabaseShopsDal.findShopOwnerByShopId(shopRow.id);
+      const conflict = await supabaseShopsDal.findPublicStaffByUsername(username);
+      if (conflict && conflict.id !== existingOwner?.id) {
+        throw new Error("اسم المستخدم مستعمل مسبقاً");
+      }
+
+      const passwordHash = hashStaffPassword(input.password);
+      if (existingOwner) {
+        await supabaseShopsDal.updateStaffAccount(
+          existingOwner.id,
+          {
+            username,
+            display_name: input.displayName,
+            role: "shop_owner",
+            password_hash: passwordHash,
+            is_active: true,
+          },
+          shopRow.id,
+        );
+      } else {
+        await supabaseShopsDal.insertStaffAccount({
+          shop_id: shopRow.id,
+          username,
+          display_name: input.displayName,
+          role: "shop_owner",
+          password_hash: passwordHash,
+          is_active: true,
+        });
+      }
+
+      const shop = this.mapDbShopRow(shopRow);
+      const [allShops, allStaff] = await Promise.all([
+        this.listAllShops(),
+        this.getAllPublicStaff(),
+      ]);
+      return this.buildShopSummary(shop, allShops, allStaff);
+    }
+
+    const shop = this.fallbackShops.get(input.shopId);
+    if (!shop) throw new Error("المحل غير موجود");
+    const existingOwner =
+      [...this.fallbackStaff.values()].find(
+        (s) => s.shopId === shop.id && s.role === "shop_owner",
+      ) ??
+      [...this.fallbackStaff.values()].find(
+        (s) => s.shopId === shop.id && s.role === "shop_manager",
+      );
+    const conflict = [...this.fallbackStaff.values()].find(
+      (s) => s.username === username && s.id !== existingOwner?.id,
     );
     if (conflict) {
       throw new Error("اسم المستخدم مستعمل مسبقاً");
     }
     const now = new Date().toISOString();
-    if (existingManager) {
-      existingManager.username = username;
-      existingManager.displayName = input.displayName;
-      existingManager.passwordHash = hashStaffPassword(input.password);
-      existingManager.isActive = true;
-      existingManager.updatedAt = now;
+    if (existingOwner) {
+      existingOwner.username = username;
+      existingOwner.displayName = input.displayName;
+      existingOwner.role = "shop_owner";
+      existingOwner.passwordHash = hashStaffPassword(input.password);
+      existingOwner.isActive = true;
+      existingOwner.updatedAt = now;
     } else {
       const created: StaffAccountRecord = {
         id: crypto.randomUUID(),
         shopId: shop.id,
         username,
         displayName: input.displayName,
-        role: "shop_manager",
+        role: "shop_owner",
         passwordHash: hashStaffPassword(input.password),
         isActive: true,
         createdAt: now,
         updatedAt: now,
       };
-      this.staff.set(created.id, created);
+      this.fallbackStaff.set(created.id, created);
     }
     shop.updatedAt = now;
-    return this.buildShopSummary(shop);
+    const [allShops, allStaff] = await Promise.all([this.listAllShops(), this.getAllPublicStaff()]);
+    return this.buildShopSummary(shop, allShops, allStaff);
   }
 
-  recordCommissionPayment(
+  async recordCommissionPayment(
     input: z.infer<typeof recordCommissionPaymentSchema>,
     actor: string,
-  ): { payment: CommissionPaymentRecord; shop: MallOwnerShopSummary } {
-    const shop = this.shops.get(input.shopId);
+  ): Promise<{ payment: CommissionPaymentRecord; shop: MallOwnerShopSummary }> {
+    const shop = await this.getShop(input.shopId);
     if (!shop) throw new Error("المحل غير موجود");
     const payment: CommissionPaymentRecord = {
       id: crypto.randomUUID(),
@@ -750,7 +1042,8 @@ class InMemoryCommerceRepository implements CommerceRepository {
       createdAt: new Date().toISOString(),
     };
     this.commissionPayments.unshift(payment);
-    return { payment: { ...payment }, shop: this.buildShopSummary(shop) };
+    const [allShops, allStaff] = await Promise.all([this.listAllShops(), this.getAllPublicStaff()]);
+    return { payment: { ...payment }, shop: this.buildShopSummary(shop, allShops, allStaff) };
   }
 
   listCommissionPayments(shopId: string): CommissionPaymentRecord[] {
@@ -770,17 +1063,19 @@ class InMemoryCommerceRepository implements CommerceRepository {
 
     if (nextStatus === "delivered") {
       for (const [shopId, subtotal] of subtotalsByShop.entries()) {
-        const shop = this.shops.get(shopId);
-        if (!shop) continue;
-        const amount = computeCommissionAmount(shop.commissionType, shop.commissionValue, subtotal);
+        const shop = this.fallbackShops.get(shopId);
+        const commissionType = shop?.commissionType ?? "percentage";
+        const commissionValue = shop?.commissionValue ?? 5;
+        const commissionCurrency = shop?.commissionCurrency || currency;
+        const amount = computeCommissionAmount(commissionType, commissionValue, subtotal);
         this.commissions.set(commissionMapKey(shopId, normalizedOrder), {
           shopId,
           orderNumber: normalizedOrder,
           deliveredSubtotal: Number(subtotal.toFixed(2)),
-          commissionType: shop.commissionType,
-          commissionRate: shop.commissionValue,
+          commissionType,
+          commissionRate: commissionValue,
           commissionAmount: amount,
-          currency: shop.commissionCurrency || currency,
+          currency: commissionCurrency,
           status: "accrued",
           updatedAt: now,
         });
@@ -799,6 +1094,7 @@ class InMemoryCommerceRepository implements CommerceRepository {
   }
 
   seedPreviewDemoData(): void {
+    if (hasSupabaseAdminEnv()) return;
     if (this.previewSeeded) return;
     this.previewSeeded = true;
 
@@ -848,21 +1144,20 @@ class InMemoryCommerceRepository implements CommerceRepository {
     );
     this.syncOrderCommission("HH-DEMO-107", "returned", new Map([["dar-hadjer-dz", 22000]]), "DZD");
 
-    // Sample commission payments so Due / Paid / Remaining are clearly populated
-    if (this.shops.has("dar-hadjer-dz")) {
-      this.recordCommissionPayment(
+    if (this.fallbackShops.has("dar-hadjer-dz")) {
+      void this.recordCommissionPayment(
         { shopId: "dar-hadjer-dz", amount: 3000, note: "دفعة عمولة تجريبية — تحويل بنكي" },
         "صاحب المول (معاينة)",
       );
     }
-    if (this.shops.has("guangzhou-kids-cn")) {
-      this.recordCommissionPayment(
+    if (this.fallbackShops.has("guangzhou-kids-cn")) {
+      void this.recordCommissionPayment(
         { shopId: "guangzhou-kids-cn", amount: 4000, note: "دفعة عمولة تجريبية — نقداً" },
         "صاحب المول (معاينة)",
       );
     }
-    if (this.shops.has("istanbul-couture-tr")) {
-      this.recordCommissionPayment(
+    if (this.fallbackShops.has("istanbul-couture-tr")) {
+      void this.recordCommissionPayment(
         { shopId: "istanbul-couture-tr", amount: 2500, note: "دفعة عمولة تجريبية" },
         "صاحب المول (معاينة)",
       );
@@ -1183,17 +1478,44 @@ class InMemoryCommerceRepository implements CommerceRepository {
     return pub;
   }
 
-  listStaff(shopId: string): StaffAccountPublic[] {
-    return [...this.staff.values()]
-      .filter((s) => s.shopId === shopId)
+  async listStaff(shopId: string): Promise<StaffAccountPublic[]> {
+    if (hasSupabaseAdminEnv()) {
+      const list = await supabaseShopsDal.listShopPublicStaff(shopId);
+      return list.filter((s) => s.role !== "mall_owner");
+    }
+    return [...this.fallbackStaff.values()]
+      .filter((s) => s.shopId === shopId && s.role !== "mall_owner")
       .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
       .map((s) => this.toPublicStaff(s));
   }
 
-  createStaff(input: z.infer<typeof createStaffSchema>, shopId: string): StaffAccountPublic {
-    if (!this.shops.has(shopId)) throw new Error("المحل غير موجود");
+  async createStaff(
+    input: z.infer<typeof createStaffSchema>,
+    shopId: string,
+  ): Promise<StaffAccountPublic> {
+    if (!MANAGED_SHOP_STAFF_ROLES.includes(input.role)) {
+      throw new Error("لا يمكن إنشاء هذا الدور من قائمة موظفي المحل");
+    }
+    const shop = await this.getShop(shopId);
+    if (!shop) throw new Error("المحل غير موجود");
     const username = input.username.toLowerCase();
-    if ([...this.staff.values()].some((s) => s.username === username)) {
+
+    if (hasSupabaseAdminEnv()) {
+      const existing = await supabaseShopsDal.findPublicStaffByUsername(username);
+      if (existing) {
+        throw new Error("اسم المستخدم مسجل مسبقاً");
+      }
+      return supabaseShopsDal.insertStaffAccount({
+        shop_id: shopId,
+        username,
+        display_name: input.displayName,
+        role: input.role,
+        password_hash: hashStaffPassword(input.password),
+        is_active: true,
+      });
+    }
+
+    if ([...this.fallbackStaff.values()].some((s) => s.username === username)) {
       throw new Error("اسم المستخدم مسجل مسبقاً");
     }
     const now = new Date().toISOString();
@@ -1208,14 +1530,39 @@ class InMemoryCommerceRepository implements CommerceRepository {
       createdAt: now,
       updatedAt: now,
     };
-    this.staff.set(record.id, record);
+    this.fallbackStaff.set(record.id, record);
     return this.toPublicStaff(record);
   }
 
-  updateStaff(input: z.infer<typeof updateStaffSchema>, shopId: string): StaffAccountPublic {
-    const record = this.staff.get(input.id);
+  async updateStaff(
+    input: z.infer<typeof updateStaffSchema>,
+    shopId: string,
+  ): Promise<StaffAccountPublic> {
+    if (input.role && !MANAGED_SHOP_STAFF_ROLES.includes(input.role)) {
+      throw new Error("لا يمكن ترقية الموظف إلى هذا الدور");
+    }
+    if (hasSupabaseAdminEnv()) {
+      const shopStaff = await supabaseShopsDal.listShopPublicStaff(shopId);
+      const target = shopStaff.find((s) => s.id === input.id);
+      if (!target) {
+        throw new Error("الموظف غير موجود ضمن هذا المحل");
+      }
+      if (target.role === "shop_owner" || target.role === "mall_owner") {
+        throw new Error("لا يمكن تعديل صلاحيات حساب صاحب المحل من قائمة الموظفين");
+      }
+      const patch: Parameters<typeof supabaseShopsDal.updateStaffAccount>[1] = {};
+      if (input.role) patch.role = input.role;
+      if (typeof input.isActive === "boolean") patch.is_active = input.isActive;
+      if (input.newPassword) patch.password_hash = hashStaffPassword(input.newPassword);
+      return supabaseShopsDal.updateStaffAccount(input.id, patch, shopId);
+    }
+
+    const record = this.fallbackStaff.get(input.id);
     if (!record || record.shopId !== shopId) {
       throw new Error("الموظف غير موجود ضمن هذا المحل");
+    }
+    if (record.role === "shop_owner" || record.role === "mall_owner") {
+      throw new Error("لا يمكن تعديل صلاحيات حساب صاحب المحل من قائمة الموظفين");
     }
     if (input.role) record.role = input.role;
     if (typeof input.isActive === "boolean") record.isActive = input.isActive;
@@ -1224,22 +1571,58 @@ class InMemoryCommerceRepository implements CommerceRepository {
     return this.toPublicStaff(record);
   }
 
-  authenticateStaff(username: string, password: string): PublicSessionInfo {
+  async authenticateStaff(username: string, password: string): Promise<PublicSessionInfo> {
+    await ensureMallOwnerInitialized();
     const normalized = username.trim().toLowerCase();
-    const account = [...this.staff.values()].find((s) => s.username === normalized);
+
+    let account:
+      | {
+          id: string;
+          shopId: string | null;
+          username: string;
+          displayName: string;
+          role: StaffRole;
+          passwordHash: string;
+          isActive: boolean;
+        }
+      | undefined;
+
+    if (hasSupabaseAdminEnv()) {
+      const row = await supabaseShopsDal.findStaffForAuth(normalized);
+      if (row) {
+        account = {
+          id: row.id,
+          shopId: row.shop_id,
+          username: row.username,
+          displayName: row.display_name,
+          role: row.role,
+          passwordHash: row.password_hash,
+          isActive: row.is_active,
+        };
+      }
+    } else {
+      account = [...this.fallbackStaff.values()].find((s) => s.username === normalized);
+    }
+
     if (!account || !account.isActive) {
       throw new Error("بيانات الدخول غير صحيحة أو الحساب معطل");
     }
     if (!verifyStaffPassword(password, account.passwordHash)) {
       throw new Error("بيانات الدخول غير صحيحة أو الحساب معطل");
     }
+
     let shopName: string | undefined;
     if (account.role !== "mall_owner") {
-      if (!account.shopId || !this.isShopActive(account.shopId)) {
+      if (!account.shopId) {
         throw new Error("هذا المحل موقوف حالياً من طرف إدارة المول");
       }
-      shopName = this.shops.get(account.shopId)?.name;
+      const shop = await this.getShop(account.shopId);
+      if (!shop || !shop.isActive) {
+        throw new Error("هذا المحل موقوف حالياً من طرف إدارة المول");
+      }
+      shopName = shop.name;
     }
+
     const token = randomBytes(32).toString("hex");
     const session: AuthSession = {
       token,
@@ -1262,12 +1645,38 @@ class InMemoryCommerceRepository implements CommerceRepository {
     };
   }
 
-  createMallOwnerSession(displayName = "صاحب المول"): PublicSessionInfo {
+  async authenticateMallOwner(password: string): Promise<PublicSessionInfo> {
+    if (hasSupabaseAdminEnv()) {
+      await ensureMallOwnerInitialized();
+      const mallOwner = await supabaseShopsDal.findMallOwnerForAuth();
+      if (!mallOwner) {
+        throw new Error(
+          "الدخول مغلق: لم يتم ضبط كلمة سر المدير في متغيرات البيئة (ADMIN_PANEL أو ADMIN_PANEL_PASSWORD).",
+        );
+      }
+      if (!mallOwner.is_active) {
+        throw new Error("حساب صاحب المول معطل");
+      }
+      if (!verifyStaffPassword(password, mallOwner.password_hash)) {
+        throw new Error("كلمة سر الإدارة غير صحيحة");
+      }
+      return this.createMallOwnerSession(mallOwner.display_name, mallOwner.id, mallOwner.username);
+    }
+
+    assertAdminPassword(password);
+    return this.createMallOwnerSession("صاحب المول");
+  }
+
+  createMallOwnerSession(
+    displayName = "صاحب المول",
+    userId = "mall-owner-master",
+    username = "mall_owner",
+  ): PublicSessionInfo {
     const token = randomBytes(32).toString("hex");
     const session: AuthSession = {
       token,
-      userId: "mall-owner-master",
-      username: "mall_owner",
+      userId,
+      username,
       displayName,
       role: "mall_owner",
       shopId: null,
@@ -1283,7 +1692,7 @@ class InMemoryCommerceRepository implements CommerceRepository {
     };
   }
 
-  verifySession(token: string): AuthSession | null {
+  async verifySession(token: string): Promise<AuthSession | null> {
     if (!token) return null;
     const session = this.sessions.get(token);
     if (!session) return null;
@@ -1292,7 +1701,7 @@ class InMemoryCommerceRepository implements CommerceRepository {
       return null;
     }
     if (session.role !== "mall_owner") {
-      if (!session.shopId || !this.isShopActive(session.shopId)) {
+      if (!session.shopId || !(await this.isShopActive(session.shopId))) {
         this.sessions.delete(token);
         return null;
       }
@@ -1346,13 +1755,77 @@ class InMemoryCommerceRepository implements CommerceRepository {
   }
 }
 
-export const commerceRepo: CommerceRepository = new InMemoryCommerceRepository();
+let mallOwnerInitDone = false;
+let mallOwnerInitPromise: Promise<{ created: boolean; existed: boolean }> | null = null;
 
-export function assertAuthorizedSession(
+/**
+ * One-time server-only initializer that creates the single `mall_owner` row
+ * (with shop_id = NULL) in `public.staff_accounts` using the secret from
+ * `ADMIN_PANEL` / `ADMIN_PANEL_PASSWORD`, hashed with bcryptjs.
+ * Does nothing if the `mall_owner` account already exists or if Supabase/secret is unset.
+ */
+export async function ensureMallOwnerInitialized(): Promise<{
+  created: boolean;
+  existed: boolean;
+}> {
+  if (mallOwnerInitDone) {
+    return { created: false, existed: true };
+  }
+  if (!hasSupabaseAdminEnv()) {
+    return { created: false, existed: false };
+  }
+  const secret = getConfiguredAdminPasscode();
+  if (!secret) {
+    return { created: false, existed: false };
+  }
+
+  if (mallOwnerInitPromise) {
+    return mallOwnerInitPromise;
+  }
+
+  mallOwnerInitPromise = (async () => {
+    try {
+      const existing = await supabaseShopsDal.findMallOwnerForAuth();
+      if (existing) {
+        mallOwnerInitDone = true;
+        return { created: false, existed: true };
+      }
+
+      const passwordHash = hashStaffPassword(secret);
+      try {
+        await supabaseShopsDal.insertStaffAccount({
+          shop_id: null,
+          username: "mall_owner",
+          display_name: "صاحب المول",
+          role: "mall_owner",
+          password_hash: passwordHash,
+          is_active: true,
+        });
+        mallOwnerInitDone = true;
+        return { created: true, existed: false };
+      } catch (err) {
+        const checkAgain = await supabaseShopsDal.findMallOwnerForAuth();
+        if (checkAgain) {
+          mallOwnerInitDone = true;
+          return { created: false, existed: true };
+        }
+        throw err;
+      }
+    } finally {
+      mallOwnerInitPromise = null;
+    }
+  })();
+
+  return mallOwnerInitPromise;
+}
+
+export const commerceRepo: CommerceRepository = new HybridCommerceRepository();
+
+export async function assertAuthorizedSession(
   token: string,
   allowedRoles: readonly StaffRole[],
-): AuthSession {
-  const session = commerceRepo.verifySession(token);
+): Promise<AuthSession> {
+  const session = await commerceRepo.verifySession(token);
   if (!session) {
     throw new Error("انتهت صلاحية الجلسة أو تم إيقاف المحل، يرجى تسجيل الدخول مجدداً");
   }
@@ -1362,19 +1835,19 @@ export function assertAuthorizedSession(
   return session;
 }
 
-export function assertMallOwnerSession(token: string): AuthSession {
-  const session = assertAuthorizedSession(token, ["mall_owner"]);
+export async function assertMallOwnerSession(token: string): Promise<AuthSession> {
+  const session = await assertAuthorizedSession(token, ["mall_owner"]);
   if (session.shopId !== null) {
     throw new Error("صلاحية صاحب المول مطلوبة");
   }
   return session;
 }
 
-export function assertShopSession(
+export async function assertShopSession(
   token: string,
   allowedRoles: readonly ShopStaffRole[],
-): { session: AuthSession; shopId: string } {
-  const session = commerceRepo.verifySession(token);
+): Promise<{ session: AuthSession; shopId: string }> {
+  const session = await commerceRepo.verifySession(token);
   if (!session) {
     throw new Error("انتهت صلاحية الجلسة أو تم إيقاف المحل، يرجى تسجيل الدخول مجدداً");
   }
@@ -1384,7 +1857,7 @@ export function assertShopSession(
   if (!allowedRoles.includes(session.role)) {
     throw new Error("ليس لديك صلاحية للوصول إلى هذا القسم داخل المحل");
   }
-  if (!commerceRepo.isShopActive(session.shopId)) {
+  if (!(await commerceRepo.isShopActive(session.shopId))) {
     throw new Error("هذا المحل موقوف حالياً من طرف إدارة المول");
   }
   return { session, shopId: session.shopId };

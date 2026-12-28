@@ -1,17 +1,61 @@
 import { z } from "zod";
 
-export const CUSTOMER_QUICK_REPLIES = [
-  "هل يتوفر هذا اللون؟",
-  "كم سعر الجملة؟",
-  "هل يتوفر مقاس آخر؟",
-  "كم مدة التوصيل؟",
-] as const;
+import type { AppLocale } from "./translations";
 
-export const SELLER_QUICK_REPLIES = [
-  "نعم، متوفر حالياً ✓",
-  "التوصيل متوفر لجميع الولايات (1-3 أيام)",
-  "تفضل بتأكيد المقاس واللون وسنجهز لك الطلب فوراً",
-] as const;
+export const CUSTOMER_QUICK_REPLIES_I18N: Record<AppLocale, readonly string[]> = {
+  ar: ["هل يتوفر هذا اللون؟", "كم سعر الجملة؟", "هل يتوفر مقاس آخر؟", "كم مدة التوصيل؟"],
+  fr: [
+    "Cette couleur est-elle disponible ?",
+    "Quel est le prix de gros ?",
+    "Y a-t-il d'autres tailles ?",
+    "Quel est le délai de livraison ?",
+  ],
+  en: [
+    "Is this color available?",
+    "What is the wholesale price?",
+    "Are other sizes available?",
+    "How long does delivery take?",
+  ],
+  tr: [
+    "Bu renk mevcut mu?",
+    "Toptan fiyatı nedir?",
+    "Başka bedenler var mı?",
+    "Teslimat süresi ne kadar?",
+  ],
+  zh: ["这个颜色有货吗？", "批发价是多少？", "还有其他尺码吗？", "配送需要几天？"],
+};
+
+export const SELLER_QUICK_REPLIES_I18N: Record<AppLocale, readonly string[]> = {
+  ar: [
+    "نعم، متوفر حالياً ✓",
+    "التوصيل متوفر لجميع الولايات (1-3 أيام)",
+    "تفضل بتأكيد المقاس واللون وسنجهز لك الطلب فوراً",
+  ],
+  fr: [
+    "Oui, disponible actuellement ✓",
+    "Livraison vers toutes les wilayas (1 à 3 jours)",
+    "Confirmez la taille et la couleur pour préparer votre commande",
+  ],
+  en: [
+    "Yes, currently in stock ✓",
+    "Delivery available across all provinces (1-3 days)",
+    "Please confirm your size and color and we will prepare it right away",
+  ],
+  tr: [
+    "Evet, şu anda stokta mevcut ✓",
+    "Tüm illere teslimat mevcuttur (1-3 gün)",
+    "Beden ve rengi onaylayın, siparişinizi hemen hazırlayalım",
+  ],
+  zh: [
+    "是的，目前现货供应 ✓",
+    "支持全国各省配送（1-3 天送达）",
+    "请确认您的尺码和颜色，我们将立即为您备货",
+  ],
+};
+
+export const CUSTOMER_QUICK_REPLIES = CUSTOMER_QUICK_REPLIES_I18N.ar;
+
+export const SELLER_QUICK_REPLIES = SELLER_QUICK_REPLIES_I18N.ar;
 
 export const chatProductContextSchema = z.object({
   code: z.string().trim().min(1).max(40),
@@ -217,25 +261,62 @@ export function subscribeChatUpdated(callback: () => void): () => void {
   };
 }
 
-export function formatChatTime(iso: string): string {
+export function formatChatTime(iso: string, locale: AppLocale = "ar"): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return "";
-  return date.toLocaleTimeString("ar-DZ", { hour: "2-digit", minute: "2-digit" });
+  const tag =
+    locale === "fr"
+      ? "fr-FR"
+      : locale === "en"
+        ? "en-GB"
+        : locale === "tr"
+          ? "tr-TR"
+          : locale === "zh"
+            ? "zh-CN"
+            : "ar-DZ";
+  return date.toLocaleTimeString(tag, { hour: "2-digit", minute: "2-digit" });
 }
 
 /**
  * Resizes and compresses a user-selected chat image to a crisp, lightweight JPEG data URL.
  */
-export async function compressChatImageFile(file: File, maxDimension = 960): Promise<string> {
+export async function compressChatImageFile(
+  file: File,
+  maxDimension = 960,
+  locale: AppLocale = "ar",
+): Promise<string> {
   if (!file.type.startsWith("image/")) {
-    throw new Error("يرجى اختيار ملف صورة صالح");
+    throw new Error(
+      locale === "fr"
+        ? "Veuillez choisir un fichier image valide"
+        : locale === "en"
+          ? "Please select a valid image file"
+          : locale === "tr"
+            ? "Lütfen geçerli bir görsel dosyası seçin"
+            : locale === "zh"
+              ? "请选择有效的图片文件"
+              : "يرجى اختيار ملف صورة صالح",
+    );
   }
   const objectUrl = URL.createObjectURL(file);
   try {
     const img = await new Promise<HTMLImageElement>((resolve, reject) => {
       const el = new Image();
       el.onload = () => resolve(el);
-      el.onerror = () => reject(new Error("تعذر قراءة الصورة المختارة"));
+      el.onerror = () =>
+        reject(
+          new Error(
+            locale === "fr"
+              ? "Impossible de lire l'image sélectionnée"
+              : locale === "en"
+                ? "Could not read the selected image"
+                : locale === "tr"
+                  ? "Seçilen görsel okunamadı"
+                  : locale === "zh"
+                    ? "无法读取所选图片"
+                    : "تعذر قراءة الصورة المختارة",
+          ),
+        );
       el.src = objectUrl;
     });
     const ratio = Math.min(
@@ -248,7 +329,19 @@ export async function compressChatImageFile(file: File, maxDimension = 960): Pro
     canvas.width = width;
     canvas.height = height;
     const ctx = canvas.getContext("2d");
-    if (!ctx) throw new Error("تعذر معالجة الصورة");
+    if (!ctx) {
+      throw new Error(
+        locale === "fr"
+          ? "Impossible de traiter l'image"
+          : locale === "en"
+            ? "Could not process the image"
+            : locale === "tr"
+              ? "Görsel işlenemedi"
+              : locale === "zh"
+                ? "无法处理图片"
+                : "تعذر معالجة الصورة",
+      );
+    }
     ctx.fillStyle = "#ffffff";
     ctx.fillRect(0, 0, width, height);
     ctx.drawImage(img, 0, 0, width, height);

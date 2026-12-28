@@ -160,6 +160,90 @@ export const INVOICE_COPY = {
     pieceLabel: "pcs",
     seriesLabel: "series",
   },
+  tr: {
+    triggerBtn: "Faturayı Yazdır / İndir 🖨️",
+    dialogTitle: "Resmi Fatura Önizlemesi",
+    dialogDesc:
+      "A4 veya 80 mm termal yazıcı ile yazdırmaya ya da PDF / görsel olarak kaydetmeye hazır.",
+    paperA4: "A4 Formatı",
+    paperThermal: "80mm Termal",
+    mallTitle: "Hadjer Global Mall",
+    mallSubtitle: "هاجر مول العالمي",
+    invoiceHeading: "RESMİ FATURA",
+    invoiceNumberLabel: "Fatura No",
+    orderNumberLabel: "Sipariş No",
+    dateTimeLabel: "Tarih ve Saat",
+    shopLabel: "Mağaza",
+    rcLabel: "Ticaret Sicili",
+    customerSection: "Müşteri ve Teslimat Bilgileri",
+    customerNameLabel: "Ad Soyad",
+    phoneLabel: "Telefon",
+    wilayaLabel: "İl / Şehir",
+    addressLabel: "Açık Adres",
+    paymentLabel: "Ödeme Yöntemi",
+    colProduct: "Ürün",
+    colQty: "Adet",
+    colUnitPrice: "Birim Fiyat",
+    colTotal: "Toplam",
+    subtotalLabel: "Ürün Ara Toplamı",
+    deliveryLabel: "Teslimat Ücreti",
+    freeDelivery: "Ücretsiz",
+    grandTotalLabel: "Ödenecek Toplam Tutar",
+    thankYouNote:
+      "Hadjer Global Mall'dan alışveriş yaptığınız için teşekkürler — Resmi sipariş faturası.",
+    printNowBtn: "Şimdi Yazdır",
+    saveAsBtn: "PDF / Görsel Kaydet",
+    savePdfOption: "PDF Olarak Kaydet (A4)",
+    savePngOption: "PNG Görsel Olarak Kaydet",
+    savedPdfToast: "Fatura PDF olarak indirildi ✓",
+    savedPngToast: "Fatura PNG olarak indirildi ✓",
+    saveFailedToast: "Fatura dosyası oluşturulamadı. Lütfen Yazdır seçeneğini kullanın.",
+    codPayment: "Kapıda Ödeme",
+    manualPayment: "Ön Ödeme / Manuel Onay",
+    pieceLabel: "adet",
+    seriesLabel: "seri",
+  },
+  zh: {
+    triggerBtn: "打印 / 下载发票 🖨️",
+    dialogTitle: "官方发票预览",
+    dialogDesc: "支持 A4 或 80mm 热敏纸打印，或保存为 PDF / 图片。",
+    paperA4: "A4 标准版",
+    paperThermal: "80mm 热敏纸",
+    mallTitle: "Hadjer Global Mall",
+    mallSubtitle: "هاجر مول العالمي",
+    invoiceHeading: "官方订单发票",
+    invoiceNumberLabel: "发票编号",
+    orderNumberLabel: "订单号",
+    dateTimeLabel: "日期与时间",
+    shopLabel: "商家店铺",
+    rcLabel: "商业注册号",
+    customerSection: "客户与配送信息",
+    customerNameLabel: "姓名",
+    phoneLabel: "联系电话",
+    wilayaLabel: "省 / 市",
+    addressLabel: "详细地址",
+    paymentLabel: "付款方式",
+    colProduct: "商品",
+    colQty: "数量",
+    colUnitPrice: "单价",
+    colTotal: "小计",
+    subtotalLabel: "商品小计",
+    deliveryLabel: "运费",
+    freeDelivery: "免运费",
+    grandTotalLabel: "应付总额",
+    thankYouNote: "感谢您在 Hadjer Global Mall 购物 — 本发票为官方电子订单凭证。",
+    printNowBtn: "立即打印",
+    saveAsBtn: "保存为 PDF / 图片",
+    savePdfOption: "保存为 PDF (A4)",
+    savePngOption: "保存为高清图片 (PNG)",
+    savedPdfToast: "发票 PDF 已下载 ✓",
+    savedPngToast: "发票 PNG 已下载 ✓",
+    saveFailedToast: "无法生成发票文件，请使用直接打印功能。",
+    codPayment: "货到付款",
+    manualPayment: "预付 / 人工确认",
+    pieceLabel: "件",
+    seriesLabel: "手批",
+  },
 } as const;
 
 export function formatInvoiceMoney(amount: number, currency: string): string {
@@ -175,7 +259,16 @@ export function formatInvoiceMoney(amount: number, currency: string): string {
 export function formatInvoiceDateTime(iso: string, locale: AppLocale): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return iso;
-  const tag = locale === "fr" ? "fr-FR" : locale === "en" ? "en-GB" : "ar-DZ";
+  const tag =
+    locale === "fr"
+      ? "fr-FR"
+      : locale === "en"
+        ? "en-GB"
+        : locale === "tr"
+          ? "tr-TR"
+          : locale === "zh"
+            ? "zh-CN"
+            : "ar-DZ";
   return date.toLocaleString(tag, {
     year: "numeric",
     month: "2-digit",
@@ -372,7 +465,8 @@ async function renderOfficialInvoiceCanvas(
   const scale = 2; // Crisp 192 DPI export
   const pad = 42;
   const contentW = W - pad * 2;
-  const font = '"Tajawal", "Noto Sans Arabic", "Segoe UI", Tahoma, Arial, sans-serif';
+  const font =
+    '"Tajawal", "Noto Sans", "Noto Sans SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans Arabic", "Segoe UI", Tahoma, Arial, sans-serif';
 
   const measure = document.createElement("canvas");
   const mctx = measure.getContext("2d");

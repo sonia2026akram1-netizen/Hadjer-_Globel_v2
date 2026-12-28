@@ -66,7 +66,7 @@ export function useTranslatedProduct(
       return;
     }
 
-    const targetLocale = locale === "fr" ? "fr" : "en";
+    const targetLocale = locale;
     const key = `${product.code.toUpperCase()}:${targetLocale}:${product.name}`;
     const existing = readClientCache(key);
     if (existing) {

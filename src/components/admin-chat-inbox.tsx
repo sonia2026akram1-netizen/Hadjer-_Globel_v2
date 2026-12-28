@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import {
+  ArrowLeft,
   ArrowRight,
   Camera,
   CheckCheck,
@@ -24,9 +25,8 @@ import {
   translateChatMessageWithGemini,
   type SellerReplySuggestion,
 } from "@/lib/ai-chat.functions";
-import { formatPrice } from "@/lib/catalog";
 import {
-  SELLER_QUICK_REPLIES,
+  SELLER_QUICK_REPLIES_I18N,
   compressChatImageFile,
   encodeInvoiceMessage,
   formatChatTime,
@@ -40,6 +40,7 @@ import {
   markAdminChatThreadRead,
   replyAdminChatThread,
 } from "@/lib/chat.functions";
+import { formatMarketPrice } from "@/lib/pricing";
 import {
   getOwnedShopRecord,
   isSafeChatImageSrc,
@@ -51,6 +52,7 @@ import {
   subscribeChatRealtime,
   validateChatImageFile,
 } from "@/lib/supabase-chat";
+import type { AppLocale } from "@/lib/translations";
 import { cn } from "@/lib/utils";
 import { ChatInvoiceCard } from "./chat-invoice-card";
 import { useCustomerAuth } from "./customer-auth-provider";
@@ -58,6 +60,315 @@ import { useLanguage } from "./language-provider";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { Label } from "./ui/label";
+
+const INBOX_COPY: Record<
+  AppLocale,
+  {
+    sellerDefaultName: string;
+    sendReplyFailed: string;
+    translateFailed: string;
+    noMessagesToAnalyze: string;
+    aiSuggestFailed: string;
+    prepareImageFailed: string;
+    customOrderFallback: string;
+    invoiceSentSuccess: string;
+    headerTitle: string;
+    chatsCountSuffix: string;
+    emptyTitle: string;
+    emptyDesc: string;
+    invoicePreview: string;
+    photoPreview: string;
+    selectThreadHint: string;
+    backToListAria: string;
+    onlineInMall: string;
+    closeInvoiceBtn: string;
+    createInvoiceBtn: string;
+    topicProductLabel: string;
+    youSeller: string;
+    customerPhotoAlt: string;
+    translatedLabel: string;
+    translateBtn: string;
+    readReceiptAria: string;
+    invoiceBuilderTitle: string;
+    closeAria: string;
+    invProductLabel: string;
+    invProductPlaceholder: string;
+    invQtyLabel: string;
+    invUnitPriceLabel: string;
+    invShippingLabel: string;
+    invNoteLabel: string;
+    invNotePlaceholder: string;
+    invTotalPrefix: string;
+    invSendBtn: string;
+    aiSuggestionTitle: string;
+    aiPrepareInvoiceBtn: string;
+    aiSuggestBtn: string;
+    readyPhotoAlt: string;
+    attachedPhotoHint: string;
+    removePhotoAria: string;
+    invoiceTriggerAria: string;
+    replyPlaceholder: string;
+    sendBtn: string;
+    previewDialogAria: string;
+    closePreviewAria: string;
+    fullPhotoAlt: string;
+  }
+> = {
+  ar: {
+    sellerDefaultName: "صاحب المحل",
+    sendReplyFailed: "تعذر إرسال الرد",
+    translateFailed: "تعذر ترجمة الرسالة حالياً",
+    noMessagesToAnalyze: "لا توجد رسائل نصية لتحليلها بعد.",
+    aiSuggestFailed: "تعذر اقتراح رد ذكي حالياً",
+    prepareImageFailed: "تعذر تجهيز الصورة",
+    customOrderFallback: "طلب خاص",
+    invoiceSentSuccess: "تم إرسال بطاقة تأكيد الطلب / الفاتورة للزبون",
+    headerTitle: "💬 رسائل الزبائن",
+    chatsCountSuffix: "محادثة",
+    emptyTitle: "لا توجد رسائل جديدة بعد",
+    emptyDesc:
+      "عندما يضغط أي زبون على زر «تواصل مع البائع» من صفحة المحل أو تفاصيل المنتج، ستظهر محادثته هنا فوراً لترد عليه وترسل له بطاقة تأكيد الطلب.",
+    invoicePreview: "🧾 بطاقة تأكيد طلب / فاتورة",
+    photoPreview: "📷 صورة",
+    selectThreadHint: "اختر محادثة من القائمة لعرضها والرد",
+    backToListAria: "العودة للقائمة",
+    onlineInMall: "متصل في محادثة المول",
+    closeInvoiceBtn: "إغلاق الفاتورة",
+    createInvoiceBtn: "إنشاء فاتورة / طلب",
+    topicProductLabel: "المنتج موضوع المحادثة:",
+    youSeller: "أنت (البائع)",
+    customerPhotoAlt: "صورة من الزبون",
+    translatedLabel: "مترجمة",
+    translateBtn: "ترجمة",
+    readReceiptAria: "تمت القراءة",
+    invoiceBuilderTitle: "إنشاء بطاقة تأكيد طلب / فاتورة تفاعلية",
+    closeAria: "إغلاق",
+    invProductLabel: "اسم المنتج / البيان",
+    invProductPlaceholder: "مثال: فستان سهرة ساتان فاخر",
+    invQtyLabel: "الكمية",
+    invUnitPriceLabel: "سعر الوحدة (دج)",
+    invShippingLabel: "رسوم التوصيل (دج)",
+    invNoteLabel: "ملاحظة (المقاس / اللون)",
+    invNotePlaceholder: "اختياري...",
+    invTotalPrefix: "الإجمالي:",
+    invSendBtn: "إرسال الفاتورة داخل المحادثة",
+    aiSuggestionTitle: "اقتراح الرد الذكي بـ Gemini (تم وضعه في خانة الكتابة)",
+    aiPrepareInvoiceBtn: "تجهيز الفاتورة المقترحة تلقائياً",
+    aiSuggestBtn: "اقتراح رد ذكي",
+    readyPhotoAlt: "صورة جاهزة للإرسال",
+    attachedPhotoHint: "صورة مرفقة — اضغط «إرسال» لإرسالها الآن",
+    removePhotoAria: "إزالة الصورة",
+    invoiceTriggerAria: "إنشاء بطاقة تأكيد طلب أو فاتورة",
+    replyPlaceholder: "اكتب ردك للزبون...",
+    sendBtn: "إرسال",
+    previewDialogAria: "معاينة الصورة",
+    closePreviewAria: "إغلاق المعاينة",
+    fullPhotoAlt: "صورة الزبون بالحجم الكامل",
+  },
+  fr: {
+    sellerDefaultName: "Vendeur",
+    sendReplyFailed: "Impossible d'envoyer la réponse",
+    translateFailed: "Traduction indisponible pour le moment",
+    noMessagesToAnalyze: "Aucun message texte à analyser pour le moment.",
+    aiSuggestFailed: "Impossible de suggérer une réponse IA pour le moment",
+    prepareImageFailed: "Impossible de préparer l'image",
+    customOrderFallback: "Commande personnalisée",
+    invoiceSentSuccess: "Bon de confirmation / facture envoyé au client",
+    headerTitle: "💬 Messages clients",
+    chatsCountSuffix: "conversation(s)",
+    emptyTitle: "Aucun nouveau message pour le moment",
+    emptyDesc:
+      "Lorsqu'un client clique sur « Contacter le vendeur », sa discussion s'affiche ici instantanément.",
+    invoicePreview: "🧾 Bon de confirmation / Facture",
+    photoPreview: "📷 Photo",
+    selectThreadHint: "Sélectionnez une discussion dans la liste pour répondre",
+    backToListAria: "Retour à la liste",
+    onlineInMall: "En ligne dans la messagerie",
+    closeInvoiceBtn: "Fermer la facture",
+    createInvoiceBtn: "Créer facture / bon",
+    topicProductLabel: "Produit concerné :",
+    youSeller: "Vous (Vendeur)",
+    customerPhotoAlt: "Photo du client",
+    translatedLabel: "Traduit",
+    translateBtn: "Traduire",
+    readReceiptAria: "Lu",
+    invoiceBuilderTitle: "Créer un bon de confirmation / facture",
+    closeAria: "Fermer",
+    invProductLabel: "Produit / Désignation",
+    invProductPlaceholder: "Ex : Robe de soirée satin",
+    invQtyLabel: "Quantité",
+    invUnitPriceLabel: "Prix unitaire (DZD)",
+    invShippingLabel: "Frais de livraison (DZD)",
+    invNoteLabel: "Note (taille / couleur)",
+    invNotePlaceholder: "Optionnel...",
+    invTotalPrefix: "Total :",
+    invSendBtn: "Envoyer la facture dans le chat",
+    aiSuggestionTitle: "Suggestion Gemini (ajoutée au champ de saisie)",
+    aiPrepareInvoiceBtn: "Préparer la facture suggérée",
+    aiSuggestBtn: "Suggérer une réponse IA",
+    readyPhotoAlt: "Image prête à envoyer",
+    attachedPhotoHint: "Image jointe — cliquez sur « Envoyer »",
+    removePhotoAria: "Retirer l'image",
+    invoiceTriggerAria: "Créer une facture ou bon de commande",
+    replyPlaceholder: "Écrivez votre réponse au client...",
+    sendBtn: "Envoyer",
+    previewDialogAria: "Aperçu de l'image",
+    closePreviewAria: "Fermer l'aperçu",
+    fullPhotoAlt: "Image client en taille réelle",
+  },
+  en: {
+    sellerDefaultName: "Shop Owner",
+    sendReplyFailed: "Could not send reply",
+    translateFailed: "Could not translate message right now",
+    noMessagesToAnalyze: "No text messages to analyze yet.",
+    aiSuggestFailed: "Could not suggest a smart reply right now",
+    prepareImageFailed: "Could not prepare image",
+    customOrderFallback: "Custom Order",
+    invoiceSentSuccess: "Order confirmation card / invoice sent to customer",
+    headerTitle: "💬 Customer Messages",
+    chatsCountSuffix: "chat(s)",
+    emptyTitle: "No new messages yet",
+    emptyDesc:
+      'When a buyer clicks "Contact Seller" from your shop or product page, their chat appears here instantly.',
+    invoicePreview: "🧾 Order Confirmation / Invoice",
+    photoPreview: "📷 Photo",
+    selectThreadHint: "Select a conversation from the list to reply",
+    backToListAria: "Back to list",
+    onlineInMall: "Online in Mall Chat",
+    closeInvoiceBtn: "Close Invoice",
+    createInvoiceBtn: "Create Invoice / Order",
+    topicProductLabel: "Discussed product:",
+    youSeller: "You (Seller)",
+    customerPhotoAlt: "Customer photo",
+    translatedLabel: "Translated",
+    translateBtn: "Translate",
+    readReceiptAria: "Read",
+    invoiceBuilderTitle: "Create Interactive Order Confirmation / Invoice",
+    closeAria: "Close",
+    invProductLabel: "Product Name / Item",
+    invProductPlaceholder: "e.g. Luxury Satin Evening Dress",
+    invQtyLabel: "Quantity",
+    invUnitPriceLabel: "Unit Price (DZD)",
+    invShippingLabel: "Delivery Fee (DZD)",
+    invNoteLabel: "Note (Size / Color)",
+    invNotePlaceholder: "Optional...",
+    invTotalPrefix: "Total:",
+    invSendBtn: "Send Invoice in Chat",
+    aiSuggestionTitle: "Gemini Smart Reply Suggestion (placed in composer)",
+    aiPrepareInvoiceBtn: "Auto-fill Suggested Invoice",
+    aiSuggestBtn: "Smart Reply",
+    readyPhotoAlt: "Photo ready to send",
+    attachedPhotoHint: 'Image attached — press "Send" to deliver',
+    removePhotoAria: "Remove image",
+    invoiceTriggerAria: "Create order confirmation or invoice",
+    replyPlaceholder: "Write your reply to customer...",
+    sendBtn: "Send",
+    previewDialogAria: "Image preview",
+    closePreviewAria: "Close preview",
+    fullPhotoAlt: "Full-size customer photo",
+  },
+  tr: {
+    sellerDefaultName: "Mağaza Sahibi",
+    sendReplyFailed: "Yanıt gönderilemedi",
+    translateFailed: "Mesaj şu anda çevrilemedi",
+    noMessagesToAnalyze: "Henüz analiz edilecek metin mesajı yok.",
+    aiSuggestFailed: "Şu anda akıllı yanıt önerilemedi",
+    prepareImageFailed: "Görsel hazırlanamadı",
+    customOrderFallback: "Özel Sipariş",
+    invoiceSentSuccess: "Sipariş onay kartı / fatura müşteriye gönderildi",
+    headerTitle: "💬 Müşteri Mesajları",
+    chatsCountSuffix: "sohbet",
+    emptyTitle: "Henüz yeni mesaj yok",
+    emptyDesc:
+      "Bir müşteri mağaza veya ürün sayfasından «Satıcıyla İletişime Geç» düğmesine tıkladığında sohbeti anında burada görünür.",
+    invoicePreview: "🧾 Sipariş Onayı / Fatura",
+    photoPreview: "📷 Fotoğraf",
+    selectThreadHint: "Görüntülemek ve yanıtlamak için listeden bir sohbet seçin",
+    backToListAria: "Listeye dön",
+    onlineInMall: "Mağaza sohbetinde çevrimiçi",
+    closeInvoiceBtn: "Faturayı Kapat",
+    createInvoiceBtn: "Fatura / Sipariş Oluştur",
+    topicProductLabel: "Sohbet konusu ürün:",
+    youSeller: "Siz (Satıcı)",
+    customerPhotoAlt: "Müşteri fotoğrafı",
+    translatedLabel: "Çevrildi",
+    translateBtn: "Çevir",
+    readReceiptAria: "Okundu",
+    invoiceBuilderTitle: "Etkileşimli Sipariş Onayı / Fatura Oluştur",
+    closeAria: "Kapat",
+    invProductLabel: "Ürün Adı / Açıklama",
+    invProductPlaceholder: "Örn: Lüks Saten Gece Elbisesi",
+    invQtyLabel: "Adet",
+    invUnitPriceLabel: "Birim Fiyat (DZD)",
+    invShippingLabel: "Teslimat Ücreti (DZD)",
+    invNoteLabel: "Not (Beden / Renk)",
+    invNotePlaceholder: "İsteğe bağlı...",
+    invTotalPrefix: "Toplam:",
+    invSendBtn: "Sohbette Faturayı Gönder",
+    aiSuggestionTitle: "Gemini Akıllı Yanıt Önerisi (metin kutusuna eklendi)",
+    aiPrepareInvoiceBtn: "Önerilen Faturayı Otomatik Doldur",
+    aiSuggestBtn: "Akıllı Yanıt Öner",
+    readyPhotoAlt: "Gönderilmeye hazır fotoğraf",
+    attachedPhotoHint: "Fotoğraf eklendi — göndermek için «Gönder»e basın",
+    removePhotoAria: "Fotoğrafı kaldır",
+    invoiceTriggerAria: "Sipariş onayı veya fatura oluştur",
+    replyPlaceholder: "Müşteriye yanıtınızı yazın...",
+    sendBtn: "Gönder",
+    previewDialogAria: "Görsel önizleme",
+    closePreviewAria: "Önizlemeyi kapat",
+    fullPhotoAlt: "Tam boyutlu müşteri fotoğrafı",
+  },
+  zh: {
+    sellerDefaultName: "店主",
+    sendReplyFailed: "无法发送回复",
+    translateFailed: "暂时无法翻译此消息",
+    noMessagesToAnalyze: "暂无可分析的文本消息。",
+    aiSuggestFailed: "暂时无法生成智能回复建议",
+    prepareImageFailed: "无法处理图片",
+    customOrderFallback: "定制订单",
+    invoiceSentSuccess: "已向顾客发送订单确认卡 / 发票",
+    headerTitle: "💬 顾客消息",
+    chatsCountSuffix: "段对话",
+    emptyTitle: "暂无新消息",
+    emptyDesc: "当顾客在店铺或商品详情页点击「联系卖家」时，对话将立即显示在这里。",
+    invoicePreview: "🧾 订单确认卡 / 发票",
+    photoPreview: "📷 图片",
+    selectThreadHint: "请从左侧列表选择一段对话进行回复",
+    backToListAria: "返回列表",
+    onlineInMall: "商城在线聊天",
+    closeInvoiceBtn: "关闭发票",
+    createInvoiceBtn: "创建发票 / 订单",
+    topicProductLabel: "咨询商品：",
+    youSeller: "您（卖家）",
+    customerPhotoAlt: "顾客发送的图片",
+    translatedLabel: "已翻译",
+    translateBtn: "翻译",
+    readReceiptAria: "已读",
+    invoiceBuilderTitle: "创建交互式订单确认卡 / 发票",
+    closeAria: "关闭",
+    invProductLabel: "商品名称 / 明细",
+    invProductPlaceholder: "例如：高定缎面晚礼服",
+    invQtyLabel: "数量",
+    invUnitPriceLabel: "单价 (DZD)",
+    invShippingLabel: "配送费 (DZD)",
+    invNoteLabel: "备注（尺码 / 颜色）",
+    invNotePlaceholder: "可选...",
+    invTotalPrefix: "总计：",
+    invSendBtn: "在聊天中发送发票",
+    aiSuggestionTitle: "Gemini 智能回复建议（已填入输入框）",
+    aiPrepareInvoiceBtn: "自动填入建议发票",
+    aiSuggestBtn: "智能回复建议",
+    readyPhotoAlt: "待发送图片",
+    attachedPhotoHint: "已附带图片 — 点击「发送」即可发出",
+    removePhotoAria: "移除图片",
+    invoiceTriggerAria: "创建订单确认卡或发票",
+    replyPlaceholder: "输入给顾客的回复...",
+    sendBtn: "发送",
+    previewDialogAria: "图片预览",
+    closePreviewAria: "关闭预览",
+    fullPhotoAlt: "顾客图片原图",
+  },
+};
 
 export function AdminChatInbox({
   token,
@@ -68,7 +379,10 @@ export function AdminChatInbox({
   shopId: string | null;
   onUnreadChange?: (count: number) => void;
 }) {
-  const { locale, t } = useLanguage();
+  const { locale, dir, t } = useLanguage();
+  const ui = INBOX_COPY[locale];
+  const BackIcon = dir === "rtl" ? ArrowRight : ArrowLeft;
+  const quickReplies = SELLER_QUICK_REPLIES_I18N[locale];
   const { user, loading: authLoading, configured, signOut } = useCustomerAuth();
   const queryClient = useQueryClient();
   const effectiveShopId = shopId?.trim() || "dar-hadjer-dz";
@@ -116,8 +430,8 @@ export function AdminChatInbox({
 
   const isAuthorizedOwner = configured ? Boolean(ownerCheckQuery.data) : true;
   const sellerDisplayName = configured
-    ? ownerCheckQuery.data?.shop_name?.trim() || "صاحب المحل"
-    : "صاحب المحل";
+    ? ownerCheckQuery.data?.shop_name?.trim() || ui.sellerDefaultName
+    : ui.sellerDefaultName;
 
   const queryKey = useMemo(
     () =>
@@ -221,7 +535,7 @@ export function AdminChatInbox({
       });
       notifyChatUpdated(effectiveShopId);
       const latestMsg = updated.messages[updated.messages.length - 1];
-      if (!latestMsg) throw new Error("تعذر إرسال الرد");
+      if (!latestMsg) throw new Error(ui.sendReplyFailed);
       return latestMsg;
     },
     onSuccess: (createdMsg, variables) => {
@@ -249,7 +563,7 @@ export function AdminChatInbox({
       });
     },
     onError: (err) => {
-      toast.error(err instanceof Error ? err.message : "تعذر إرسال الرد");
+      toast.error(err instanceof Error ? err.message : ui.sendReplyFailed);
     },
   });
 
@@ -274,7 +588,7 @@ export function AdminChatInbox({
       const res = await translateFn({ data: { text, targetLocale: locale } });
       setTranslatedByMsgId((prev) => ({ ...prev, [msgId]: res.translatedText }));
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "تعذر ترجمة الرسالة حالياً");
+      toast.error(err instanceof Error ? err.message : ui.translateFailed);
     } finally {
       setTranslatingMsgId(null);
     }
@@ -290,7 +604,7 @@ export function AdminChatInbox({
         text: m.text.slice(0, 1000),
       }));
     if (recentMsgs.length === 0) {
-      toast.info("لا توجد رسائل نصية لتحليلها بعد.");
+      toast.info(ui.noMessagesToAnalyze);
       return;
     }
     setAiSuggestLoading(true);
@@ -314,7 +628,7 @@ export function AdminChatInbox({
         setReplyDraft(res.suggestedReply);
       }
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "تعذر اقتراح رد ذكي حالياً");
+      toast.error(err instanceof Error ? err.message : ui.aiSuggestFailed);
     } finally {
       setAiSuggestLoading(false);
     }
@@ -327,17 +641,17 @@ export function AdminChatInbox({
 
   const handleFileSelected = async (file: File | undefined) => {
     if (!file) return;
-    const validationError = validateChatImageFile(file);
+    const validationError = validateChatImageFile(file, locale);
     if (validationError) {
       toast.error(validationError);
       return;
     }
     setPreparingImage(true);
     try {
-      const compressed = await compressChatImageFile(file, 960);
+      const compressed = await compressChatImageFile(file, 960, locale);
       setPendingImage(compressed);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "تعذر تجهيز الصورة");
+      toast.error(err instanceof Error ? err.message : ui.prepareImageFailed);
     } finally {
       setPreparingImage(false);
     }
@@ -362,7 +676,8 @@ export function AdminChatInbox({
     const qty = Math.max(1, Math.floor(Number(invQuantity) || 1));
     const unit = Math.max(0, Number(invUnitPrice) || 0);
     const shipping = Math.max(0, Number(invShipping) || 0);
-    const cleanProductName = invProductName.trim() || activeThread.product?.name || "طلب خاص";
+    const cleanProductName =
+      invProductName.trim() || activeThread.product?.name || ui.customOrderFallback;
 
     const encoded = encodeInvoiceMessage({
       orderRef: `HM-${String(Date.now()).slice(-5)}`,
@@ -376,7 +691,7 @@ export function AdminChatInbox({
       createdAt: new Date().toISOString(),
     });
     replyMutation.mutate({ threadId: activeThread.id, text: encoded });
-    toast.success("تم إرسال بطاقة تأكيد الطلب / الفاتورة للزبون");
+    toast.success(ui.invoiceSentSuccess);
   };
 
   const handleMerchantAuth = async (event: FormEvent) => {
@@ -429,7 +744,11 @@ export function AdminChatInbox({
   const confirmedRefs = useMemo(() => {
     const set = new Set<string>();
     for (const msg of activeThread?.messages ?? []) {
-      if (msg.senderRole === "customer" && msg.text.includes("تم تأكيد الطلب رقم #")) {
+      if (
+        msg.senderRole === "customer" &&
+        (msg.text.includes("تم تأكيد الطلب رقم #") ||
+          (msg.text.startsWith("✓") && /#[A-Za-z0-9-]+/.test(msg.text)))
+      ) {
         const match = /#([A-Za-z0-9-]+)/.exec(msg.text);
         if (match?.[1]) set.add(match[1]);
       }
@@ -442,7 +761,7 @@ export function AdminChatInbox({
       <div className="flex items-center justify-between border-b border-gold/25 bg-ink px-4 py-3 text-champagne sm:px-5">
         <div className="flex items-center gap-2.5">
           <MessageCircle className="size-5 text-gold" />
-          <h2 className="text-sm font-extrabold sm:text-base">💬 رسائل الزبائن</h2>
+          <h2 className="text-sm font-extrabold sm:text-base">{ui.headerTitle}</h2>
           {totalUnread > 0 && (
             <span
               data-testid="inbox-unread-counter"
@@ -455,7 +774,7 @@ export function AdminChatInbox({
         <div className="flex items-center gap-3">
           {isAuthorizedOwner && (
             <span className="text-[11px] text-champagne/75 tabular-nums">
-              {threads.length} محادثة
+              {threads.length} {ui.chatsCountSuffix}
             </span>
           )}
           {configured && user && (
@@ -585,11 +904,8 @@ export function AdminChatInbox({
           <span className="grid size-14 place-items-center rounded-full border border-gold/35 bg-champagne/20">
             <MessageCircle className="size-7 text-gold" />
           </span>
-          <h3 className="mt-4 text-sm font-bold text-ink">لا توجد رسائل جديدة بعد</h3>
-          <p className="mt-1 max-w-sm text-xs leading-6 text-muted-foreground">
-            عندما يضغط أي زبون على زر «تواصل مع البائع» من صفحة المحل أو تفاصيل المنتج، ستظهر
-            محادثته هنا فوراً لترد عليه وترسل له بطاقة تأكيد الطلب.
-          </p>
+          <h3 className="mt-4 text-sm font-bold text-ink">{ui.emptyTitle}</h3>
+          <p className="mt-1 max-w-sm text-xs leading-6 text-muted-foreground">{ui.emptyDesc}</p>
         </div>
       ) : (
         <div className="grid min-h-[500px] md:grid-cols-[320px_1fr]">
@@ -632,7 +948,7 @@ export function AdminChatInbox({
                         {thread.customerName}
                       </p>
                       <span className="shrink-0 text-[10px] text-muted-foreground tabular-nums">
-                        {lastMsg ? formatChatTime(lastMsg.createdAt) : ""}
+                        {lastMsg ? formatChatTime(lastMsg.createdAt, locale) : ""}
                       </span>
                     </div>
                     {thread.product && (
@@ -647,9 +963,9 @@ export function AdminChatInbox({
                     <div className="mt-1 flex items-center justify-between gap-2">
                       <p className="truncate text-[11px] text-muted-foreground">
                         {lastIsInvoice
-                          ? "🧾 بطاقة تأكيد طلب / فاتورة"
+                          ? ui.invoicePreview
                           : lastMsg
-                            ? lastMsg.text || (lastMsg.imageUrl ? "📷 صورة" : "")
+                            ? lastMsg.text || (lastMsg.imageUrl ? ui.photoPreview : "")
                             : ""}
                       </p>
                       {thread.unreadBySeller > 0 && (
@@ -671,18 +987,18 @@ export function AdminChatInbox({
             {!activeThread ? (
               <div className="flex flex-1 flex-col items-center justify-center p-6 text-center text-muted-foreground">
                 <MessageCircle className="size-8 text-gold/70" />
-                <p className="mt-2 text-xs font-semibold">اختر محادثة من القائمة لعرضها والرد</p>
+                <p className="mt-2 text-xs font-semibold">{ui.selectThreadHint}</p>
               </div>
             ) : (
               <>
                 <div className="flex items-center gap-3 border-b bg-muted/40 px-4 py-3">
                   <button
                     type="button"
-                    aria-label="العودة للقائمة"
+                    aria-label={ui.backToListAria}
                     onClick={() => setSelectedThreadId(null)}
                     className="grid size-8 shrink-0 place-items-center rounded-full border bg-background md:hidden"
                   >
-                    <ArrowRight className="size-4" />
+                    <BackIcon className="size-4" />
                   </button>
                   <span className="grid size-10 shrink-0 place-items-center rounded-full border border-gold/45 bg-ink text-champagne">
                     <UserRound className="size-5 text-gold" />
@@ -693,7 +1009,7 @@ export function AdminChatInbox({
                     </p>
                     <p className="flex items-center gap-1.5 text-[10.5px] text-emerald-600 font-semibold">
                       <span className="size-1.5 rounded-full bg-emerald-500" />
-                      <span>متصل في محادثة المول</span>
+                      <span>{ui.onlineInMall}</span>
                     </p>
                   </div>
                   <Button
@@ -704,7 +1020,7 @@ export function AdminChatInbox({
                     className="h-8 shrink-0 gap-1.5 rounded-full border border-gold bg-ink px-3 text-[11px] font-bold text-champagne hover:bg-ink/90"
                   >
                     <Receipt className="size-3.5 text-gold" />
-                    <span>{invoiceOpen ? "إغلاق الفاتورة" : "إنشاء فاتورة / طلب"}</span>
+                    <span>{invoiceOpen ? ui.closeInvoiceBtn : ui.createInvoiceBtn}</span>
                   </Button>
                 </div>
 
@@ -723,7 +1039,7 @@ export function AdminChatInbox({
                       </div>
                     )}
                     <div className="min-w-0 flex-1">
-                      <p className="text-[10px] font-extrabold text-gold">المنتج موضوع المحادثة:</p>
+                      <p className="text-[10px] font-extrabold text-gold">{ui.topicProductLabel}</p>
                       <p className="truncate text-xs font-extrabold text-ink">
                         {activeThread.product.name}
                       </p>
@@ -733,7 +1049,7 @@ export function AdminChatInbox({
                         </span>
                         {typeof activeThread.product.unitPrice === "number" &&
                         activeThread.product.unitPrice > 0
-                          ? ` • ${formatPrice(activeThread.product.unitPrice)}`
+                          ? ` • ${formatMarketPrice(activeThread.product.unitPrice, "DZD", locale)}`
                           : ""}
                       </p>
                     </div>
@@ -768,7 +1084,7 @@ export function AdminChatInbox({
                             )}
                           >
                             <p className="mb-0.5 text-[10px] font-bold text-gold">
-                              {isSeller ? "أنت (البائع)" : msg.senderName}
+                              {isSeller ? ui.youSeller : msg.senderName}
                             </p>
                             {safeImg && (
                               <button
@@ -781,7 +1097,7 @@ export function AdminChatInbox({
                               >
                                 <img
                                   src={safeImg}
-                                  alt="صورة من الزبون"
+                                  alt={ui.customerPhotoAlt}
                                   className="max-h-56 w-full rounded-xl object-cover transition hover:opacity-95"
                                 />
                               </button>
@@ -797,7 +1113,7 @@ export function AdminChatInbox({
                           </div>
                         )}
                         <span className="mt-1 flex items-center gap-1.5 px-1 text-[10px] text-muted-foreground tabular-nums">
-                          <span>{formatChatTime(msg.createdAt)}</span>
+                          <span>{formatChatTime(msg.createdAt, locale)}</span>
                           {!isSeller && msg.text && !invoice && (
                             <button
                               type="button"
@@ -810,13 +1126,15 @@ export function AdminChatInbox({
                               ) : (
                                 <Languages className="size-3" />
                               )}
-                              <span>{translatedByMsgId[msg.id] ? "مترجمة" : "ترجمة"}</span>
+                              <span>
+                                {translatedByMsgId[msg.id] ? ui.translatedLabel : ui.translateBtn}
+                              </span>
                             </button>
                           )}
                           {isSeller && (
                             <CheckCheck
                               data-testid="seller-read-receipt"
-                              aria-label="تمت القراءة"
+                              aria-label={ui.readReceiptAria}
                               className="size-3.5 text-sky-500"
                             />
                           )}
@@ -837,13 +1155,13 @@ export function AdminChatInbox({
                     <div className="flex items-center justify-between gap-2">
                       <p className="flex items-center gap-1.5 text-xs font-extrabold text-ink">
                         <Receipt className="size-4 text-gold" />
-                        <span>إنشاء بطاقة تأكيد طلب / فاتورة تفاعلية</span>
+                        <span>{ui.invoiceBuilderTitle}</span>
                       </p>
                       <button
                         type="button"
                         onClick={() => setInvoiceOpen(false)}
                         className="grid size-6 place-items-center rounded-full bg-ink/10 text-ink hover:bg-ink/20"
-                        aria-label="إغلاق"
+                        aria-label={ui.closeAria}
                       >
                         <X className="size-3.5" />
                       </button>
@@ -851,20 +1169,20 @@ export function AdminChatInbox({
                     <div className="grid gap-2.5 sm:grid-cols-2">
                       <div className="space-y-1 sm:col-span-2">
                         <Label htmlFor="inv-name" className="text-[11px] font-bold">
-                          اسم المنتج / البيان
+                          {ui.invProductLabel}
                         </Label>
                         <Input
                           id="inv-name"
                           required
                           value={invProductName}
                           onChange={(e) => setInvProductName(e.target.value)}
-                          placeholder="مثال: فستان سهرة ساتان فاخر"
+                          placeholder={ui.invProductPlaceholder}
                           className="h-9 bg-background text-xs"
                         />
                       </div>
                       <div className="space-y-1">
                         <Label htmlFor="inv-qty" className="text-[11px] font-bold">
-                          الكمية
+                          {ui.invQtyLabel}
                         </Label>
                         <Input
                           id="inv-qty"
@@ -879,7 +1197,7 @@ export function AdminChatInbox({
                       </div>
                       <div className="space-y-1">
                         <Label htmlFor="inv-price" className="text-[11px] font-bold">
-                          سعر الوحدة (دج)
+                          {ui.invUnitPriceLabel}
                         </Label>
                         <Input
                           id="inv-price"
@@ -894,7 +1212,7 @@ export function AdminChatInbox({
                       </div>
                       <div className="space-y-1">
                         <Label htmlFor="inv-ship" className="text-[11px] font-bold">
-                          رسوم التوصيل (دج)
+                          {ui.invShippingLabel}
                         </Label>
                         <Input
                           id="inv-ship"
@@ -908,22 +1226,22 @@ export function AdminChatInbox({
                       </div>
                       <div className="space-y-1">
                         <Label htmlFor="inv-note" className="text-[11px] font-bold">
-                          ملاحظة (المقاس / اللون)
+                          {ui.invNoteLabel}
                         </Label>
                         <Input
                           id="inv-note"
                           value={invNote}
                           onChange={(e) => setInvNote(e.target.value)}
-                          placeholder="اختياري..."
+                          placeholder={ui.invNotePlaceholder}
                           className="h-9 bg-background text-xs"
                         />
                       </div>
                     </div>
                     <div className="flex flex-wrap items-center justify-between gap-2 border-t border-gold/30 pt-2.5">
                       <p className="text-xs font-extrabold text-ink">
-                        الإجمالي:{" "}
+                        {ui.invTotalPrefix}{" "}
                         <span className="text-gold tabular-nums">
-                          {formatPrice(invoiceGrandTotal)}
+                          {formatMarketPrice(invoiceGrandTotal, "DZD", locale)}
                         </span>
                       </p>
                       <Button
@@ -932,7 +1250,7 @@ export function AdminChatInbox({
                         className="h-9 rounded-full border border-gold bg-ink px-4 text-xs font-extrabold text-champagne hover:bg-ink/90"
                       >
                         <Send className="size-3.5 text-gold" />
-                        <span>إرسال الفاتورة داخل المحادثة</span>
+                        <span>{ui.invSendBtn}</span>
                       </Button>
                     </div>
                   </form>
@@ -948,13 +1266,13 @@ export function AdminChatInbox({
                       <div className="flex items-center justify-between gap-2">
                         <p className="flex items-center gap-1.5 text-[11px] font-extrabold text-ink">
                           <Sparkles className="size-3.5 text-gold" />
-                          <span>اقتراح الرد الذكي بـ Gemini (تم وضعه في خانة الكتابة)</span>
+                          <span>{ui.aiSuggestionTitle}</span>
                         </p>
                         <button
                           type="button"
                           onClick={() => setAiSuggestion(null)}
                           className="grid size-5 place-items-center rounded-full bg-ink/10 text-ink hover:bg-ink/20"
-                          aria-label="إغلاق"
+                          aria-label={ui.closeAria}
                         >
                           <X className="size-3" />
                         </button>
@@ -989,7 +1307,7 @@ export function AdminChatInbox({
                           className="h-7 rounded-full border border-gold bg-ink px-3 text-[10px] font-extrabold text-champagne hover:bg-ink/90"
                         >
                           <Receipt className="size-3 text-gold" />
-                          <span>تجهيز الفاتورة المقترحة تلقائياً</span>
+                          <span>{ui.aiPrepareInvoiceBtn}</span>
                         </Button>
                       )}
                     </div>
@@ -1008,9 +1326,9 @@ export function AdminChatInbox({
                       ) : (
                         <Sparkles className="size-3 text-gold" />
                       )}
-                      <span>اقتراح رد ذكي</span>
+                      <span>{ui.aiSuggestBtn}</span>
                     </button>
-                    {SELLER_QUICK_REPLIES.map((prompt) => (
+                    {quickReplies.map((prompt) => (
                       <button
                         key={prompt}
                         type="button"
@@ -1026,15 +1344,15 @@ export function AdminChatInbox({
                     <div className="flex items-center gap-2 rounded-2xl border border-gold/40 bg-champagne/20 p-2">
                       <img
                         src={pendingImage}
-                        alt="صورة جاهزة للإرسال"
+                        alt={ui.readyPhotoAlt}
                         className="size-12 shrink-0 rounded-xl border border-gold/35 object-cover"
                       />
                       <p className="min-w-0 flex-1 text-[11px] font-bold text-ink">
-                        صورة مرفقة — اضغط «إرسال» لإرسالها الآن
+                        {ui.attachedPhotoHint}
                       </p>
                       <button
                         type="button"
-                        aria-label="إزالة الصورة"
+                        aria-label={ui.removePhotoAria}
                         onClick={() => setPendingImage(null)}
                         className="grid size-7 shrink-0 place-items-center rounded-full bg-ink/10 text-ink hover:bg-ink/20"
                       >
@@ -1071,8 +1389,8 @@ export function AdminChatInbox({
                     <button
                       type="button"
                       onClick={() => setInvoiceOpen((prev) => !prev)}
-                      aria-label="إنشاء بطاقة تأكيد طلب أو فاتورة"
-                      title="إنشاء بطاقة تأكيد طلب / فاتورة"
+                      aria-label={ui.invoiceTriggerAria}
+                      title={ui.invoiceTriggerAria}
                       className={cn(
                         "grid size-10 shrink-0 place-items-center rounded-full border transition",
                         invoiceOpen
@@ -1085,8 +1403,8 @@ export function AdminChatInbox({
                     <Input
                       value={replyDraft}
                       onChange={(e) => setReplyDraft(e.target.value)}
-                      placeholder="اكتب ردك للزبون..."
-                      aria-label="اكتب ردك للزبون"
+                      placeholder={ui.replyPlaceholder}
+                      aria-label={ui.replyPlaceholder}
                       disabled={replyMutation.isPending}
                       className="h-10 flex-1 rounded-full border-gold/40 bg-background px-4 text-base sm:text-xs"
                     />
@@ -1104,7 +1422,7 @@ export function AdminChatInbox({
                       ) : (
                         <Send className="size-4 text-gold" />
                       )}
-                      إرسال
+                      {ui.sendBtn}
                     </Button>
                   </form>
                 </div>
@@ -1116,13 +1434,13 @@ export function AdminChatInbox({
       {zoomImageUrl && (
         <div
           role="dialog"
-          aria-label="معاينة الصورة"
+          aria-label={ui.previewDialogAria}
           onClick={() => setZoomImageUrl(null)}
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4"
         >
           <button
             type="button"
-            aria-label="إغلاق المعاينة"
+            aria-label={ui.closePreviewAria}
             onClick={() => setZoomImageUrl(null)}
             className="absolute start-4 top-4 grid size-10 place-items-center rounded-full bg-white/15 text-white hover:bg-white/25"
           >
@@ -1130,7 +1448,7 @@ export function AdminChatInbox({
           </button>
           <img
             src={zoomImageUrl}
-            alt="صورة الزبون بالحجم الكامل"
+            alt={ui.fullPhotoAlt}
             className="max-h-[90vh] max-w-[92vw] rounded-2xl object-contain"
             onClick={(e) => e.stopPropagation()}
           />

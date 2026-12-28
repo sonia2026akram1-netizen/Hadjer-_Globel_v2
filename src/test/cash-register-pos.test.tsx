@@ -237,13 +237,13 @@ describe("Daily Cash Register & Purchase Cost tracking", () => {
 });
 
 describe("DailyCashRegisterCard & QuickBarcodePosDialog UI", () => {
-  it("renders the three summary metrics and the details/close button in DailyCashRegisterCard", () => {
+  it("renders all three summary metrics (including capital & profit) for shop_owner", () => {
     const queryClient = new QueryClient({
       defaultOptions: { queries: { retry: false } },
     });
     render(
       <QueryClientProvider client={queryClient}>
-        <DailyCashRegisterCard token="tok" shopId="dar-hadjer-dz" canReset />
+        <DailyCashRegisterCard token="tok" shopId="dar-hadjer-dz" canReset canViewProfitAndCost />
       </QueryClientProvider>,
     );
 
@@ -255,7 +255,28 @@ describe("DailyCashRegisterCard & QuickBarcodePosDialog UI", () => {
     expect(screen.getByRole("button", { name: /تفاصيل \/ إغلاق كاسة اليوم/ })).toBeInTheDocument();
   });
 
-  it("looks up a product by code in QuickBarcodePosDialog and shows profit and quick sale confirmation button", () => {
+  it("hides capital and net profit from shop_manager in DailyCashRegisterCard", () => {
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <DailyCashRegisterCard
+          token="tok"
+          shopId="dar-hadjer-dz"
+          canReset
+          canViewProfitAndCost={false}
+        />
+      </QueryClientProvider>,
+    );
+
+    expect(screen.getByText("ملخص كاسة اليوم")).toBeInTheDocument();
+    expect(screen.getByText("إجمالي مبيعات اليوم")).toBeInTheDocument();
+    expect(screen.queryByText("الكابيتال المستهلك / التكلفة")).toBeNull();
+    expect(screen.queryByText("صافي الفائدة اليومية")).toBeNull();
+  });
+
+  it("looks up a product by code in QuickBarcodePosDialog and shows profit for shop_owner", () => {
     const queryClient = new QueryClient({
       defaultOptions: { queries: { retry: false } },
     });
@@ -267,6 +288,7 @@ describe("DailyCashRegisterCard & QuickBarcodePosDialog UI", () => {
           token="tok"
           products={[TEST_PRODUCT]}
           shopName="دار هاجر للأزياء"
+          canViewProfitAndCost
           onSaleCompleted={() => {}}
           onOpenPrintReceipt={() => {}}
         />
@@ -284,6 +306,34 @@ describe("DailyCashRegisterCard & QuickBarcodePosDialog UI", () => {
 
     expect(screen.getByText("طقم كريب ملكي")).toBeInTheDocument();
     expect(screen.getByText("صافي الفائدة")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /تأكيد البيع السريع/ })).toBeInTheDocument();
+  });
+
+  it("hides net profit in QuickBarcodePosDialog when canViewProfitAndCost is false (shop_manager)", () => {
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
+    });
+    render(
+      <QueryClientProvider client={queryClient}>
+        <QuickBarcodePosDialog
+          open
+          onOpenChange={() => {}}
+          token="tok"
+          products={[TEST_PRODUCT]}
+          shopName="دار هاجر للأزياء"
+          canViewProfitAndCost={false}
+          onSaleCompleted={() => {}}
+          onOpenPrintReceipt={() => {}}
+        />
+      </QueryClientProvider>,
+    );
+
+    const input = screen.getByLabelText("كود الموديل");
+    fireEvent.change(input, { target: { value: "HH-91" } });
+    fireEvent.submit(input.closest("form")!);
+
+    expect(screen.getByText("طقم كريب ملكي")).toBeInTheDocument();
+    expect(screen.queryByText("صافي الفائدة")).toBeNull();
     expect(screen.getByRole("button", { name: /تأكيد البيع السريع/ })).toBeInTheDocument();
   });
 });

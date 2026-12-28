@@ -1,4 +1,5 @@
 import { ALGERIAN_DELIVERY_OPTIONS, type AlgerianDeliveryType, type MallPavilionKey } from "./mall";
+import { localizeCountryName, type AppLocale } from "./translations";
 
 export const INTERNATIONAL_SHIPPING_PAVILIONS: readonly MallPavilionKey[] = ["fr", "tr", "tn"];
 
@@ -360,6 +361,118 @@ export const INTL_PAYMENT_OPTIONS: Record<
   },
 };
 
+export function getCustomsNoticeText(included: boolean, locale: AppLocale = "ar"): string {
+  if (included) {
+    switch (locale) {
+      case "fr":
+        return "Les frais de douane sont inclus sur cet itinéraire selon la configuration du mall.";
+      case "en":
+        return "Customs duties are included on this route per mall settings.";
+      case "tr":
+        return "Gümrük vergileri bu hatta alışveriş merkezi ayarlarına göre dahildir.";
+      case "zh":
+        return "根据商城设置，此配送线路已包含关税。";
+      default:
+        return CUSTOMS_INCLUDED_TEXT;
+    }
+  }
+  switch (locale) {
+    case "fr":
+      return "Les frais de douane ne sont pas inclus dans le prix et peuvent s'appliquer à la livraison selon les lois du pays.";
+    case "en":
+      return "Customs duties are not included and may apply upon delivery depending on destination country laws.";
+    case "tr":
+      return "Gümrük vergileri fiyata dahil değildir ve teslimat ülkesinin mevzuatına göre teslimatta tahsil edilebilir.";
+    case "zh":
+      return "价格不含关税，送达时可能会根据收货国法规收取相关清关费用。";
+    default:
+      return CUSTOMS_NOTICE_TEXT;
+  }
+}
+
+export function getInternationalPaymentNotice(locale: AppLocale = "ar"): string {
+  switch (locale) {
+    case "fr":
+      return "Pour la livraison internationale, le paiement à la livraison n'est pas disponible — choisissez un mode ci-dessous ; la direction confirmera votre commande.";
+    case "en":
+      return "Cash on delivery is not available for international shipping — choose a payment method below and our team will confirm your order.";
+    case "tr":
+      return "Uluslararası kargoda kapıda ödeme yoktur — aşağıdan bir uluslararası ödeme yöntemi seçin, siparişiniz yönetim tarafından onaylanacaktır.";
+    case "zh":
+      return "跨境配送不支持货到付款——请在下方选择国际支付方式，管理团队将为您确认订单。";
+    default:
+      return INTERNATIONAL_PAYMENT_NOTICE;
+  }
+}
+
+export function getLocalizedIntlPaymentOptions(
+  locale: AppLocale = "ar",
+): Record<
+  IntlPaymentMethod,
+  { id: IntlPaymentMethod; label: string; shortLabel: string; description: string }
+> {
+  if (locale === "ar") return INTL_PAYMENT_OPTIONS;
+  const map: Record<Exclude<AppLocale, "ar">, typeof INTL_PAYMENT_OPTIONS> = {
+    fr: {
+      intl_card: {
+        id: "intl_card",
+        label: "Carte bancaire internationale (Visa / Mastercard)",
+        shortLabel: "Visa / Mastercard",
+        description: "Paiement international vérifié par l'administration avant expédition.",
+      },
+      mall_escrow: {
+        id: "mall_escrow",
+        label: "Paiement sécurisé garantie du mall (BaridiMob / Edahabia)",
+        shortLabel: "Garantie Mall (BaridiMob / Edahabia)",
+        description: "Hadjer Mall protège le client et le commerçant jusqu'à la livraison.",
+      },
+    },
+    en: {
+      intl_card: {
+        id: "intl_card",
+        label: "International Bank Card (Visa / Mastercard)",
+        shortLabel: "Visa / Mastercard",
+        description: "Verified international online payment confirmed prior to dispatch.",
+      },
+      mall_escrow: {
+        id: "mall_escrow",
+        label: "Mall Escrow Safe Payment (BaridiMob / Edahabia)",
+        shortLabel: "Mall Escrow (BaridiMob / Edahabia)",
+        description: "Hadjer Mall protects both buyer and merchant until parcel delivery.",
+      },
+    },
+    tr: {
+      intl_card: {
+        id: "intl_card",
+        label: "Uluslararası Banka Kartı (Visa / Mastercard)",
+        shortLabel: "Visa / Mastercard",
+        description: "Gönderim öncesi AVM yönetimi tarafından doğrulanan güvenli online ödeme.",
+      },
+      mall_escrow: {
+        id: "mall_escrow",
+        label: "AVM Güvenceli Ödeme (BaridiMob / Edahabia)",
+        shortLabel: "AVM Güvencesi (BaridiMob / Edahabia)",
+        description: "Hadjer Mall paket teslim edilene kadar alıcı ve satıcı haklarını korur.",
+      },
+    },
+    zh: {
+      intl_card: {
+        id: "intl_card",
+        label: "国际银行卡 (Visa / Mastercard)",
+        shortLabel: "Visa / Mastercard",
+        description: "发货前由商城管理团队核验确认的国际在线支付。",
+      },
+      mall_escrow: {
+        id: "mall_escrow",
+        label: "商城担保安全支付 (BaridiMob / Edahabia)",
+        shortLabel: "商城担保 (BaridiMob / Edahabia)",
+        description: "Hadjer Mall 全程保障买家与商家权益，直至包裹送达。",
+      },
+    },
+  };
+  return map[locale];
+}
+
 export type SmartIntlShippingRecommendation = {
   tier: IntlShippingMethod;
   carrierLabel: string;
@@ -569,13 +682,38 @@ export function getShippingRoute(
 export function getRouteDisplayLabel(
   originPavilion: MallPavilionKey,
   destinationCountry: string,
+  locale: AppLocale = "ar",
 ): string {
   const dest = getCountryInfo(destinationCountry);
   const origin = getCountryInfo(originPavilion.toUpperCase());
+  const destName = localizeCountryName(dest.code, locale, dest.name);
+  const originName = localizeCountryName(origin.code, locale, origin.name);
   if (originPavilion.toUpperCase() === destinationCountry.toUpperCase()) {
-    return `توصيل داخلي داخل ${dest.name}`;
+    switch (locale) {
+      case "fr":
+        return `Livraison nationale (${destName})`;
+      case "en":
+        return `Domestic delivery (${destName})`;
+      case "tr":
+        return `Yurt içi teslimat (${destName})`;
+      case "zh":
+        return `本地配送（${destName}）`;
+      default:
+        return `توصيل داخلي داخل ${dest.name}`;
+    }
   }
-  return `يُشحن إلى بلدك (من ${origin.name} إلى ${dest.name})`;
+  switch (locale) {
+    case "fr":
+      return `Expédié vers votre pays (${originName} → ${destName})`;
+    case "en":
+      return `Ships to your country (${originName} → ${destName})`;
+    case "tr":
+      return `Ülkenize gönderilir (${originName} → ${destName})`;
+    case "zh":
+      return `可配送至您的国家（${originName} → ${destName}）`;
+    default:
+      return `يُشحن إلى بلدك (من ${origin.name} إلى ${dest.name})`;
+  }
 }
 
 export type OrderShippingEvaluation = {

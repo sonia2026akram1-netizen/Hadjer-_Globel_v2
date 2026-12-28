@@ -10,11 +10,28 @@ import {
 } from "./gemini.server";
 import { getProductShop, INITIAL_MALL_SHOPS } from "./mall";
 
+const localeEnum = z.enum(["ar", "fr", "en", "tr", "zh"]);
+
+function resolveLanguageName(locale: z.infer<typeof localeEnum>): string {
+  switch (locale) {
+    case "fr":
+      return "French";
+    case "en":
+      return "English";
+    case "tr":
+      return "Turkish";
+    case "zh":
+      return "Simplified Chinese";
+    default:
+      return "Arabic";
+  }
+}
+
 const smartSearchInputSchema = z
   .object({
     query: z.string().trim().max(300).optional(),
     imageDataUrl: z.string().max(7_000_000).optional(),
-    locale: z.enum(["ar", "fr", "en"]).default("ar"),
+    locale: localeEnum.default("ar"),
   })
   .refine((val) => Boolean(val.query?.trim() || val.imageDataUrl?.trim()), {
     message: "يرجى كتابة وصف البحث أو اختيار صورة.",
@@ -81,7 +98,7 @@ export const smartSearchWithGemini = createServerFn({ method: "POST" })
       productCodes: s.productCodes.slice(0, 30),
     }));
 
-    const langLabel = data.locale === "fr" ? "French" : data.locale === "en" ? "English" : "Arabic";
+    const langLabel = resolveLanguageName(data.locale);
 
     const systemInstruction = [
       "You are the smart visual and semantic search engine for 'Hadjer Global Mall' (هاجر مول العالمي).",
@@ -179,7 +196,11 @@ export const smartSearchWithGemini = createServerFn({ method: "POST" })
             ? "Résultats intelligents prêts"
             : data.locale === "en"
               ? "Smart search results ready"
-              : "تم تحليل طلبك بنجاح",
+              : data.locale === "tr"
+                ? "Akıllı arama sonuçları hazır"
+                : data.locale === "zh"
+                  ? "智能搜索结果已就绪"
+                  : "تم تحليل طلبك بنجاح",
       detectedAttributes,
       matchedProductCodes,
       matchedShopIds,
@@ -188,7 +209,7 @@ export const smartSearchWithGemini = createServerFn({ method: "POST" })
 
 const voiceSearchInputSchema = z.object({
   audioDataUrl: z.string().min(64).max(6_000_000),
-  locale: z.enum(["ar", "fr", "en"]).default("ar"),
+  locale: localeEnum.default("ar"),
 });
 
 export interface VoiceSearchResponse extends SmartSearchResponse {
@@ -259,11 +280,11 @@ export const voiceSearchWithGemini = createServerFn({ method: "POST" })
       productCodes: s.productCodes.slice(0, 30),
     }));
 
-    const langLabel = data.locale === "fr" ? "French" : data.locale === "en" ? "English" : "Arabic";
+    const langLabel = resolveLanguageName(data.locale);
 
     const systemInstruction = [
       "You are the voice shopping assistant for 'Hadjer Global Mall' (هاجر مول العالمي).",
-      "Listen carefully to the shopper's audio clip (may be Algerian Darija, Arabic, French, or English).",
+      "Listen carefully to the shopper's audio clip (may be Algerian Darija, Arabic, French, English, Turkish, or Chinese).",
       "Transcribe what they asked in 'transcript'.",
       "Then match strictly against the provided catalog product codes and shop IDs. Respect color, category, fabric, style, and DZD price limits.",
       "Never invent product codes or shop IDs.",
@@ -315,7 +336,11 @@ export const voiceSearchWithGemini = createServerFn({ method: "POST" })
             ? "Résultats de recherche vocale prêts"
             : data.locale === "en"
               ? "Voice search results ready"
-              : "تم فهم طلبك الصوتي",
+              : data.locale === "tr"
+                ? "Sesli arama sonuçları hazır"
+                : data.locale === "zh"
+                  ? "语音搜索结果已就绪"
+                  : "تم فهم طلبك الصوتي",
       detectedAttributes: Array.isArray(parsed.detectedAttributes)
         ? parsed.detectedAttributes
             .filter((item): item is string => typeof item === "string" && item.trim().length > 0)
@@ -361,7 +386,7 @@ const outfitCache = new Map<string, OutfitPairingResponse>();
 
 const outfitInputSchema = z.object({
   productCode: z.string().trim().min(1).max(64),
-  locale: z.enum(["ar", "fr", "en"]).default("ar"),
+  locale: localeEnum.default("ar"),
 });
 
 export const suggestOutfitPairingsWithGemini = createServerFn({ method: "POST" })
@@ -401,7 +426,7 @@ export const suggestOutfitPairingsWithGemini = createServerFn({ method: "POST" }
       return { styleTitle: "", styleNote: "", items: [] };
     }
 
-    const langLabel = data.locale === "fr" ? "French" : data.locale === "en" ? "English" : "Arabic";
+    const langLabel = resolveLanguageName(data.locale);
     const targetShop = getProductShop(target.code);
 
     const ai = getGeminiClient();

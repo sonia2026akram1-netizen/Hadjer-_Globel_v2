@@ -5,6 +5,8 @@ export const languageOptions = [
   { value: "ar", label: "العربية", short: "AR", flag: "🇩🇿" },
   { value: "fr", label: "Français", short: "FR", flag: "🇫🇷" },
   { value: "en", label: "English", short: "EN", flag: "🇬🇧" },
+  { value: "tr", label: "Türkçe", short: "TR", flag: "🇹🇷" },
+  { value: "zh", label: "简体中文", short: "ZH", flag: "🇨🇳" },
 ] as const;
 
 export type Locale = (typeof languageOptions)[number]["value"];
@@ -25,7 +27,7 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     try {
       const saved = window.localStorage.getItem("hadjer-mall-language");
-      if (saved === "ar" || saved === "fr" || saved === "en") {
+      if (saved === "ar" || saved === "fr" || saved === "en" || saved === "tr" || saved === "zh") {
         setLocale(saved);
       }
     } catch {
@@ -51,9 +53,17 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
       setLocale,
       t: (key) => TRANSLATIONS[locale]?.[key] ?? TRANSLATIONS.ar[key] ?? key,
       price: (amount) => {
-        const formatted = new Intl.NumberFormat(
-          locale === "ar" ? "ar-DZ" : locale === "fr" ? "fr-DZ" : "en-DZ",
-        ).format(amount);
+        const numLocale =
+          locale === "ar"
+            ? "ar-DZ"
+            : locale === "fr"
+              ? "fr-DZ"
+              : locale === "tr"
+                ? "tr-TR"
+                : locale === "zh"
+                  ? "zh-CN"
+                  : "en-DZ";
+        const formatted = new Intl.NumberFormat(numLocale).format(amount);
         return locale === "ar" ? `${formatted} دج` : `${formatted} DZD`;
       },
     };

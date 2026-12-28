@@ -13,7 +13,7 @@ export const listProducts = createServerFn({ method: "GET" }).handler(async () =
 });
 
 export const getPublicShopFlags = createServerFn({ method: "GET" }).handler(async () => {
-  return commerceRepo.listPublicShopFlags();
+  return await commerceRepo.listPublicShopFlags();
 });
 
 export const getPublicShippingConfig = createServerFn({ method: "GET" }).handler(async () => {

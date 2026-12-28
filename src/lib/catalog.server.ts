@@ -356,7 +356,7 @@ export async function placeOrder(input: z.infer<typeof orderInputSchema>): Promi
       "system",
       shopId,
     );
-    const orderShop = commerceRepo.getShop(shopId);
+    const orderShop = await commerceRepo.getShop(shopId);
     receipt.source = orderSource;
     receipt.facture_number = invoice.factureNumber;
     if (orderShop) {
@@ -442,7 +442,7 @@ export async function placeOrder(input: z.infer<typeof orderInputSchema>): Promi
     "system",
     shopId,
   );
-  const orderShop = commerceRepo.getShop(shopId);
+  const orderShop = await commerceRepo.getShop(shopId);
   receipt.source = orderSource;
   receipt.facture_number = invoice.factureNumber;
   if (orderShop) {

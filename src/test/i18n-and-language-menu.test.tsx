@@ -10,16 +10,27 @@ import { SiteHeader } from "@/components/site-header";
 import { StoreHero } from "@/components/store-hero";
 import { HowItWorks } from "@/components/store-sections";
 import { StoreProvider } from "@/components/store-provider";
+import { CUSTOMER_QUICK_REPLIES_I18N, SELLER_QUICK_REPLIES_I18N } from "@/lib/chat";
+import { INITIAL_MALL_SHOPS } from "@/lib/mall";
+import { INVOICE_COPY } from "@/lib/official-invoice";
 import {
+  DEMO_PRODUCT_NAMES,
   TRANSLATIONS,
+  localizeAlgerianDelivery,
+  localizeCategory,
+  localizeCountryName,
+  localizeHighlightTag,
+  localizeOrderSource,
   localizePavilion,
+  localizeProductName,
   localizeReferralAlert,
+  localizeRentalPlan,
+  localizeSaleMode,
   localizeShipmentStatus,
   localizeShop,
   localizeStaffRole,
   localizeStatus,
 } from "@/lib/translations";
-import { INITIAL_MALL_SHOPS } from "@/lib/mall";
 
 function LanguageProbe() {
   const { locale, dir, t } = useLanguage();
@@ -116,6 +127,26 @@ describe("Single circular language dropdown, full translation & RTL/LTR flipping
       expect(document.documentElement.dir).toBe("ltr");
       expect(logoBar.getAttribute("dir")).toBe("rtl");
     });
+
+    // Switch to Turkish: page stays LTR, logo bar stays RTL
+    fireEvent.keyDown(triggers[0]!, { key: "ArrowDown", code: "ArrowDown" });
+    fireEvent.click(await screen.findByRole("menuitem", { name: /Türkçe/ }));
+    await waitFor(() => {
+      expect(document.documentElement.dir).toBe("ltr");
+      expect(document.documentElement.lang).toBe("tr");
+      expect(logoBar.getAttribute("dir")).toBe("rtl");
+      expect(triggers[0]!.textContent).toContain("TR");
+    });
+
+    // Switch to Simplified Chinese: page stays LTR, logo bar stays RTL
+    fireEvent.keyDown(triggers[0]!, { key: "ArrowDown", code: "ArrowDown" });
+    fireEvent.click(await screen.findByRole("menuitem", { name: /简体中文/ }));
+    await waitFor(() => {
+      expect(document.documentElement.dir).toBe("ltr");
+      expect(document.documentElement.lang).toBe("zh");
+      expect(logoBar.getAttribute("dir")).toBe("rtl");
+      expect(triggers[0]!.textContent).toContain("ZH");
+    });
   });
 
   it("opens vertical gold/black dropdown with AR/FR/EN, switches full UI & dir, and auto-closes", async () => {
@@ -170,37 +201,137 @@ describe("Single circular language dropdown, full translation & RTL/LTR flipping
       expect(trigger.textContent).toContain("EN");
       expect(screen.queryByRole("menuitem", { name: /English/ })).toBeNull();
     });
+    // Switch to Turkish
+    fireEvent.keyDown(trigger, { key: "ArrowDown", code: "ArrowDown" });
+    const trOption = await screen.findByRole("menuitem", { name: /Türkçe/ });
+    expect(screen.getByRole("menuitem", { name: /简体中文/ })).toBeTruthy();
+    fireEvent.click(trOption);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("probe-locale").textContent).toBe("tr");
+      expect(screen.getByTestId("probe-dir").textContent).toBe("ltr");
+      expect(document.documentElement.dir).toBe("ltr");
+      expect(document.documentElement.lang).toBe("tr");
+      expect(screen.getByTestId("probe-owner").textContent).toBe(TRANSLATIONS.tr["ownerTitle"]);
+      expect(screen.getByTestId("probe-shop").textContent).toBe(TRANSLATIONS.tr["addModelBtn"]);
+      expect(screen.getByTestId("probe-orders").textContent).toBe(
+        TRANSLATIONS.tr["ordersWorkbenchTitle"],
+      );
+      expect(trigger.textContent).toContain("TR");
+      expect(screen.queryByRole("menuitem", { name: /Türkçe/ })).toBeNull();
+    });
+
+    // Switch to Simplified Chinese
+    fireEvent.keyDown(trigger, { key: "ArrowDown", code: "ArrowDown" });
+    const zhOption = await screen.findByRole("menuitem", { name: /简体中文/ });
+    fireEvent.click(zhOption);
+
+    await waitFor(() => {
+      expect(screen.getByTestId("probe-locale").textContent).toBe("zh");
+      expect(screen.getByTestId("probe-dir").textContent).toBe("ltr");
+      expect(document.documentElement.dir).toBe("ltr");
+      expect(document.documentElement.lang).toBe("zh");
+      expect(screen.getByTestId("probe-owner").textContent).toBe(TRANSLATIONS.zh["ownerTitle"]);
+      expect(screen.getByTestId("probe-shop").textContent).toBe(TRANSLATIONS.zh["addModelBtn"]);
+      expect(screen.getByTestId("probe-orders").textContent).toBe(
+        TRANSLATIONS.zh["ordersWorkbenchTitle"],
+      );
+      expect(trigger.textContent).toContain("ZH");
+      expect(screen.queryByRole("menuitem", { name: /简体中文/ })).toBeNull();
+    });
   });
 
-  it("maintains symmetric AR, FR, EN keys across TRANSLATIONS dictionary", () => {
+  it("maintains symmetric AR, FR, EN, TR, ZH keys across all translation dictionaries", () => {
     const arKeys = Object.keys(TRANSLATIONS.ar).sort();
-    const frKeys = Object.keys(TRANSLATIONS.fr).sort();
-    const enKeys = Object.keys(TRANSLATIONS.en).sort();
+    const locales = ["fr", "en", "tr", "zh"] as const;
 
-    expect(frKeys).toEqual(arKeys);
-    expect(enKeys).toEqual(arKeys);
+    for (const loc of locales) {
+      expect(Object.keys(TRANSLATIONS[loc]).sort()).toEqual(arKeys);
+    }
     for (const key of arKeys) {
-      expect(TRANSLATIONS.ar[key]?.trim().length).toBeGreaterThan(0);
-      expect(TRANSLATIONS.fr[key]?.trim().length).toBeGreaterThan(0);
-      expect(TRANSLATIONS.en[key]?.trim().length).toBeGreaterThan(0);
+      for (const loc of ["ar", ...locales] as const) {
+        expect(TRANSLATIONS[loc][key]?.trim().length).toBeGreaterThan(0);
+      }
+    }
+
+    // Invoice copy symmetry across all 5 locales
+    const invoiceArKeys = Object.keys(INVOICE_COPY.ar).sort();
+    for (const loc of ["fr", "en", "tr", "zh"] as const) {
+      expect(Object.keys(INVOICE_COPY[loc]).sort()).toEqual(invoiceArKeys);
+    }
+
+    // Chat quick replies symmetry across all 5 locales
+    for (const loc of ["ar", "fr", "en", "tr", "zh"] as const) {
+      expect(CUSTOMER_QUICK_REPLIES_I18N[loc]).toHaveLength(CUSTOMER_QUICK_REPLIES_I18N.ar.length);
+      expect(SELLER_QUICK_REPLIES_I18N[loc]).toHaveLength(SELLER_QUICK_REPLIES_I18N.ar.length);
+    }
+
+    // Runtime localization helpers coverage for all 5 locales
+    const pavilionIds = ["dz", "cn", "tr", "fr", "tn"] as const;
+    for (const id of pavilionIds) {
+      for (const loc of ["ar", ...locales] as const) {
+        const res = localizePavilion(id, loc);
+        expect(res.label.trim().length).toBeGreaterThan(0);
+        expect(res.description.trim().length).toBeGreaterThan(0);
+        expect(res.accentLabel.trim().length).toBeGreaterThan(0);
+      }
+    }
+    for (const shop of INITIAL_MALL_SHOPS) {
+      for (const loc of ["ar", ...locales] as const) {
+        expect(localizeShop(shop, loc).name.trim().length).toBeGreaterThan(0);
+      }
+    }
+    for (const loc of ["ar", ...locales] as const) {
+      expect(localizeCountryName("DZ", loc, "الجزائر").trim().length).toBeGreaterThan(0);
+      expect(localizeRentalPlan("monthly", loc).name.trim().length).toBeGreaterThan(0);
+      expect(localizeAlgerianDelivery("standard", loc).label.trim().length).toBeGreaterThan(0);
+      expect(localizeOrderSource("direct", loc).trim().length).toBeGreaterThan(0);
+      expect(localizeSaleMode("retail", loc).trim().length).toBeGreaterThan(0);
+      expect(localizeHighlightTag("جديد", loc).trim().length).toBeGreaterThan(0);
+    }
+    const demoCodes = Object.keys(DEMO_PRODUCT_NAMES.fr).sort();
+    for (const loc of ["en", "tr", "zh"] as const) {
+      expect(Object.keys(DEMO_PRODUCT_NAMES[loc]).sort()).toEqual(demoCodes);
+      for (const code of demoCodes) {
+        expect(DEMO_PRODUCT_NAMES[loc][code]?.trim().length).toBeGreaterThan(0);
+      }
     }
   });
 
-  it("localizes pavilions, shops, product statuses, shipment statuses, staff roles, and referral alerts", () => {
+  it("localizes pavilions, shops, products, statuses, roles, and referral alerts across 5 languages", () => {
     expect(localizePavilion("dz", "fr").label).toBe("Pavillon Algérie");
     expect(localizePavilion("tr", "en").label).toBe("Turkey Pavilion");
+    expect(localizePavilion("tr", "tr").label).toBe("Türkiye Pavilyonu");
+    expect(localizePavilion("cn", "zh").label).toBe("中国馆");
 
     const dzShop = INITIAL_MALL_SHOPS.find((s) => s.id === "dar-hadjer-dz")!;
     expect(localizeShop(dzShop, "fr").name).toBe("Maison Hadjer Couture");
     expect(localizeShop(dzShop, "en").name).toBe("Dar Hadjer Fashion House");
+    expect(localizeShop(dzShop, "tr").name).toBe("Dar Hadjer Moda Evi");
+    expect(localizeShop(dzShop, "zh").name).toBe("哈杰尔高级女装店");
 
     expect(localizeStatus("new", "fr")).toBe("Nouveau");
     expect(localizeStatus("out_of_stock", "en")).toBe("Out of stock");
+    expect(localizeStatus("new", "tr")).toBe("Yeni");
+    expect(localizeStatus("out_of_stock", "zh")).toBe("已售罄");
+
+    expect(localizeCategory("clothing", "tr")).toBe("Giyim");
+    expect(localizeCategory("clothing", "zh")).toBe("服装");
+    expect(localizeProductName({ code: "HH-01", name: "فستان سهرة" }, "tr")).not.toBe("فستان سهرة");
+    expect(localizeProductName({ code: "HH-01", name: "فستان سهرة" }, "zh")).not.toBe("فستان سهرة");
+
     expect(localizeShipmentStatus("delivered", "en")).toBe("Delivered");
+    expect(localizeShipmentStatus("delivered", "tr")).toBe("Teslim edildi");
+    expect(localizeShipmentStatus("delivered", "zh")).toBe("已签收");
+
     expect(localizeStaffRole("order_agent", "fr")).toBe("Agent commandes");
+    expect(localizeStaffRole("order_agent", "tr")).toBe("Sipariş Sorumlusu");
+    expect(localizeStaffRole("order_agent", "zh")).toBe("订单专员");
 
     expect(localizeReferralAlert(2, "fr")).toContain("(2/3)");
     expect(localizeReferralAlert(2, "en")).toContain("(2/3)");
+    expect(localizeReferralAlert(2, "tr")).toContain("(2/3)");
+    expect(localizeReferralAlert(2, "zh")).toContain("(2/3)");
   });
 
   it("renders HowItWorks with localized gold step badges, distinct step animations, and corrected step2Text", async () => {

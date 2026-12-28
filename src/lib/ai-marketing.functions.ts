@@ -12,7 +12,7 @@ import {
 const tokenSchema = z.string().trim().min(16).max(256);
 
 const VALID_PLATFORMS = ["instagram", "facebook", "tiktok", "whatsapp"] as const;
-const VALID_TONES = ["arabic", "darija", "french"] as const;
+const VALID_TONES = ["arabic", "darija", "french", "turkish", "chinese"] as const;
 const VALID_PRESETS = ["marble", "beige", "boutique", "royal_gold"] as const;
 
 export type MarketingPlatform = (typeof VALID_PLATFORMS)[number];
@@ -23,6 +23,7 @@ const campaignInputSchema = z.object({
   token: tokenSchema,
   platform: z.enum(VALID_PLATFORMS),
   tone: z.enum(VALID_TONES),
+  locale: z.enum(["ar", "fr", "en", "tr", "zh"]).optional(),
   shopName: z.string().trim().min(1).max(120),
   productCode: z.string().trim().max(64).optional(),
   productName: z.string().trim().min(1).max(180),
@@ -98,12 +99,73 @@ const TONE_LABELS: Record<MarketingTone, string> = {
   darija:
     "Natural respectful Algerian Darija blended with clear Arabic for shopping (دارجة جزائرية راقية وقريبة من الزبون)",
   french: "Refined, persuasive boutique French (français élégant et commercial)",
+  turkish: "Refined, persuasive boutique Turkish (şıklık ve güven veren akıcı Türkçe)",
+  chinese: "Refined, persuasive boutique Simplified Chinese (优雅且有吸引力的简体中文)",
+};
+
+const MARKETING_LOCALE_TEXT: Record<
+  "ar" | "fr" | "en" | "tr" | "zh",
+  {
+    ideasLang: string;
+    campaignEmpty: string;
+    campaignParse: string;
+    studioLang: string;
+    studioEmpty: string;
+    studioParse: string;
+    studioDefaultTip: string;
+  }
+> = {
+  ar: {
+    ideasLang: "Arabic",
+    campaignEmpty: "لم يتمكن Gemini من توليد الحملة الإعلانية. يرجى المحاولة مجدداً.",
+    campaignParse: "استلمنا استجابة غير متوقعة من خدمة توليد الحملات.",
+    studioLang: "Arabic",
+    studioEmpty: "لم يتمكن Gemini من تحليل إضاءة الصورة حالياً.",
+    studioParse: "استلمنا استجابة غير متوقعة من خدمة اقتراح الإضاءة.",
+    studioDefaultTip: "تم اختيار الإعدادات المثالية لإبراز ألوان المنتج وتفاصيله بوضوح.",
+  },
+  fr: {
+    ideasLang: "French",
+    campaignEmpty: "Gemini n'a pas pu générer la campagne. Veuillez réessayer.",
+    campaignParse: "Réponse inattendue du service de génération de campagne.",
+    studioLang: "French",
+    studioEmpty: "Gemini n'a pas pu analyser l'éclairage de la photo.",
+    studioParse: "Réponse inattendue du service studio photo.",
+    studioDefaultTip: "Paramètres optimaux appliqués pour sublimer les couleurs du produit.",
+  },
+  en: {
+    ideasLang: "English",
+    campaignEmpty: "Gemini could not generate the campaign. Please try again.",
+    campaignParse: "Received an unexpected response from the campaign generator.",
+    studioLang: "English",
+    studioEmpty: "Gemini could not analyze the photo lighting right now.",
+    studioParse: "Received an unexpected response from the studio advisor.",
+    studioDefaultTip: "Optimal backdrop and lighting applied to highlight product details.",
+  },
+  tr: {
+    ideasLang: "Turkish",
+    campaignEmpty: "Gemini şu anda reklam kampanyası oluşturamadı. Lütfen tekrar deneyin.",
+    campaignParse: "Kampanya oluşturma servisinden beklenmeyen bir yanıt alındı.",
+    studioLang: "Turkish",
+    studioEmpty: "Gemini şu anda görsel ışığını analiz edemedi.",
+    studioParse: "Işık önerisi servisinden beklenmeyen bir yanıt alındı.",
+    studioDefaultTip: "Ürünün renklerini ve detaylarını öne çıkaran ideal ayarlar seçildi.",
+  },
+  zh: {
+    ideasLang: "Simplified Chinese",
+    campaignEmpty: "Gemini 暂时无法生成营销活动，请重试。",
+    campaignParse: "营销方案生成服务返回了意外响应。",
+    studioLang: "Simplified Chinese",
+    studioEmpty: "Gemini 暂时无法分析图片光线。",
+    studioParse: "布光建议服务返回了意外响应。",
+    studioDefaultTip: "已应用最佳影棚布光与背景参数以突出商品质感。",
+  },
 };
 
 export const generateMarketingCampaignWithGemini = createServerFn({ method: "POST" })
   .inputValidator((data) => campaignInputSchema.parse(data))
   .handler(async ({ data }): Promise<MarketingCampaignResult> => {
-    assertShopSession(data.token, ["shop_manager", "order_agent"]);
+    await assertShopSession(data.token, ["shop_owner", "shop_manager", "order_agent"]);
 
     let productContext = [
       `Shop: ${data.shopName}`,
@@ -142,6 +204,8 @@ export const generateMarketingCampaignWithGemini = createServerFn({ method: "POS
     }
 
     const safeUrl = sanitizeProductUrl(data.productUrl);
+    const uiLocale = data.locale ?? "ar";
+    const errCopy = MARKETING_LOCALE_TEXT[uiLocale];
     const ai = getGeminiClient();
 
     const systemInstruction = [
@@ -153,7 +217,7 @@ export const generateMarketingCampaignWithGemini = createServerFn({ method: "POS
       safeUrl ? `Include this exact product link naturally at the end: ${safeUrl}` : "",
       "Keep promoBadge strictly 2-4 words in the same language as the caption.",
       "Ensure hashtags are clean, start with #, and contain no spaces.",
-      "Provide exactly 3 actionable campaignIdeas in Arabic (or French if tone is french).",
+      `Provide exactly 3 actionable campaignIdeas in ${errCopy.ideasLang}.`,
     ]
       .filter(Boolean)
       .join(" ");
@@ -182,14 +246,14 @@ export const generateMarketingCampaignWithGemini = createServerFn({ method: "POS
 
     const rawText = interaction.output_text?.trim();
     if (!rawText) {
-      throw new Error("لم يتمكن Gemini من توليد الحملة الإعلانية. يرجى المحاولة مجدداً.");
+      throw new Error(errCopy.campaignEmpty);
     }
 
     let parsed: Record<string, unknown>;
     try {
       parsed = JSON.parse(rawText) as Record<string, unknown>;
     } catch {
-      throw new Error("استلمنا استجابة غير متوقعة من خدمة توليد الحملات.");
+      throw new Error(errCopy.campaignParse);
     }
 
     const hashtags = Array.isArray(parsed.hashtags)
@@ -225,6 +289,7 @@ const studioAdviceInputSchema = z.object({
   token: tokenSchema,
   imageDataUrl: z.string().min(32).max(7_000_000),
   productName: z.string().trim().max(180).optional(),
+  locale: z.enum(["ar", "fr", "en", "tr", "zh"]).optional(),
 });
 
 export type StudioAdviceResult = {
@@ -292,7 +357,9 @@ function clampInt(value: unknown, min: number, max: number, fallback: number): n
 export const suggestPhotoStudioPresetWithGemini = createServerFn({ method: "POST" })
   .inputValidator((data) => studioAdviceInputSchema.parse(data))
   .handler(async ({ data }): Promise<StudioAdviceResult> => {
-    assertShopSession(data.token, ["shop_manager"]);
+    const uiLocale = data.locale ?? "ar";
+    const copy = MARKETING_LOCALE_TEXT[uiLocale];
+    await assertShopSession(data.token, ["shop_owner", "shop_manager"]);
 
     const { mimeType, base64Data } = parseDataUrlImage(data.imageDataUrl);
     const ai = getGeminiClient();
@@ -305,7 +372,7 @@ export const suggestPhotoStudioPresetWithGemini = createServerFn({ method: "POST
       "- 'boutique': great for dresses, structured outfits, home decor, lifestyle pieces.",
       "- 'royal_gold': great for evening wear, jewelry, dark/black/metallic luxury pieces.",
       "Only recommend blendWhiteBg=true if the source photo clearly sits on a pure solid white background.",
-      "Reply with a concise Arabic tip (1 sentence).",
+      `Reply with a concise 1-sentence tip in ${copy.studioLang}.`,
     ].join(" ");
 
     const userPrompt = data.productName?.trim()
@@ -332,14 +399,14 @@ export const suggestPhotoStudioPresetWithGemini = createServerFn({ method: "POST
 
     const rawText = interaction.output_text?.trim();
     if (!rawText) {
-      throw new Error("لم يتمكن Gemini من تحليل إضاءة الصورة حالياً.");
+      throw new Error(copy.studioEmpty);
     }
 
     let parsed: Record<string, unknown>;
     try {
       parsed = JSON.parse(rawText) as Record<string, unknown>;
     } catch {
-      throw new Error("استلمنا استجابة غير متوقعة من خدمة اقتراح الإضاءة.");
+      throw new Error(copy.studioParse);
     }
 
     const rawPreset = String(parsed.preset ?? "marble");
@@ -360,6 +427,6 @@ export const suggestPhotoStudioPresetWithGemini = createServerFn({ method: "POST
       tip:
         typeof parsed.tip === "string" && parsed.tip.trim()
           ? parsed.tip.trim()
-          : "تم اختيار الإعدادات المثالية لإبراز ألوان المنتج وتفاصيله بوضوح.",
+          : copy.studioDefaultTip,
     };
   });

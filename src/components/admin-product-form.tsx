@@ -45,8 +45,308 @@ import {
   localizeHighlightTag,
   localizeSaleMode,
   localizeStatus,
+  type AppLocale,
 } from "@/lib/translations";
 import { cn } from "@/lib/utils";
+
+const FORM_COPY: Record<
+  AppLocale,
+  {
+    smartFillToast: string;
+    readPhotoError: string;
+    analyzePhotoError: string;
+    voiceFillToast: string;
+    voiceFillError: string;
+    auditReadyToast: (score: number) => string;
+    auditReviewToast: (score: number) => string;
+    auditError: string;
+    enterNameFirst: string;
+    descGenToast: string;
+    descGenError: string;
+    smartTitle: string;
+    smartDesc: string;
+    analyzingPhoto: string;
+    smartPhotoBtn: string;
+    convertingVoice: string;
+    stopVoicePrefix: string;
+    secUnit: string;
+    voiceBtn: string;
+    barcodeLabelSuffix: string;
+    autoGenerateBtn: string;
+    barcodeHint: string;
+    multilingualTitle: string;
+    nameFrLabel: string;
+    nameEnLabel: string;
+    descSectionLabel: string;
+    writingDesc: string;
+    writeWithAiBtn: string;
+    descPlaceholder: string;
+    descFrLabel: string;
+    descEnLabel: string;
+    qrPreviewTitle: string;
+    purchaseCostLabel: string;
+    purchaseCostPlaceholder: string;
+    netProfitLabel: string;
+    currencyDzd: string;
+    primaryPhotoBadge: string;
+    studioEnhanceBtn: string;
+    auditTitle: string;
+    auditDesc: string;
+    auditingBtn: string;
+    auditBtn: string;
+    auditReadyBadge: string;
+    auditReviewBadge: string;
+    auditFixesHeading: string;
+  }
+> = {
+  ar: {
+    smartFillToast: "تمت التعبئة الذكية بـ Gemini ✓ — يمكنك مراجعة الحقول والأسعار قبل الحفظ",
+    readPhotoError: "تعذر قراءة الصورة",
+    analyzePhotoError: "تعذر تحليل صورة المنتج بـ Gemini حالياً.",
+    voiceFillToast: "تمت تعبئة المنتج من تسجيلك الصوتي بـ Gemini ✓",
+    voiceFillError: "تعذر تحويل التسجيل الصوتي إلى بيانات منتج.",
+    auditReadyToast: (s) => `فحص الجودة: ممتاز (${s}/100) — جاهز للنشر ✓`,
+    auditReviewToast: (s) => `فحص الجودة: ${s}/100 — يُنصح بمراجعة الملاحظات قبل النشر`,
+    auditError: "تعذر إتمام فحص الجودة حالياً.",
+    enterNameFirst: "يرجى إدخال اسم المنتج أولاً ليتمكن الذكاء الاصطناعي من كتابة الوصف.",
+    descGenToast: "تمت كتابة الوصف التسويقي باللغات الثلاث (العربية، الفرنسية، الإنجليزية) ✓",
+    descGenError: "تعذر كتابة الوصف بالذكاء الاصطناعي حالياً.",
+    smartTitle: "تعبئة ذكية بـ Gemini من صورة واحدة",
+    smartDesc:
+      "ارفع صورة واحدة فقط ليمتلئ الاسم بـ 3 لغات والفئة والألوان والخامة والوزن التقريبي تلقائياً.",
+    analyzingPhoto: "جارٍ تحليل الصورة...",
+    smartPhotoBtn: "اختر صورة للتعبئة الذكية",
+    convertingVoice: "جارٍ تحويل الصوت...",
+    stopVoicePrefix: "إيقاف",
+    secUnit: "ث",
+    voiceBtn: "أضف بالصوت 🎙️",
+    barcodeLabelSuffix: "الباركود",
+    autoGenerateBtn: "توليد تلقائي",
+    barcodeHint: "يُولّد تلقائياً — يمكنك تعديله لوضع باركود المصنع إذا وُجد.",
+    multilingualTitle: "الأسماء بلغات أخرى (اختياري) — إن تُركت فارغة يظهر الاسم الأصلي",
+    nameFrLabel: "اسم المنتج بالفرنسية (اختياري)",
+    nameEnLabel: "اسم المنتج بالإنجليزية (اختياري)",
+    descSectionLabel: "وصف المنتج التسويقي",
+    writingDesc: "جارٍ الكتابة...",
+    writeWithAiBtn: "اكتب الوصف بالذكاء الاصطناعي ✨",
+    descPlaceholder: "اكتب وصفاً جذاباً للمنتج أو اضغط الزر أعلاه ليكتبه Gemini باللغات الثلاث...",
+    descFrLabel: "الوصف بالفرنسية (اختياري)",
+    descEnLabel: "الوصف بالإنجليزية (اختياري)",
+    qrPreviewTitle: "معاينة الباركود و QR الجاهز للكاسة السريعة",
+    purchaseCostLabel: "سعر الشراء / التكلفة (دج)",
+    purchaseCostPlaceholder: "مثال: 1500",
+    netProfitLabel: "صافي الربح للقطعة:",
+    currencyDzd: "دج",
+    primaryPhotoBadge: "رئيسية",
+    studioEnhanceBtn: "✨ تحسين خلفية الصورة",
+    auditTitle: "فحص جودة الصورة والمنتج قبل النشر",
+    auditDesc:
+      "يكشف ضعف الإضاءة أو تشتت الخلفية أو عدم تناسق السعر أو البيانات الناقصة قبل ظهور المنتج للزبائن.",
+    auditingBtn: "جارٍ الفحص...",
+    auditBtn: "افحص الجودة قبل النشر",
+    auditReadyBadge: "✅ جاهز للنشر",
+    auditReviewBadge: "⚠️ يُنصح بمراجعة الملاحظات",
+    auditFixesHeading: "تحسينات مقترحة:",
+  },
+  fr: {
+    smartFillToast:
+      "Remplissage Gemini terminé ✓ — vérifiez les champs et prix avant d'enregistrer",
+    readPhotoError: "Impossible de lire l'image",
+    analyzePhotoError: "Impossible d'analyser l'image avec Gemini pour le moment.",
+    voiceFillToast: "Produit rempli depuis votre note vocale via Gemini ✓",
+    voiceFillError: "Impossible de convertir l'enregistrement vocal en fiche produit.",
+    auditReadyToast: (s) => `Audit qualité : Excellent (${s}/100) — prêt à publier ✓`,
+    auditReviewToast: (s) => `Audit qualité : ${s}/100 — vérifiez les remarques avant publication`,
+    auditError: "Impossible d'effectuer l'audit qualité pour le moment.",
+    enterNameFirst: "Veuillez d'abord saisir le nom du produit.",
+    descGenToast: "Description marketing générée en 3 langues ✓",
+    descGenError: "Impossible de générer la description pour le moment.",
+    smartTitle: "Remplissage intelligent par Gemini (1 photo)",
+    smartDesc:
+      "Téléversez une photo et Gemini remplit le nom (AR/FR/EN), la catégorie, les couleurs, la matière et le poids.",
+    analyzingPhoto: "Analyse de l'image...",
+    smartPhotoBtn: "Analyser une photo",
+    convertingVoice: "Conversion audio...",
+    stopVoicePrefix: "Stop",
+    secUnit: "s",
+    voiceBtn: "Dicter le produit 🎙️",
+    barcodeLabelSuffix: "Code-barres",
+    autoGenerateBtn: "Générer",
+    barcodeHint: "Généré automatiquement — modifiable pour saisir le code-barres d'usine.",
+    multilingualTitle:
+      "Noms multilingues optionnels (Français & Anglais) — s'ils sont vides, le nom original s'affiche",
+    nameFrLabel: "Nom en français (optionnel)",
+    nameEnLabel: "Nom en anglais (optionnel)",
+    descSectionLabel: "Description du produit (AR / FR / EN)",
+    writingDesc: "Rédaction...",
+    writeWithAiBtn: "Écrire la description avec l'IA ✨",
+    descPlaceholder: "Description principale (ou cliquez ci-dessus pour générer avec Gemini)...",
+    descFrLabel: "Description en français (optionnel)",
+    descEnLabel: "Description en anglais (optionnel)",
+    qrPreviewTitle: "Aperçu Code-barres & QR prêt pour la caisse rapide",
+    purchaseCostLabel: "Prix d'achat / Coût (DZD)",
+    purchaseCostPlaceholder: "Ex : 1500",
+    netProfitLabel: "Marge nette / pièce :",
+    currencyDzd: "DZD",
+    primaryPhotoBadge: "Principale",
+    studioEnhanceBtn: "✨ Améliorer le fond photo",
+    auditTitle: "Contrôle qualité photo & fiche avant publication",
+    auditDesc:
+      "Détecte faible luminosité, arrière-plan chargé, incohérence de prix ou champs manquants avant publication.",
+    auditingBtn: "Analyse...",
+    auditBtn: "Vérifier la qualité",
+    auditReadyBadge: "✅ Prêt à publier",
+    auditReviewBadge: "⚠️ Remarques à vérifier",
+    auditFixesHeading: "Améliorations suggérées :",
+  },
+  en: {
+    smartFillToast: "Gemini Smart Fill done ✓ — review fields & prices before saving",
+    readPhotoError: "Could not read image",
+    analyzePhotoError: "Could not analyze product image with Gemini right now.",
+    voiceFillToast: "Product filled from your voice note via Gemini ✓",
+    voiceFillError: "Could not convert voice recording into product details.",
+    auditReadyToast: (s) => `Quality audit: Great (${s}/100) — ready to publish ✓`,
+    auditReviewToast: (s) => `Quality audit: ${s}/100 — review suggestions before publishing`,
+    auditError: "Could not complete quality audit right now.",
+    enterNameFirst: "Please enter the product name first.",
+    descGenToast: "Marketing description generated in 3 languages ✓",
+    descGenError: "Could not generate description right now.",
+    smartTitle: "One-Photo Smart Listing with Gemini",
+    smartDesc:
+      "Upload one photo to auto-fill names (AR/FR/EN), category, colors, fabric, and shipping weight.",
+    analyzingPhoto: "Analyzing image...",
+    smartPhotoBtn: "Smart Fill from Photo",
+    convertingVoice: "Processing voice...",
+    stopVoicePrefix: "Stop",
+    secUnit: "s",
+    voiceBtn: "Voice Fill 🎙️",
+    barcodeLabelSuffix: "Barcode",
+    autoGenerateBtn: "Auto-generate",
+    barcodeHint: "Auto-generated — edit anytime to match a factory barcode.",
+    multilingualTitle:
+      "Optional multilingual names (French & English) — if left blank, original name displays",
+    nameFrLabel: "Product name in French (optional)",
+    nameEnLabel: "Product name in English (optional)",
+    descSectionLabel: "Product Description (AR / FR / EN)",
+    writingDesc: "Writing...",
+    writeWithAiBtn: "Write description with AI ✨",
+    descPlaceholder: "Primary product description (or click above to write with Gemini)...",
+    descFrLabel: "French description (optional)",
+    descEnLabel: "English description (optional)",
+    qrPreviewTitle: "Barcode & QR Preview ready for Quick POS",
+    purchaseCostLabel: "Purchase Cost (DZD)",
+    purchaseCostPlaceholder: "e.g. 1500",
+    netProfitLabel: "Net profit per piece:",
+    currencyDzd: "DZD",
+    primaryPhotoBadge: "Primary",
+    studioEnhanceBtn: "✨ Enhance Photo Background",
+    auditTitle: "Pre-Publish Photo & Listing Quality Audit",
+    auditDesc:
+      "Detects dim lighting, cluttered background, pricing mismatch, or missing details before publishing.",
+    auditingBtn: "Auditing...",
+    auditBtn: "Audit Quality Now",
+    auditReadyBadge: "✅ Ready to Publish",
+    auditReviewBadge: "⚠️ Review Recommended",
+    auditFixesHeading: "Suggested fixes:",
+  },
+  tr: {
+    smartFillToast: "Gemini akıllı doldurma tamamlandı ✓ — kaydetmeden önce alanları kontrol edin",
+    readPhotoError: "Görsel okunamadı",
+    analyzePhotoError: "Ürün görseli şu anda Gemini ile analiz edilemedi.",
+    voiceFillToast: "Ürün bilgileriniz ses kaydınızdan Gemini ile dolduruldu ✓",
+    voiceFillError: "Ses kaydı ürün bilgilerine dönüştürülemedi.",
+    auditReadyToast: (s) => `Kalite denetimi: Mükemmel (${s}/100) — yayına hazır ✓`,
+    auditReviewToast: (s) => `Kalite denetimi: ${s}/100 — yayınlamadan önce notları inceleyin`,
+    auditError: "Kalite denetimi şu anda tamamlanamadı.",
+    enterNameFirst: "Yapay zekanın açıklama yazabilmesi için lütfen önce ürün adını girin.",
+    descGenToast: "Pazarlama açıklaması 3 dilde oluşturuldu ✓",
+    descGenError: "Açıklama şu anda oluşturulamadı.",
+    smartTitle: "Tek Fotoğrafla Gemini Akıllı Listeleme",
+    smartDesc:
+      "Sadece bir fotoğraf yükleyin; ad (AR/FR/EN), kategori, renkler, kumaş ve tahmini ağırlık otomatik dolsun.",
+    analyzingPhoto: "Görsel analiz ediliyor...",
+    smartPhotoBtn: "Fotoğrafla Doldur",
+    convertingVoice: "Ses işleniyor...",
+    stopVoicePrefix: "Durdur",
+    secUnit: "sn",
+    voiceBtn: "Sesle Ekle 🎙️",
+    barcodeLabelSuffix: "Barkod",
+    autoGenerateBtn: "Otomatik oluştur",
+    barcodeHint: "Otomatik oluşturulur — fabrika barkodu girmek için düzenleyebilirsiniz.",
+    multilingualTitle:
+      "İsteğe bağlı çok dilli adlar (Fransızca & İngilizce) — boş bırakılırsa orijinal ad görünür",
+    nameFrLabel: "Fransızca ürün adı (isteğe bağlı)",
+    nameEnLabel: "İngilizce ürün adı (isteğe bağlı)",
+    descSectionLabel: "Ürün Açıklaması (AR / FR / EN)",
+    writingDesc: "Yazılıyor...",
+    writeWithAiBtn: "Yapay Zeka ile Açıklama Yaz ✨",
+    descPlaceholder: "Etkileyici bir açıklama yazın veya yukarıdaki Gemini düğmesine basın...",
+    descFrLabel: "Fransızca açıklama (isteğe bağlı)",
+    descEnLabel: "İngilizce açıklama (isteğe bağlı)",
+    qrPreviewTitle: "Hızlı Kasa için Barkod ve QR Önizlemesi",
+    purchaseCostLabel: "Alış Fiyatı / Maliyet (DZD)",
+    purchaseCostPlaceholder: "Örn: 1500",
+    netProfitLabel: "Parça başı net kâr:",
+    currencyDzd: "DZD",
+    primaryPhotoBadge: "Ana görsel",
+    studioEnhanceBtn: "✨ Fotoğraf Arka Planını İyileştir",
+    auditTitle: "Yayın Öncesi Fotoğraf ve Ürün Kalite Denetimi",
+    auditDesc:
+      "Müşterilere görünmeden önce düşük ışığı, dağınık arka planı, fiyat tutarsızlığını veya eksik bilgileri tespit eder.",
+    auditingBtn: "Denetleniyor...",
+    auditBtn: "Kaliteyi Kontrol Et",
+    auditReadyBadge: "✅ Yayına Hazır",
+    auditReviewBadge: "⚠️ İnceleme Önerilir",
+    auditFixesHeading: "Önerilen iyileştirmeler:",
+  },
+  zh: {
+    smartFillToast: "Gemini 智能填写完成 ✓ — 保存前可核对各项与价格",
+    readPhotoError: "无法读取图片",
+    analyzePhotoError: "暂时无法使用 Gemini 分析商品图片。",
+    voiceFillToast: "已根据您的语音通过 Gemini 自动填写商品信息 ✓",
+    voiceFillError: "无法将语音转换为商品信息。",
+    auditReadyToast: (s) => `质量检测：优秀 (${s}/100) — 可立即发布 ✓`,
+    auditReviewToast: (s) => `质量检测：${s}/100 — 建议发布前检查优化建议`,
+    auditError: "暂时无法完成质量检测。",
+    enterNameFirst: "请先输入商品名称，以便 AI 生成描述。",
+    descGenToast: "已生成三语（阿/法/英）营销描述 ✓",
+    descGenError: "暂时无法使用 AI 生成描述。",
+    smartTitle: "Gemini 单图智能建品",
+    smartDesc: "只需上传一张图片，即可自动填写三语名称、分类、颜色、面料与预估重量。",
+    analyzingPhoto: "正在分析图片...",
+    smartPhotoBtn: "选图智能填写",
+    convertingVoice: "正在识别语音...",
+    stopVoicePrefix: "停止",
+    secUnit: "秒",
+    voiceBtn: "语音建品 🎙️",
+    barcodeLabelSuffix: "条形码",
+    autoGenerateBtn: "自动生成",
+    barcodeHint: "系统自动生成 — 如需使用工厂原条码可直接修改。",
+    multilingualTitle: "可选多语言名称（法语与英语）— 留空则显示原始名称",
+    nameFrLabel: "法语商品名称（可选）",
+    nameEnLabel: "英语商品名称（可选）",
+    descSectionLabel: "商品营销描述",
+    writingDesc: "正在生成...",
+    writeWithAiBtn: "使用 AI 生成描述 ✨",
+    descPlaceholder: "输入吸引人的商品描述，或点击上方按钮由 Gemini 生成...",
+    descFrLabel: "法语描述（可选）",
+    descEnLabel: "英语描述（可选）",
+    qrPreviewTitle: "条形码与二维码预览（支持快速收银）",
+    purchaseCostLabel: "采购成本 / 进价 (DZD)",
+    purchaseCostPlaceholder: "例如：1500",
+    netProfitLabel: "单件净利润：",
+    currencyDzd: "DZD",
+    primaryPhotoBadge: "主图",
+    studioEnhanceBtn: "✨ AI 美化商品背景",
+    auditTitle: "发布前图片与商品质量检测",
+    auditDesc: "在商品上架展示前，自动检测光线不足、背景杂乱、价格异常或信息缺失。",
+    auditingBtn: "正在检测...",
+    auditBtn: "发布前质量检测",
+    auditReadyBadge: "✅ 可发布",
+    auditReviewBadge: "⚠️ 建议复核优化",
+    auditFixesHeading: "建议改进项：",
+  },
+};
 import { Code128BarcodeSvg } from "./barcode-label-dialog";
 import { CameraCaptureDialog } from "./camera-capture-dialog";
 import { useLanguage } from "./language-provider";
@@ -200,6 +500,7 @@ export function AdminProductForm({
   nextCode,
   nextOrder,
   token,
+  canViewProfitAndCost = false,
   existingCodes = [],
   onOpenChange,
   onSaved,
@@ -209,11 +510,13 @@ export function AdminProductForm({
   nextCode: string;
   nextOrder: number;
   token: string;
+  canViewProfitAndCost?: boolean;
   existingCodes?: string[];
   onOpenChange: (open: boolean) => void;
   onSaved: (product: Product) => void;
 }) {
   const { dir, locale, t } = useLanguage();
+  const ui = FORM_COPY[locale];
   const { getProductMeta, refreshConfig } = useShippingConfig();
   const initialWeight = product ? getProductMeta(product).weightKg : undefined;
   const [form, setForm] = useState<FormState>(() =>
@@ -304,13 +607,13 @@ export function AdminProductForm({
       lastImageDataUrlRef.current = "";
       save.reset();
       upload.reset();
-      if (product) {
+      if (product && canViewProfitAndCost) {
         let active = true;
         void costMapFn({ data: { token } })
           .then((map) => {
             if (!active) return;
             const entry = map[product.code.toUpperCase()];
-            if (entry && Number.isFinite(entry.purchaseCostDzd)) {
+            if (entry && entry.purchaseCostDzd !== null && Number.isFinite(entry.purchaseCostDzd)) {
               setForm((prev) => ({
                 ...prev,
                 purchase_cost_dzd: String(entry.purchaseCostDzd),
@@ -389,7 +692,7 @@ export function AdminProductForm({
           : current.retail_price,
     }));
     setAiListingNote(result.marketing_note || "");
-    toast.success("تمت التعبئة الذكية بـ Gemini ✓ — يمكنك مراجعة الحقول والأسعار قبل الحفظ");
+    toast.success(ui.smartFillToast);
   };
 
   const handleSmartPhotoFill = async (rawFile: File | undefined) => {
@@ -404,8 +707,8 @@ export function AdminProductForm({
         reader.onload = () =>
           typeof reader.result === "string"
             ? resolve(reader.result)
-            : reject(new Error("تعذر قراءة الصورة"));
-        reader.onerror = () => reject(new Error("تعذر قراءة الصورة"));
+            : reject(new Error(ui.readPhotoError));
+        reader.onerror = () => reject(new Error(ui.readPhotoError));
         reader.readAsDataURL(compressed.file);
       });
 
@@ -424,7 +727,7 @@ export function AdminProductForm({
       });
       applySmartListingData(aiResult);
     } catch (err) {
-      setLocalError(err instanceof Error ? err.message : "تعذر تحليل صورة المنتج بـ Gemini حالياً.");
+      setLocalError(err instanceof Error ? err.message : ui.analyzePhotoError);
     } finally {
       setAiAnalyzing(false);
     }
@@ -470,11 +773,9 @@ export function AdminProductForm({
             : current.unit_price,
       }));
       setAiListingNote(res.transcript ? `🎙️ «${res.transcript}»` : res.marketing_note);
-      toast.success("تمت تعبئة المنتج من تسجيلك الصوتي بـ Gemini ✓");
+      toast.success(ui.voiceFillToast);
     } catch (err) {
-      setLocalError(
-        err instanceof Error ? err.message : "تعذر تحويل التسجيل الصوتي إلى بيانات منتج.",
-      );
+      setLocalError(err instanceof Error ? err.message : ui.voiceFillError);
     } finally {
       setAiVoiceLoading(false);
     }
@@ -482,6 +783,7 @@ export function AdminProductForm({
 
   const productVoice = useVoiceRecorder({
     maxDurationMs: 25_000,
+    locale,
     onRecorded: (dataUrl) => void handleVoiceProductFill(dataUrl),
     onError: (msg) => setLocalError(msg),
   });
@@ -511,7 +813,10 @@ export function AdminProductForm({
           unitPrice: Math.max(0, Number(form.unit_price) || 0),
           retailPrice: form.retail_price.trim() ? Number(form.retail_price) : null,
           wholesalePrice: form.wholesale_price.trim() ? Number(form.wholesale_price) : null,
-          purchaseCostDzd: form.purchase_cost_dzd.trim() ? Number(form.purchase_cost_dzd) : null,
+          purchaseCostDzd:
+            canViewProfitAndCost && form.purchase_cost_dzd.trim()
+              ? Number(form.purchase_cost_dzd)
+              : null,
           piecesPerSeries: Math.max(1, Math.round(Number(form.pieces_per_series) || 1)),
           imageCount: form.images.length,
           ...(imageForAudit ? { imageDataUrl: imageForAudit } : {}),
@@ -519,12 +824,10 @@ export function AdminProductForm({
       });
       setQualityAudit(res);
       toast.success(
-        res.verdict === "ready"
-          ? `فحص الجودة: ممتاز (${res.score}/100) — جاهز للنشر ✓`
-          : `فحص الجودة: ${res.score}/100 — يُنصح بمراجعة الملاحظات قبل النشر`,
+        res.verdict === "ready" ? ui.auditReadyToast(res.score) : ui.auditReviewToast(res.score),
       );
     } catch (err) {
-      setLocalError(err instanceof Error ? err.message : "تعذر إتمام فحص الجودة حالياً.");
+      setLocalError(err instanceof Error ? err.message : ui.auditError);
     } finally {
       setAiAuditing(false);
     }
@@ -533,13 +836,7 @@ export function AdminProductForm({
   const handleGenerateMagicDescription = async () => {
     const productName = form.name.trim();
     if (!productName) {
-      setLocalError(
-        locale === "fr"
-          ? "Veuillez d'abord saisir le nom du produit."
-          : locale === "en"
-            ? "Please enter the product name first."
-            : "يرجى إدخال اسم المنتج أولاً ليتمكن الذكاء الاصطناعي من كتابة الوصف.",
-      );
+      setLocalError(ui.enterNameFirst);
       return;
     }
     setLocalError("");
@@ -570,23 +867,9 @@ export function AdminProductForm({
         description_fr: result.description_fr || current.description_fr,
         description_en: result.description_en || current.description_en,
       }));
-      toast.success(
-        locale === "fr"
-          ? "Description marketing générée en 3 langues ✓"
-          : locale === "en"
-            ? "Marketing description generated in 3 languages ✓"
-            : "تمت كتابة الوصف التسويقي باللغات الثلاث (العربية، الفرنسية، الإنجليزية) ✓",
-      );
+      toast.success(ui.descGenToast);
     } catch (err) {
-      setLocalError(
-        err instanceof Error
-          ? err.message
-          : locale === "fr"
-            ? "Impossible de générer la description pour le moment."
-            : locale === "en"
-              ? "Could not generate description right now."
-              : "تعذر كتابة الوصف بالذكاء الاصطناعي حالياً.",
-      );
+      setLocalError(err instanceof Error ? err.message : ui.descGenError);
     } finally {
       setAiDescribing(false);
     }
@@ -628,9 +911,10 @@ export function AdminProductForm({
         ? Math.min(50, Number(parsedWeight.toFixed(2)))
         : getDefaultProductWeightKg(form.category, form.subcategory);
 
-    const parsedCost = form.purchase_cost_dzd.trim()
-      ? Math.max(0, Math.round(Number(form.purchase_cost_dzd) || 0))
-      : undefined;
+    const parsedCost =
+      canViewProfitAndCost && form.purchase_cost_dzd.trim()
+        ? Math.max(0, Math.round(Number(form.purchase_cost_dzd) || 0))
+        : undefined;
 
     save.mutate({
       data: {
@@ -693,22 +977,10 @@ export function AdminProductForm({
               <div className="min-w-0 flex-1">
                 <p className="flex items-center gap-1.5 text-xs font-extrabold text-ink">
                   <Sparkles className="size-4 shrink-0 text-gold" />
-                  <span>
-                    {locale === "fr"
-                      ? "Remplissage intelligent par Gemini (1 photo)"
-                      : locale === "en"
-                        ? "One-Photo Smart Listing with Gemini"
-                        : "تعبئة ذكية بـ Gemini من صورة واحدة"}
-                  </span>
+                  <span>{ui.smartTitle}</span>
                 </p>
                 <p className="mt-0.5 text-[11px] leading-5 text-muted-foreground">
-                  {aiListingNote
-                    ? `💡 ${aiListingNote}`
-                    : locale === "fr"
-                      ? "Téléversez une photo et Gemini remplit le nom (AR/FR/EN), la catégorie, les couleurs, la matière et le poids."
-                      : locale === "en"
-                        ? "Upload one photo to auto-fill names (AR/FR/EN), category, colors, fabric, and shipping weight."
-                        : "ارفع صورة واحدة فقط ليمتلئ الاسم بـ 3 لغات والفئة والألوان والخامة والوزن التقريبي تلقائياً."}
+                  {aiListingNote ? `💡 ${aiListingNote}` : ui.smartDesc}
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
@@ -722,18 +994,12 @@ export function AdminProductForm({
                   {aiAnalyzing ? (
                     <>
                       <LoaderCircle className="size-4 animate-spin text-gold" />
-                      <span>جارٍ تحليل الصورة...</span>
+                      <span>{ui.analyzingPhoto}</span>
                     </>
                   ) : (
                     <>
                       <Sparkles className="size-4 text-gold" />
-                      <span>
-                        {locale === "fr"
-                          ? "Analyser une photo"
-                          : locale === "en"
-                            ? "Smart Fill from Photo"
-                            : "اختر صورة للتعبئة الذكية"}
-                      </span>
+                      <span>{ui.smartPhotoBtn}</span>
                     </>
                   )}
                 </Button>
@@ -752,23 +1018,19 @@ export function AdminProductForm({
                   {aiVoiceLoading ? (
                     <>
                       <LoaderCircle className="size-4 animate-spin text-gold" />
-                      <span>جارٍ تحويل الصوت...</span>
+                      <span>{ui.convertingVoice}</span>
                     </>
                   ) : productVoice.recording ? (
                     <>
                       <Square className="size-3.5 fill-current" />
-                      <span>إيقاف ({productVoice.seconds} ث)</span>
+                      <span>
+                        {ui.stopVoicePrefix} ({productVoice.seconds} {ui.secUnit})
+                      </span>
                     </>
                   ) : (
                     <>
                       <Mic className="size-4 text-gold" />
-                      <span>
-                        {locale === "fr"
-                          ? "Dicter le produit"
-                          : locale === "en"
-                            ? "Voice Fill"
-                            : "أضف بالصوت 🎙️"}
-                      </span>
+                      <span>{ui.voiceBtn}</span>
                     </>
                   )}
                 </Button>
@@ -789,13 +1051,15 @@ export function AdminProductForm({
 
             <div className="space-y-2">
               <div className="flex items-center justify-between gap-2">
-                <Label htmlFor="product-code">{t("productCodeField")} / الباركود</Label>
+                <Label htmlFor="product-code">
+                  {t("productCodeField")} / {ui.barcodeLabelSuffix}
+                </Label>
                 <button
                   type="button"
                   onClick={() => set("code", generateRandomModelCode(existingCodes))}
                   className="inline-flex items-center gap-1 text-[10px] font-bold text-gold hover:underline"
                 >
-                  <RefreshCw className="size-3" /> توليد تلقائي
+                  <RefreshCw className="size-3" /> {ui.autoGenerateBtn}
                 </button>
               </div>
               <Input
@@ -806,9 +1070,7 @@ export function AdminProductForm({
                 onChange={(event) => set("code", event.target.value)}
                 placeholder="HM-1042"
               />
-              <p className="text-[10px] text-muted-foreground">
-                يُولّد تلقائياً — يمكنك تعديله لوضع باركود المصنع إذا وُجد.
-              </p>
+              <p className="text-[10px] text-muted-foreground">{ui.barcodeHint}</p>
             </div>
             <div className="space-y-2">
               <Label htmlFor="product-name">{t("productNameField")}</Label>
@@ -820,21 +1082,11 @@ export function AdminProductForm({
               />
             </div>
             <div className="space-y-3 sm:col-span-2 rounded-2xl border border-gold/25 bg-muted/30 p-3.5">
-              <p className="text-xs font-bold text-foreground">
-                {locale === "fr"
-                  ? "Noms multilingues optionnels (Français & Anglais) — s'ils sont vides, le nom original s'affiche"
-                  : locale === "en"
-                    ? "Optional multilingual names (French & English) — if left blank, original name displays"
-                    : "الأسماء بلغات أخرى (اختياري) — إن تُركت فارغة يظهر الاسم الأصلي"}
-              </p>
+              <p className="text-xs font-bold text-foreground">{ui.multilingualTitle}</p>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div className="space-y-1.5">
                   <Label htmlFor="product-name-fr" className="text-xs text-muted-foreground">
-                    {locale === "fr"
-                      ? "Nom en français (optionnel)"
-                      : locale === "en"
-                        ? "Product name in French (optional)"
-                        : "اسم المنتج بالفرنسية (اختياري)"}
+                    {ui.nameFrLabel}
                   </Label>
                   <Input
                     id="product-name-fr"
@@ -846,11 +1098,7 @@ export function AdminProductForm({
                 </div>
                 <div className="space-y-1.5">
                   <Label htmlFor="product-name-en" className="text-xs text-muted-foreground">
-                    {locale === "fr"
-                      ? "Nom en anglais (optionnel)"
-                      : locale === "en"
-                        ? "Product name in English (optional)"
-                        : "اسم المنتج بالإنجليزية (اختياري)"}
+                    {ui.nameEnLabel}
                   </Label>
                   <Input
                     id="product-name-en"
@@ -865,11 +1113,7 @@ export function AdminProductForm({
             <div className="space-y-3 sm:col-span-2 rounded-2xl border border-gold/40 bg-champagne/10 p-3.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <Label htmlFor="product-description" className="text-xs font-bold text-foreground">
-                  {locale === "fr"
-                    ? "Description du produit (AR / FR / EN)"
-                    : locale === "en"
-                      ? "Product Description (AR / FR / EN)"
-                      : "وصف المنتج التسويقي"}
+                  {ui.descSectionLabel}
                 </Label>
                 <Button
                   type="button"
@@ -882,24 +1126,12 @@ export function AdminProductForm({
                   {aiDescribing ? (
                     <>
                       <LoaderCircle className="size-3.5 animate-spin text-gold" />
-                      <span>
-                        {locale === "fr"
-                          ? "Rédaction..."
-                          : locale === "en"
-                            ? "Writing..."
-                            : "جارٍ الكتابة..."}
-                      </span>
+                      <span>{ui.writingDesc}</span>
                     </>
                   ) : (
                     <>
                       <Sparkles className="size-3.5 text-gold" />
-                      <span>
-                        {locale === "fr"
-                          ? "Écrire la description avec l'IA ✨"
-                          : locale === "en"
-                            ? "Write description with AI ✨"
-                            : "اكتب الوصف بالذكاء الاصطناعي ✨"}
-                      </span>
+                      <span>{ui.writeWithAiBtn}</span>
                     </>
                   )}
                 </Button>
@@ -909,13 +1141,7 @@ export function AdminProductForm({
                 rows={3}
                 value={form.description}
                 onChange={(event) => set("description", event.target.value)}
-                placeholder={
-                  locale === "fr"
-                    ? "Description principale (arabe ou langue de saisie)..."
-                    : locale === "en"
-                      ? "Primary product description..."
-                      : "اكتب وصفاً جذاباً للمنتج أو اضغط الزر أعلاه ليكتبه Gemini باللغات الثلاث..."
-                }
+                placeholder={ui.descPlaceholder}
                 className="text-xs leading-6"
               />
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -924,11 +1150,7 @@ export function AdminProductForm({
                     htmlFor="product-description-fr"
                     className="text-[11px] text-muted-foreground"
                   >
-                    {locale === "fr"
-                      ? "Description en français (optionnel)"
-                      : locale === "en"
-                        ? "French description (optional)"
-                        : "الوصف بالفرنسية (اختياري)"}
+                    {ui.descFrLabel}
                   </Label>
                   <Textarea
                     id="product-description-fr"
@@ -945,11 +1167,7 @@ export function AdminProductForm({
                     htmlFor="product-description-en"
                     className="text-[11px] text-muted-foreground"
                   >
-                    {locale === "fr"
-                      ? "Description en anglais (optionnel)"
-                      : locale === "en"
-                        ? "English description (optional)"
-                        : "الوصف بالإنجليزية (اختياري)"}
+                    {ui.descEnLabel}
                   </Label>
                   <Textarea
                     id="product-description-en"
@@ -966,9 +1184,7 @@ export function AdminProductForm({
             {form.code.trim().length >= 2 && (
               <div className="flex items-center justify-between gap-3 rounded-2xl border border-gold/40 bg-champagne/15 px-3.5 py-2.5 sm:col-span-2">
                 <div className="min-w-0 flex-1">
-                  <p className="text-[11px] font-bold text-ink">
-                    معاينة الباركود و QR الجاهز للكاسة السريعة
-                  </p>
+                  <p className="text-[11px] font-bold text-ink">{ui.qrPreviewTitle}</p>
                   <div className="mt-1.5 max-w-[220px] rounded-lg border border-gold/30 bg-white px-2.5 py-1.5">
                     <Code128BarcodeSvg
                       code={form.code.trim().toUpperCase()}
@@ -1094,36 +1310,46 @@ export function AdminProductForm({
                 onChange={(event) => set("unit_price", event.target.value)}
               />
             </div>
-            <div className="space-y-2">
-              <Label htmlFor="purchase-cost" className="text-ink font-semibold">
-                سعر الشراء / التكلفة (دج)
-              </Label>
-              <Input
-                id="purchase-cost"
-                type="number"
-                min="0"
-                inputMode="numeric"
-                value={form.purchase_cost_dzd}
-                onChange={(event) => set("purchase_cost_dzd", event.target.value)}
-                placeholder="مثال: 1500"
-              />
-              {Number(form.unit_price) > 0 && form.purchase_cost_dzd.trim() !== "" && (
-                <p
-                  className={cn(
-                    "text-[10px] font-bold tabular-nums",
-                    Number(form.unit_price) - Number(form.purchase_cost_dzd) > 0
-                      ? "text-emerald-600"
-                      : "text-amber-600",
-                  )}
-                >
-                  صافي الربح للقطعة:{" "}
-                  {new Intl.NumberFormat("fr-DZ").format(
-                    Number(form.unit_price) - Number(form.purchase_cost_dzd),
-                  )}{" "}
-                  دج
-                </p>
-              )}
-            </div>
+            {canViewProfitAndCost && (
+              <div className="space-y-2">
+                <Label htmlFor="purchase-cost" className="text-ink font-semibold">
+                  {ui.purchaseCostLabel}
+                </Label>
+                <Input
+                  id="purchase-cost"
+                  type="number"
+                  min="0"
+                  inputMode="numeric"
+                  value={form.purchase_cost_dzd}
+                  onChange={(event) => set("purchase_cost_dzd", event.target.value)}
+                  placeholder={ui.purchaseCostPlaceholder}
+                />
+                {Number(form.unit_price) > 0 && form.purchase_cost_dzd.trim() !== "" && (
+                  <p
+                    className={cn(
+                      "text-[10px] font-bold tabular-nums",
+                      Number(form.unit_price) - Number(form.purchase_cost_dzd) > 0
+                        ? "text-emerald-600"
+                        : "text-amber-600",
+                    )}
+                  >
+                    {ui.netProfitLabel}{" "}
+                    {new Intl.NumberFormat(
+                      locale === "en"
+                        ? "en-US"
+                        : locale === "fr"
+                          ? "fr-FR"
+                          : locale === "tr"
+                            ? "tr-TR"
+                            : locale === "zh"
+                              ? "zh-CN"
+                              : "fr-DZ",
+                    ).format(Number(form.unit_price) - Number(form.purchase_cost_dzd))}{" "}
+                    {ui.currencyDzd}
+                  </p>
+                )}
+              </div>
+            )}
             <div className="space-y-2">
               <Label htmlFor="pieces">{t("piecesPerSeriesField")}</Label>
               <Input
@@ -1281,7 +1507,7 @@ export function AdminProductForm({
                       />
                       {index === 0 && (
                         <span className="absolute inset-x-1 bottom-1 rounded bg-ink/90 px-1 py-0.5 text-center text-[9px] font-bold text-champagne">
-                          رئيسية
+                          {ui.primaryPhotoBadge}
                         </span>
                       )}
                       <button
@@ -1317,7 +1543,8 @@ export function AdminProductForm({
                   onClick={() => setStudioOpen(true)}
                   className="h-11 rounded-xl border border-gold bg-champagne/45 px-4 text-xs font-bold text-ink hover:bg-champagne/65"
                 >
-                  <Sparkles className="size-4 text-gold" />✨ تحسين خلفية الصورة
+                  <Sparkles className="size-4 text-gold" />
+                  {ui.studioEnhanceBtn}
                 </Button>
                 <Label
                   htmlFor="image-upload"
@@ -1379,12 +1606,9 @@ export function AdminProductForm({
                 <div className="min-w-0">
                   <p className="flex items-center gap-1.5 text-xs font-extrabold text-ink">
                     <ShieldCheck className="size-4 text-gold" />
-                    <span>فحص جودة الصورة والمنتج قبل النشر</span>
+                    <span>{ui.auditTitle}</span>
                   </p>
-                  <p className="mt-0.5 text-[10px] text-muted-foreground">
-                    يكشف ضعف الإضاءة أو تشتت الخلفية أو عدم تناسق السعر أو البيانات الناقصة قبل ظهور
-                    المنتج للزبائن.
-                  </p>
+                  <p className="mt-0.5 text-[10px] text-muted-foreground">{ui.auditDesc}</p>
                 </div>
                 <Button
                   type="button"
@@ -1397,12 +1621,12 @@ export function AdminProductForm({
                   {aiAuditing ? (
                     <>
                       <LoaderCircle className="size-3.5 animate-spin text-gold" />
-                      <span>جارٍ الفحص...</span>
+                      <span>{ui.auditingBtn}</span>
                     </>
                   ) : (
                     <>
                       <ShieldCheck className="size-3.5 text-gold" />
-                      <span>افحص الجودة قبل النشر</span>
+                      <span>{ui.auditBtn}</span>
                     </>
                   )}
                 </Button>
@@ -1419,9 +1643,7 @@ export function AdminProductForm({
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-extrabold text-ink">
-                      {qualityAudit.verdict === "ready"
-                        ? "✅ جاهز للنشر"
-                        : "⚠️ يُنصح بمراجعة الملاحظات"}
+                      {qualityAudit.verdict === "ready" ? ui.auditReadyBadge : ui.auditReviewBadge}
                     </span>
                     <span className="rounded-full bg-ink px-2.5 py-0.5 text-[11px] font-extrabold text-gold tabular-nums">
                       {qualityAudit.score}/100
@@ -1456,7 +1678,7 @@ export function AdminProductForm({
                   )}
                   {qualityAudit.fixes.length > 0 && (
                     <div className="rounded-lg bg-background/80 p-2">
-                      <p className="text-[10px] font-extrabold text-gold">تحسينات مقترحة:</p>
+                      <p className="text-[10px] font-extrabold text-gold">{ui.auditFixesHeading}</p>
                       <ul className="mt-1 space-y-0.5 text-[11px] text-muted-foreground">
                         {qualityAudit.fixes.map((fix) => (
                           <li key={fix}>• {fix}</li>

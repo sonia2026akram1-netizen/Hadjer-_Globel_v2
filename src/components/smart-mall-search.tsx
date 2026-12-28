@@ -168,7 +168,11 @@ export function SmartMallSearchBar({
             ? "Impossible d'analyser votre recherche vocale."
             : locale === "en"
               ? "Unable to process your voice search right now."
-              : "تعذر فهم البحث الصوتي حالياً، يرجى إعادة المحاولة.",
+              : locale === "tr"
+                ? "Sesli aramanız şu anda işlenemedi."
+                : locale === "zh"
+                  ? "暂时无法处理您的语音搜索，请重试。"
+                  : "تعذر فهم البحث الصوتي حالياً، يرجى إعادة المحاولة.",
       );
     } finally {
       if (reqId === aiRequestIdRef.current) {
@@ -179,6 +183,7 @@ export function SmartMallSearchBar({
 
   const voice = useVoiceRecorder({
     maxDurationMs: 18_000,
+    locale,
     onRecorded: (dataUrl) => void runVoiceSearch(dataUrl),
     onError: (msg) => {
       setDropdownOpen(true);
@@ -216,7 +221,11 @@ export function SmartMallSearchBar({
             ? "Impossible d'analyser la recherche intelligente pour le moment."
             : locale === "en"
               ? "Unable to run smart AI search right now."
-              : "تعذر تنفيذ البحث الذكي حالياً، يرجى المحاولة مجدداً.",
+              : locale === "tr"
+                ? "Akıllı arama şu anda çalıştırılamıyor."
+                : locale === "zh"
+                  ? "暂时无法运行 AI 智能搜索，请重试。"
+                  : "تعذر تنفيذ البحث الذكي حالياً، يرجى المحاولة مجدداً.",
       );
     } finally {
       if (reqId === aiRequestIdRef.current) {
@@ -275,7 +284,11 @@ export function SmartMallSearchBar({
       ? ["Robe", "Pyjama", "Enfant", "Tablier", "Istanbul", "Paris"]
       : locale === "en"
         ? ["Dress", "Pajamas", "Kids", "Apron", "Istanbul", "Paris"]
-        : ["فستان", "بيجامة", "أطفال", "مئزر", "إسطنبول", "باريس"];
+        : locale === "tr"
+          ? ["Elbise", "Pijama", "Çocuk", "Önlük", "İstanbul", "Paris"]
+          : locale === "zh"
+            ? ["连衣裙", "家居服", "童装", "围裙", "伊斯坦布尔", "巴黎"]
+            : ["فستان", "بيجامة", "أطفال", "مئزر", "إسطنبول", "باريس"];
 
   const dropdownResults = useMemo(() => {
     const emptyCounts = new Map<string, number>();
@@ -361,8 +374,8 @@ export function SmartMallSearchBar({
       if (vipDiff !== 0) return vipDiff;
 
       if (hintTokens.length > 0) {
-        const aHay = `${a.name} ${a.code} ${a.fabric}`.toLocaleLowerCase("ar");
-        const bHay = `${b.name} ${b.code} ${b.fabric}`.toLocaleLowerCase("ar");
+        const aHay = `${a.name} ${a.code} ${a.fabric}`.toLocaleLowerCase(locale);
+        const bHay = `${b.name} ${b.code} ${b.fabric}`.toLocaleLowerCase(locale);
         const aScore = hintTokens.reduce((s, tok) => s + (aHay.includes(tok) ? 1 : 0), 0);
         const bScore = hintTokens.reduce((s, tok) => s + (bHay.includes(tok) ? 1 : 0), 0);
         if (bScore !== aScore) return bScore - aScore;
@@ -502,19 +515,31 @@ export function SmartMallSearchBar({
                     ? "Arrêter l'enregistrement vocal"
                     : locale === "en"
                       ? "Stop voice search recording"
-                      : "إيقاف التسجيل الصوتي"
+                      : locale === "tr"
+                        ? "Sesli aramayı durdur"
+                        : locale === "zh"
+                          ? "停止语音搜索录音"
+                          : "إيقاف التسجيل الصوتي"
                   : locale === "fr"
                     ? "Recherche vocale"
                     : locale === "en"
                       ? "Voice search"
-                      : "البحث الصوتي بالذكاء الاصطناعي"
+                      : locale === "tr"
+                        ? "Sesli arama"
+                        : locale === "zh"
+                          ? "语音搜索"
+                          : "البحث الصوتي بالذكاء الاصطناعي"
               }
               title={
                 locale === "fr"
                   ? "Parler pour chercher"
                   : locale === "en"
                     ? "Speak to search"
-                    : "تحدث للبحث بالدارجة أو العربية أو الفرنسية"
+                    : locale === "tr"
+                      ? "Aramak için konuşun"
+                      : locale === "zh"
+                        ? "语音搜索"
+                        : "تحدث للبحث بالدارجة أو العربية أو الفرنسية"
               }
               onClick={() => void voice.start()}
               className={cn(
@@ -572,7 +597,11 @@ export function SmartMallSearchBar({
                       ? `Écoute en cours... (${voice.seconds}s)`
                       : locale === "en"
                         ? `Listening... (${voice.seconds}s)`
-                        : `جارٍ الاستماع لصوتك... (${voice.seconds} ث)`}
+                        : locale === "tr"
+                          ? `Dinleniyor... (${voice.seconds} sn)`
+                          : locale === "zh"
+                            ? `正在聆听... (${voice.seconds}秒)`
+                            : `جارٍ الاستماع لصوتك... (${voice.seconds} ث)`}
                   </span>
                 </span>
                 <button
@@ -580,7 +609,15 @@ export function SmartMallSearchBar({
                   onClick={voice.stop}
                   className="rounded-full bg-destructive px-2.5 py-0.5 text-[10px] font-extrabold text-white"
                 >
-                  {locale === "fr" ? "Rechercher" : locale === "en" ? "Search" : "ابحث الآن"}
+                  {locale === "fr"
+                    ? "Rechercher"
+                    : locale === "en"
+                      ? "Search"
+                      : locale === "tr"
+                        ? "Ara"
+                        : locale === "zh"
+                          ? "立即搜索"
+                          : "ابحث الآن"}
                 </button>
               </div>
             )}
@@ -632,7 +669,11 @@ export function SmartMallSearchBar({
                           ? "Analyse intelligente par Gemini..."
                           : locale === "en"
                             ? "Analyzing with Gemini AI..."
-                            : "جارٍ التحليل الذكي بالذكاء الاصطناعي..."}
+                            : locale === "tr"
+                              ? "Akıllı yapay zekâ analizi yapılıyor..."
+                              : locale === "zh"
+                                ? "正在通过 AI 智能分析..."
+                                : "جارٍ التحليل الذكي بالذكاء الاصطناعي..."}
                       </span>
                     </>
                   ) : aiResult ? (
@@ -662,7 +703,11 @@ export function SmartMallSearchBar({
                           ? "Recherche sémantique & visuelle Gemini"
                           : locale === "en"
                             ? "Smart visual & semantic search"
-                            : "جرّب البحث الدلالي والبصري بالذكاء الاصطناعي"}
+                            : locale === "tr"
+                              ? "Akıllı görsel ve anlamsal arama"
+                              : locale === "zh"
+                                ? "智能视觉与语义搜索"
+                                : "جرّب البحث الدلالي والبصري بالذكاء الاصطناعي"}
                       </span>
                     </span>
                   )}
@@ -685,9 +730,13 @@ export function SmartMallSearchBar({
                         ? "Recherche IA"
                         : locale === "en"
                           ? "AI Search"
-                          : aiResult
-                            ? "تحديث التحليل"
-                            : "بحث ذكي"}
+                          : locale === "tr"
+                            ? "Yapay Zekâ Ara"
+                            : locale === "zh"
+                              ? "AI 搜索"
+                              : aiResult
+                                ? "تحديث التحليل"
+                                : "بحث ذكي"}
                     </span>
                   </button>
                 )}
@@ -709,7 +758,11 @@ export function SmartMallSearchBar({
                       ? "Fermer l'alerte"
                       : locale === "en"
                         ? "Dismiss alert"
-                        : "إغلاق التنبيه"
+                        : locale === "tr"
+                          ? "Uyarıyı kapat"
+                          : locale === "zh"
+                            ? "关闭提示"
+                            : "إغلاق التنبيه"
                   }
                   onClick={() => setAiError(null)}
                   className="grid size-5 shrink-0 place-items-center rounded-full text-destructive/80 transition-colors hover:bg-destructive/15 hover:text-destructive"
@@ -727,7 +780,11 @@ export function SmartMallSearchBar({
                       ? "Suggestions rapides"
                       : locale === "en"
                         ? "Quick suggestions"
-                        : "اقتراحات بحث سريعة:"}
+                        : locale === "tr"
+                          ? "Hızlı arama önerileri"
+                          : locale === "zh"
+                            ? "快速搜索建议："
+                            : "اقتراحات بحث سريعة:"}
                   </p>
                   <button
                     type="button"
@@ -767,7 +824,11 @@ export function SmartMallSearchBar({
                     ? "عذراً، لم يتم العثور على منتجات مطابقة، جرب كلمات أخرى"
                     : locale === "fr"
                       ? "Désolé, aucun produit correspondant trouvé, essayez d'autres mots"
-                      : "Sorry, no matching products found, try other keywords"}
+                      : locale === "tr"
+                        ? "Üzgünüz, eşleşen ürün bulunamadı, başka kelimeler deneyin"
+                        : locale === "zh"
+                          ? "抱歉，未找到匹配商品，请尝试其他关键词"
+                          : "Sorry, no matching products found, try other keywords"}
                 </p>
                 <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
                   {!aiLoading && (
@@ -786,7 +847,11 @@ export function SmartMallSearchBar({
                         ? "بحث ذكي بـ Gemini"
                         : locale === "fr"
                           ? "Essayer la recherche IA"
-                          : "Try AI Search"}
+                          : locale === "tr"
+                            ? "Yapay Zekâ ile Ara"
+                            : locale === "zh"
+                              ? "尝试 AI 智能搜索"
+                              : "Try AI Search"}
                     </Button>
                   )}
                   <Button
@@ -804,7 +869,11 @@ export function SmartMallSearchBar({
                       ? "عرض كل المنتجات"
                       : locale === "fr"
                         ? "Voir tous les produits"
-                        : "View all products"}
+                        : locale === "tr"
+                          ? "Tüm ürünleri gör"
+                          : locale === "zh"
+                            ? "查看全部商品"
+                            : "View all products"}
                   </Button>
                 </div>
               </div>
@@ -816,7 +885,11 @@ export function SmartMallSearchBar({
                       ? `${dropdownResults.matchingShops.length} boutique(s) • ${dropdownResults.matchingProducts.length} article(s)`
                       : locale === "en"
                         ? `${dropdownResults.matchingShops.length} shop(s) • ${dropdownResults.matchingProducts.length} item(s)`
-                        : `${dropdownResults.matchingShops.length} محل متوفر • ${dropdownResults.matchingProducts.length} قطعة مطابقة`}
+                        : locale === "tr"
+                          ? `${dropdownResults.matchingShops.length} mağaza • ${dropdownResults.matchingProducts.length} ürün`
+                          : locale === "zh"
+                            ? `${dropdownResults.matchingShops.length} 家店铺 • ${dropdownResults.matchingProducts.length} 件商品`
+                            : `${dropdownResults.matchingShops.length} محل متوفر • ${dropdownResults.matchingProducts.length} قطعة مطابقة`}
                   </p>
                   <button
                     type="button"
@@ -840,7 +913,11 @@ export function SmartMallSearchBar({
                         ? `Boutiques proposant cet article (${dropdownResults.matchingShops.length})`
                         : locale === "en"
                           ? `Shops selling matching items (${dropdownResults.matchingShops.length})`
-                          : `المحلات التي تبيع هذه السلعة (${dropdownResults.matchingShops.length})`}
+                          : locale === "tr"
+                            ? `Bu ürünü satan mağazalar (${dropdownResults.matchingShops.length})`
+                            : locale === "zh"
+                              ? `销售匹配商品的店铺（${dropdownResults.matchingShops.length}）`
+                              : `المحلات التي تبيع هذه السلعة (${dropdownResults.matchingShops.length})`}
                     </p>
                     <div className="space-y-1">
                       {dropdownResults.matchingShops.map((shop) => {
@@ -887,7 +964,11 @@ export function SmartMallSearchBar({
                                         ? `${matchCount} article${matchCount > 1 ? "s" : ""}`
                                         : locale === "en"
                                           ? `${matchCount} item${matchCount > 1 ? "s" : ""}`
-                                          : `${matchCount} ${matchCount === 1 ? "قطعة" : matchCount === 2 ? "قطعتان" : matchCount <= 10 ? "قطع" : "قطعة"}`}
+                                          : locale === "tr"
+                                            ? `${matchCount} ürün`
+                                            : locale === "zh"
+                                              ? `${matchCount} 件`
+                                              : `${matchCount} ${matchCount === 1 ? "قطعة" : matchCount === 2 ? "قطعتان" : matchCount <= 10 ? "قطع" : "قطعة"}`}
                                     </span>
                                   )}
                                 </div>
@@ -914,7 +995,11 @@ export function SmartMallSearchBar({
                         ? `Pièces & modèles disponibles (${dropdownResults.matchingProducts.length})`
                         : locale === "en"
                           ? `Available pieces (${dropdownResults.matchingProducts.length})`
-                          : `القطع المتوفرة (${dropdownResults.matchingProducts.length})`}
+                          : locale === "tr"
+                            ? `Mevcut ürünler ve modeller (${dropdownResults.matchingProducts.length})`
+                            : locale === "zh"
+                              ? `现货款式（${dropdownResults.matchingProducts.length}）`
+                              : `القطع المتوفرة (${dropdownResults.matchingProducts.length})`}
                     </p>
                     <div className="space-y-1">
                       {dropdownResults.matchingProducts.map((product) => {
@@ -963,7 +1048,7 @@ export function SmartMallSearchBar({
                               </div>
                             </div>
                             <span className="shrink-0 text-xs font-extrabold text-ink tabular-nums">
-                              {formatMarketPrice(displayPrice, marketCurrency)}
+                              {formatMarketPrice(displayPrice, marketCurrency, locale)}
                             </span>
                           </button>
                         );

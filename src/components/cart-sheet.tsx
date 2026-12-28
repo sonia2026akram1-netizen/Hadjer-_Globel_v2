@@ -21,14 +21,13 @@ import { formatPrice, getLineUnitPrice } from "@/lib/catalog";
 import { type AlgerianDeliveryType, type MallPavilionKey } from "@/lib/mall";
 import { ALGERIAN_DELIVERY_OPTIONS } from "@/lib/mall";
 import {
-  CUSTOMS_INCLUDED_TEXT,
-  CUSTOMS_NOTICE_TEXT,
-  INTERNATIONAL_PAYMENT_NOTICE,
   INTL_LIGHT_PARCEL_THRESHOLD_KG,
-  INTL_PAYMENT_OPTIONS,
   evaluateOrderShipping,
   formatShippingAmount,
   getAvailableCountriesForPavilions,
+  getCustomsNoticeText,
+  getInternationalPaymentNotice,
+  getLocalizedIntlPaymentOptions,
   getSmartIntlShippingOption,
   isInternationalPavilion,
   type CountryCode,
@@ -310,6 +309,7 @@ export function CartSheet({ onCheckout }: { onCheckout: () => void }) {
                                     ).toFixed(2),
                                   )),
                             marketCurrency,
+                            locale,
                           )}
                         </p>
                       </div>
@@ -469,7 +469,7 @@ export function CartSheet({ onCheckout }: { onCheckout: () => void }) {
                     </p>
                     <div className="space-y-1.5">
                       {(["intl_card", "mall_escrow"] as const).map((methodKey) => {
-                        const opt = INTL_PAYMENT_OPTIONS[methodKey];
+                        const opt = getLocalizedIntlPaymentOptions(locale)[methodKey];
                         const active = intlPaymentMethod === methodKey;
                         const Icon = methodKey === "intl_card" ? CreditCard : ShieldCheck;
                         return (
@@ -508,7 +508,7 @@ export function CartSheet({ onCheckout }: { onCheckout: () => void }) {
                       })}
                     </div>
                     <p className="text-[10px] leading-4 text-muted-foreground">
-                      {INTERNATIONAL_PAYMENT_NOTICE}
+                      {getInternationalPaymentNotice(locale)}
                     </p>
                   </div>
                 )}
@@ -520,11 +520,7 @@ export function CartSheet({ onCheckout }: { onCheckout: () => void }) {
                     ) : (
                       <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-gold" />
                     )}
-                    <span>
-                      {effectiveShipping.customsIncluded
-                        ? CUSTOMS_INCLUDED_TEXT
-                        : CUSTOMS_NOTICE_TEXT}
-                    </span>
+                    <span>{getCustomsNoticeText(effectiveShipping.customsIncluded, locale)}</span>
                   </div>
                 )}
               </div>
@@ -552,7 +548,7 @@ export function CartSheet({ onCheckout }: { onCheckout: () => void }) {
                   <span>
                     {t("productsSubtotalLabel")} ({marketCurrency})
                   </span>
-                  <span>{formatMarketPrice(currencySubtotal, marketCurrency)}</span>
+                  <span>{formatMarketPrice(currencySubtotal, marketCurrency, locale)}</span>
                 </div>
                 {effectiveShipping?.available && (
                   <div className="flex items-center justify-between text-muted-foreground">
@@ -570,7 +566,7 @@ export function CartSheet({ onCheckout }: { onCheckout: () => void }) {
                 <div className="flex items-center justify-between border-t pt-2">
                   <span className="font-semibold">{t("grandTotalLabel")}</span>
                   <span className="text-xl font-bold">
-                    {formatMarketPrice(grandTotal, marketCurrency)}
+                    {formatMarketPrice(grandTotal, marketCurrency, locale)}
                   </span>
                 </div>
               </div>

@@ -5,6 +5,7 @@ import * as SheetPrimitive from "@radix-ui/react-dialog";
 import { cva, type VariantProps } from "class-variance-authority";
 import { X } from "lucide-react";
 
+import { useLanguage } from "@/components/language-provider";
 import { cn } from "@/lib/utils";
 
 const Sheet = SheetPrimitive.Root;
@@ -57,18 +58,25 @@ interface SheetContentProps
 const SheetContent = React.forwardRef<
   React.ElementRef<typeof SheetPrimitive.Content>,
   SheetContentProps
->(({ side = "right", className, children, ...props }, ref) => (
-  <SheetPortal>
-    <SheetOverlay />
-    <SheetPrimitive.Content ref={ref} className={cn(sheetVariants({ side }), className)} {...props}>
-      <SheetPrimitive.Close className="absolute end-4 top-4 z-20 grid size-9 place-items-center rounded-full border border-gold/55 bg-background text-ink shadow-xs cursor-pointer transition-colors hover:border-gold hover:bg-muted/60 focus:outline-hidden focus-visible:outline-hidden focus:ring-0 focus-visible:ring-0 disabled:pointer-events-none sm:size-10">
-        <X className="size-4 text-ink" />
-        <span className="sr-only">إغلاق</span>
-      </SheetPrimitive.Close>
-      {children}
-    </SheetPrimitive.Content>
-  </SheetPortal>
-));
+>(({ side = "right", className, children, ...props }, ref) => {
+  const { t } = useLanguage();
+  return (
+    <SheetPortal>
+      <SheetOverlay />
+      <SheetPrimitive.Content
+        ref={ref}
+        className={cn(sheetVariants({ side }), className)}
+        {...props}
+      >
+        <SheetPrimitive.Close className="absolute end-4 top-4 z-20 grid size-9 place-items-center rounded-full border border-gold/55 bg-background text-ink shadow-xs cursor-pointer transition-colors hover:border-gold hover:bg-muted/60 focus:outline-hidden focus-visible:outline-hidden focus:ring-0 focus-visible:ring-0 disabled:pointer-events-none sm:size-10">
+          <X className="size-4 text-ink" />
+          <span className="sr-only">{t("close")}</span>
+        </SheetPrimitive.Close>
+        {children}
+      </SheetPrimitive.Content>
+    </SheetPortal>
+  );
+});
 SheetContent.displayName = SheetPrimitive.Content.displayName;
 
 const SheetHeader = ({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) => (

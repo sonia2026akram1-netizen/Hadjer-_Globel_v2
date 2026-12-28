@@ -106,7 +106,7 @@ export const analyzeProductImageWithGemini = createServerFn({ method: "POST" })
   .inputValidator((data) => analyzeProductInputSchema.parse(data))
   .handler(async ({ data }): Promise<SmartListingResult> => {
     // Enforce merchant authorization strictly on the server
-    assertShopSession(data.token, ["shop_manager"]);
+    await assertShopSession(data.token, ["shop_owner", "shop_manager"]);
 
     const { mimeType, base64Data } = parseDataUrlImage(data.imageDataUrl);
     const ai = getGeminiClient();
@@ -257,7 +257,7 @@ export type MagicDescriptionResult = {
 export const generateProductDescriptionWithGemini = createServerFn({ method: "POST" })
   .inputValidator((data) => descriptionInputSchema.parse(data))
   .handler(async ({ data }): Promise<MagicDescriptionResult> => {
-    assertShopSession(data.token, ["shop_manager"]);
+    await assertShopSession(data.token, ["shop_owner", "shop_manager"]);
     const ai = getGeminiClient();
 
     const details = [
@@ -337,7 +337,7 @@ const translateProductInputSchema = z.object({
   productCode: z.string().trim().min(1).max(64),
   name: z.string().trim().min(1).max(180),
   description: z.string().trim().max(1200).optional(),
-  targetLocale: z.enum(["ar", "fr", "en"]),
+  targetLocale: z.enum(["ar", "fr", "en", "tr", "zh"]),
 });
 
 export const translateProductFieldsWithGemini = createServerFn({ method: "POST" })
@@ -349,7 +349,15 @@ export const translateProductFieldsWithGemini = createServerFn({ method: "POST" 
     if (cached) return cached;
 
     const targetLanguage =
-      data.targetLocale === "fr" ? "French" : data.targetLocale === "en" ? "English" : "Arabic";
+      data.targetLocale === "fr"
+        ? "French"
+        : data.targetLocale === "en"
+          ? "English"
+          : data.targetLocale === "tr"
+            ? "Turkish"
+            : data.targetLocale === "zh"
+              ? "Simplified Chinese"
+              : "Arabic";
 
     const ai = getGeminiClient();
     const interaction = await withGeminiRetry(() =>
@@ -416,7 +424,7 @@ export interface VoiceListingResult extends SmartListingResult {
 export const analyzeProductVoiceWithGemini = createServerFn({ method: "POST" })
   .inputValidator((data) => voiceListingInputSchema.parse(data))
   .handler(async ({ data }): Promise<VoiceListingResult> => {
-    assertShopSession(data.token, ["shop_manager"]);
+    await assertShopSession(data.token, ["shop_owner", "shop_manager"]);
     const { mimeType, base64Data } = parseDataUrlAudio(data.audioDataUrl);
     const ai = getGeminiClient();
 
@@ -606,7 +614,7 @@ export interface QualityAuditResult {
 export const auditProductQualityWithGemini = createServerFn({ method: "POST" })
   .inputValidator((data) => qualityAuditInputSchema.parse(data))
   .handler(async ({ data }): Promise<QualityAuditResult> => {
-    assertShopSession(data.token, ["shop_manager"]);
+    const { session } = await assertShopSession(data.token, ["shop_owner", "shop_manager"]);
     const ai = getGeminiClient();
 
     const inputParts: Array<
@@ -637,7 +645,7 @@ export const auditProductQualityWithGemini = createServerFn({ method: "POST" })
         unitPriceDzd: data.unitPrice,
         retailPriceDzd: data.retailPrice ?? null,
         wholesalePriceDzd: data.wholesalePrice ?? null,
-        purchaseCostDzd: data.purchaseCostDzd ?? null,
+        purchaseCostDzd: session.role === "shop_owner" ? (data.purchaseCostDzd ?? null) : null,
         piecesPerSeries: data.piecesPerSeries,
         imageCount: data.imageCount,
         photoAttachedForVisualCheck: hasAttachedImage,

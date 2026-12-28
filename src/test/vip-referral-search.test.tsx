@@ -87,18 +87,17 @@ describe("VIP shops, continuous 30% referral discount, dual search bar & product
     expect(sorted.slice(firstNonVipIdx).every((s) => !s.isVip)).toBe(true);
   });
 
-  it("toggles VIP status on CommerceRepository and reflects in public flags", () => {
-    const updated = commerceRepo.setShopVip("atelier-djurdjura-dz", true);
+  it("toggles VIP status on CommerceRepository and reflects in public flags", async () => {
+    const updated = await commerceRepo.setShopVip("atelier-djurdjura-dz", true);
     expect(updated.isVip).toBe(true);
-    const publicFlag = commerceRepo
-      .listPublicShopFlags()
-      .find((f) => f.id === "atelier-djurdjura-dz");
+    const flags = await commerceRepo.listPublicShopFlags();
+    const publicFlag = flags.find((f) => f.id === "atelier-djurdjura-dz");
     expect(publicFlag?.isVip).toBe(true);
-    commerceRepo.setShopVip("atelier-djurdjura-dz", false);
+    await commerceRepo.setShopVip("atelier-djurdjura-dz", false);
   });
 
-  it("grants and automatically revokes continuous 30% referral discount based on 3 active paid invited shops", () => {
-    const before = commerceRepo.getShopReferralStatus("dar-hadjer-dz");
+  it("grants and automatically revokes continuous 30% referral discount based on 3 active paid invited shops", async () => {
+    const before = await commerceRepo.getShopReferralStatus("dar-hadjer-dz");
     expect(before.activeCount).toBe(2);
     expect(before.discountActive).toBe(false);
     expect(before.discountPercent).toBe(0);
@@ -107,8 +106,8 @@ describe("VIP shops, continuous 30% referral discount, dual search bar & product
     );
 
     // 3rd invited shop completes monthly payment -> 30% discount unlocks immediately
-    commerceRepo.setShopSubscriptionPaid("el-jem-coton-tn", true);
-    const unlocked = commerceRepo.getShopReferralStatus("dar-hadjer-dz");
+    await commerceRepo.setShopSubscriptionPaid("el-jem-coton-tn", true);
+    const unlocked = await commerceRepo.getShopReferralStatus("dar-hadjer-dz");
     expect(unlocked.activeCount).toBe(3);
     expect(unlocked.discountActive).toBe(true);
     expect(unlocked.discountPercent).toBe(30);
@@ -116,8 +115,8 @@ describe("VIP shops, continuous 30% referral discount, dual search bar & product
     expect(unlocked.alertMessage).toBeNull();
 
     // One invited shop drops off -> discount revokes automatically and warning reappears
-    commerceRepo.setShopSubscriptionPaid("el-jem-coton-tn", false);
-    const revoked = commerceRepo.getShopReferralStatus("dar-hadjer-dz");
+    await commerceRepo.setShopSubscriptionPaid("el-jem-coton-tn", false);
+    const revoked = await commerceRepo.getShopReferralStatus("dar-hadjer-dz");
     expect(revoked.activeCount).toBe(2);
     expect(revoked.discountActive).toBe(false);
     expect(revoked.finalMonthlyFeeDzd).toBe(10000);

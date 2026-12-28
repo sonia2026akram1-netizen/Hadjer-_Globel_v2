@@ -40,7 +40,7 @@ import type {
   PublicSessionInfo,
 } from "@/lib/commerce-shared";
 import { MALL_PAVILIONS, type MallPavilionKey } from "@/lib/mall";
-import { localizeCommissionSummary, localizePavilion } from "@/lib/translations";
+import { localizeCommissionSummary, localizePavilion, type AppLocale } from "@/lib/translations";
 import { cn } from "@/lib/utils";
 import { Brand } from "./brand";
 import { LanguageMenuButton } from "./language-menu-button";
@@ -50,8 +50,17 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Input } from "./ui/input";
 import { Label } from "./ui/label";
 
-function fmtAmount(value: number, currency = "DZD", locale: "ar" | "fr" | "en" = "ar") {
-  const numLocale = locale === "ar" ? "fr-DZ" : locale === "fr" ? "fr-FR" : "en-US";
+function fmtAmount(value: number, currency = "DZD", locale: AppLocale = "ar") {
+  const numLocale =
+    locale === "ar"
+      ? "fr-DZ"
+      : locale === "fr"
+        ? "fr-FR"
+        : locale === "tr"
+          ? "tr-TR"
+          : locale === "zh"
+            ? "zh-CN"
+            : "en-US";
   return `${new Intl.NumberFormat(numLocale, { maximumFractionDigits: 2 }).format(value)} ${currency}`;
 }
 
@@ -142,10 +151,14 @@ export function MallOwnerDashboard({
       setNewMgrPass("");
       toast.success(
         locale === "fr"
-          ? `Boutique « ${res.shop.name} » créée avec son compte gérant`
+          ? `Boutique « ${res.shop.name} » créée avec son compte propriétaire`
           : locale === "en"
-            ? `Shop "${res.shop.name}" and its manager account created`
-            : `تمت إضافة المحل «${res.shop.name}» وإنشاء حساب مديره بنجاح`,
+            ? `Shop "${res.shop.name}" and its owner account created`
+            : locale === "tr"
+              ? `"${res.shop.name}" mağazası ve sahip hesabı oluşturuldu`
+              : locale === "zh"
+                ? `已创建店铺“${res.shop.name}”及其店主账户`
+                : `تمت إضافة المحل «${res.shop.name}» وإنشاء حساب صاحبه بنجاح`,
       );
     },
     onError: (err) => toast.error(err instanceof Error ? err.message : "Error"),
@@ -688,7 +701,17 @@ export function MallOwnerDashboard({
                 <Input
                   value={newCity}
                   onChange={(e) => setNewCity(e.target.value)}
-                  placeholder={locale === "ar" ? "الجزائر العاصمة" : "Algiers"}
+                  placeholder={
+                    locale === "ar"
+                      ? "الجزائر العاصمة"
+                      : locale === "fr"
+                        ? "Alger"
+                        : locale === "tr"
+                          ? "İstanbul"
+                          : locale === "zh"
+                            ? "阿尔及尔"
+                            : "Algiers"
+                  }
                   className="h-10 text-xs"
                 />
               </div>
@@ -768,7 +791,7 @@ export function MallOwnerDashboard({
                     dir="ltr"
                     value={newMgrUser}
                     onChange={(e) => setNewMgrUser(e.target.value)}
-                    placeholder="nour_manager"
+                    placeholder="nour_owner"
                     className="h-10 text-xs"
                   />
                 </div>
@@ -1060,8 +1083,16 @@ export function MallOwnerDashboard({
                   <div>
                     <p className="font-semibold">{p.note}</p>
                     <p className="text-[10px] text-muted-foreground">
-                      {new Date(p.createdAt).toLocaleString(locale === "en" ? "en-US" : "fr-FR")} ·{" "}
-                      {p.recordedBy}
+                      {new Date(p.createdAt).toLocaleString(
+                        locale === "en"
+                          ? "en-US"
+                          : locale === "tr"
+                            ? "tr-TR"
+                            : locale === "zh"
+                              ? "zh-CN"
+                              : "fr-FR",
+                      )}{" "}
+                      · {p.recordedBy}
                     </p>
                   </div>
                   <span dir="ltr" className="font-extrabold text-success tabular-nums">

@@ -41,10 +41,19 @@ export function resolveProductCurrencyPrice(
 export function formatMarketPrice(
   amount: number,
   currency: MarketCurrency,
-  locale: "ar" | "fr" | "en" = "ar",
+  locale: "ar" | "fr" | "en" | "tr" | "zh" = "ar",
 ): string {
   const meta = MARKET_CURRENCY_META[currency];
-  const numberLocale = locale === "en" ? "en-US" : locale === "fr" ? "fr-FR" : "ar-DZ";
+  const numberLocale =
+    locale === "en"
+      ? "en-US"
+      : locale === "fr"
+        ? "fr-FR"
+        : locale === "tr"
+          ? "tr-TR"
+          : locale === "zh"
+            ? "zh-CN"
+            : "ar-DZ";
   const formatted = new Intl.NumberFormat(numberLocale, {
     minimumFractionDigits: meta.decimals === 2 && !Number.isInteger(amount) ? 2 : 0,
     maximumFractionDigits: meta.decimals,

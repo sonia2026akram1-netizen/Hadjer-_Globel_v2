@@ -55,7 +55,9 @@
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
-  --font-sans: "Tajawal", sans-serif;
+  --font-sans:
+    "Tajawal", "Noto Sans", "Noto Sans SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei",
+    sans-serif;
   --font-display: "Cormorant Garamond", serif;
 }
 
@@ -152,6 +154,16 @@
     -webkit-font-smoothing: antialiased;
   }
 
+  html[lang="tr"] body {
+    font-family: "Noto Sans", "Tajawal", -apple-system, BlinkMacSystemFont, sans-serif;
+  }
+
+  html[lang="zh"] body {
+    font-family:
+      "Noto Sans SC", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans",
+      -apple-system, BlinkMacSystemFont, sans-serif;
+  }
+
   ::selection {
     background: var(--color-champagne);
     color: var(--color-ink);
@@ -221,7 +233,7 @@
   animation: offer-scroll 42s linear infinite;
   will-change: transform;
 }
-:is([dir="ltr"], html[lang="fr"], html[lang="en"]) .offer-track {
+:is([dir="ltr"], html[lang="fr"], html[lang="en"], html[lang="tr"], html[lang="zh"]) .offer-track {
   animation: offer-scroll-ltr 42s linear infinite;
 }
 @keyframes hero-title-in {
@@ -340,7 +352,8 @@
   will-change: transform;
 }
 
-:is([dir="ltr"], html[lang="fr"], html[lang="en"]) .pavilion-marquee-track {
+:is([dir="ltr"], html[lang="fr"], html[lang="en"], html[lang="tr"], html[lang="zh"])
+  .pavilion-marquee-track {
   animation: pavilion-marquee-ltr 22s linear infinite;
 }
 
@@ -374,7 +387,8 @@
   will-change: transform;
 }
 
-:is([dir="ltr"], html[lang="fr"], html[lang="en"]) .market-marquee-track {
+:is([dir="ltr"], html[lang="fr"], html[lang="en"], html[lang="tr"], html[lang="zh"])
+  .market-marquee-track {
   animation: pavilion-marquee-ltr 26s linear infinite;
 }
 

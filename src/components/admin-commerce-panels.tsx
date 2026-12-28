@@ -33,29 +33,44 @@ import {
   updateStaffAccount,
 } from "@/lib/commerce.functions";
 import {
-  SHOP_STAFF_ROLES,
+  MANAGED_SHOP_STAFF_ROLES,
   type CustomerLedgerWithHistory,
   type DailySummary,
+  type ManagedShopStaffRole,
   type ShopReferralStatus,
-  type ShopStaffRole,
   type StaffAccountPublic,
 } from "@/lib/commerce-shared";
-import { localizeReferralAlert, localizeStaffRole } from "@/lib/translations";
+import { localizeReferralAlert, localizeStaffRole, type AppLocale } from "@/lib/translations";
 import { cn } from "@/lib/utils";
 import { useLanguage } from "./language-provider";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
 import { Label } from "./ui/label";
 
-function fmtDzd(val: number, currency = "DZD", locale: "ar" | "fr" | "en" = "ar") {
-  const numLocale = locale === "en" ? "en-US" : locale === "fr" ? "fr-FR" : "fr-DZ";
-  return `${new Intl.NumberFormat(numLocale, { maximumFractionDigits: 2 }).format(val)} ${currency}`;
+function getIntlNumberLocale(locale: AppLocale): string {
+  switch (locale) {
+    case "en":
+      return "en-US";
+    case "fr":
+      return "fr-FR";
+    case "tr":
+      return "tr-TR";
+    case "zh":
+      return "zh-CN";
+    default:
+      return "fr-DZ";
+  }
+}
+
+function fmtDzd(val: number, currency = "DZD", locale: AppLocale = "ar") {
+  return `${new Intl.NumberFormat(getIntlNumberLocale(locale), { maximumFractionDigits: 2 }).format(val)} ${currency}`;
 }
 
 function SummaryAmount({ val, currency = "DZD" }: { val: number; currency?: string }) {
   const { locale, t } = useLanguage();
-  const numLocale = locale === "en" ? "en-US" : locale === "fr" ? "fr-FR" : "fr-DZ";
-  const num = new Intl.NumberFormat(numLocale, { maximumFractionDigits: 2 }).format(val);
+  const num = new Intl.NumberFormat(getIntlNumberLocale(locale), {
+    maximumFractionDigits: 2,
+  }).format(val);
   const unit = currency === "DZD" ? t("currencyUnitDzd") : currency;
   return (
     <>
@@ -379,10 +394,8 @@ export function CustomerLedgersPanel({
                           {entry.invoiceNumber ? ` — ${entry.invoiceNumber}` : ""}
                         </p>
                         <p className="text-[10px] text-muted-foreground">
-                          {new Date(entry.createdAt).toLocaleString(
-                            locale === "en" ? "en-US" : "fr-FR",
-                          )}{" "}
-                          · {entry.recordedBy} · {entry.note}
+                          {new Date(entry.createdAt).toLocaleString(getIntlNumberLocale(locale))} ·{" "}
+                          {entry.recordedBy} · {entry.note}
                         </p>
                       </div>
                       <div className="text-end tabular-nums">
@@ -397,7 +410,8 @@ export function CustomerLedgersPanel({
                           {fmtDzd(Math.abs(entry.amount), entry.currency, locale)}
                         </p>
                         <p dir="ltr" className="text-[10px] text-muted-foreground">
-                          Solde: {fmtDzd(entry.balanceAfter, entry.currency, locale)}
+                          {t("currentBalanceLabel")}:{" "}
+                          {fmtDzd(entry.balanceAfter, entry.currency, locale)}
                         </p>
                       </div>
                     </div>
@@ -422,7 +436,7 @@ export function StaffAccountsPanel({ token }: { token: string }) {
   const [loading, setLoading] = useState(true);
   const [username, setUsername] = useState("");
   const [displayName, setDisplayName] = useState("");
-  const [role, setRole] = useState<ShopStaffRole>("order_agent");
+  const [role, setRole] = useState<ManagedShopStaffRole>("shop_manager");
   const [password, setPassword] = useState("");
 
   const loadData = async () => {
@@ -516,10 +530,10 @@ export function StaffAccountsPanel({ token }: { token: string }) {
           <Label className="text-[11px]">{t("rolePermissionLabel")}</Label>
           <select
             value={role}
-            onChange={(e) => setRole(e.target.value as ShopStaffRole)}
+            onChange={(e) => setRole(e.target.value as ManagedShopStaffRole)}
             className="mt-1 h-9 w-full rounded-md border border-input bg-background px-2 text-xs"
           >
-            {SHOP_STAFF_ROLES.map((r) => (
+            {MANAGED_SHOP_STAFF_ROLES.map((r) => (
               <option key={r} value={r}>
                 {localizeStaffRole(r, locale)}
               </option>
@@ -583,48 +597,56 @@ export function StaffAccountsPanel({ token }: { token: string }) {
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
-                <select
-                  value={member.role}
-                  onChange={(e) =>
-                    updateMutation.mutate({
-                      data: {
-                        token,
-                        update: { id: member.id, role: e.target.value as ShopStaffRole },
-                      },
-                    })
-                  }
-                  className="h-8 rounded-full border border-input bg-background px-3 text-[11px]"
-                >
-                  {SHOP_STAFF_ROLES.map((r) => (
-                    <option key={r} value={r}>
-                      {localizeStaffRole(r, locale)}
-                    </option>
-                  ))}
-                </select>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  disabled={updateMutation.isPending}
-                  onClick={() =>
-                    updateMutation.mutate({
-                      data: { token, update: { id: member.id, isActive: !member.isActive } },
-                    })
-                  }
-                  className={cn(
-                    "h-8 rounded-full text-[11px]",
-                    member.isActive
-                      ? "border-destructive/40 text-destructive"
-                      : "border-success/40 text-success",
-                  )}
-                >
-                  {member.isActive ? (
-                    <UserX className="size-3.5" />
-                  ) : (
-                    <UserCheck className="size-3.5" />
-                  )}
-                  {member.isActive ? t("disableBtn") : t("enableBtn")}
-                </Button>
+                {member.role === "shop_owner" ? (
+                  <span className="rounded-full border border-gold/45 bg-gold/10 px-3 py-1 text-[11px] font-bold text-ink">
+                    {localizeStaffRole(member.role, locale)}
+                  </span>
+                ) : (
+                  <>
+                    <select
+                      value={member.role}
+                      onChange={(e) =>
+                        updateMutation.mutate({
+                          data: {
+                            token,
+                            update: { id: member.id, role: e.target.value as ManagedShopStaffRole },
+                          },
+                        })
+                      }
+                      className="h-8 rounded-full border border-input bg-background px-3 text-[11px]"
+                    >
+                      {MANAGED_SHOP_STAFF_ROLES.map((r) => (
+                        <option key={r} value={r}>
+                          {localizeStaffRole(r, locale)}
+                        </option>
+                      ))}
+                    </select>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={updateMutation.isPending}
+                      onClick={() =>
+                        updateMutation.mutate({
+                          data: { token, update: { id: member.id, isActive: !member.isActive } },
+                        })
+                      }
+                      className={cn(
+                        "h-8 rounded-full text-[11px]",
+                        member.isActive
+                          ? "border-destructive/40 text-destructive"
+                          : "border-success/40 text-success",
+                      )}
+                    >
+                      {member.isActive ? (
+                        <UserX className="size-3.5" />
+                      ) : (
+                        <UserCheck className="size-3.5" />
+                      )}
+                      {member.isActive ? t("disableBtn") : t("enableBtn")}
+                    </Button>
+                  </>
+                )}
               </div>
             </div>
           ))}
@@ -755,7 +777,7 @@ export function ShopReferralCard({ token }: { token: string }) {
   if (!status) return null;
 
   const slots = [0, 1, 2].map((index) => status.invitedShops[index] ?? null);
-  const numLocale = locale === "en" ? "en-US" : locale === "fr" ? "fr-FR" : "fr-DZ";
+  const numLocale = getIntlNumberLocale(locale);
 
   const copyReferral = () => {
     void navigator.clipboard?.writeText(status.referralCode).then(

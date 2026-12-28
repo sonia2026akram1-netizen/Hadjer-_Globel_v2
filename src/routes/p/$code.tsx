@@ -149,7 +149,7 @@ function ProductLandingPage() {
   const unitPrice = getProductCurrencyPrice(product, unitPriceDzd, marketCurrency);
   const estTotal = Number((unitPrice * quantity).toFixed(2));
   const communes = marketCountry === "DZ" ? getCommunesForWilaya(wilaya) : [];
-  const phoneCheck = phone.trim() ? validatePhoneForCountry(phone, marketCountry) : null;
+  const phoneCheck = phone.trim() ? validatePhoneForCountry(phone, marketCountry, locale) : null;
   const outOfStock = product.status === "out_of_stock";
 
   const scrollToForm = () => {
@@ -290,7 +290,7 @@ function ProductLandingPage() {
                 >
                   <img
                     src={img}
-                    alt={`${product.name} ${idx + 1}`}
+                    alt={`${translated.name} ${idx + 1}`}
                     referrerPolicy="no-referrer"
                     className="size-full object-cover"
                   />

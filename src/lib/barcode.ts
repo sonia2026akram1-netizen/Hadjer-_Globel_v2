@@ -272,6 +272,14 @@ function roundRectPath(
   ctx.closePath();
 }
 
+const LABEL_FOOTER_BY_LOCALE: Record<string, string> = {
+  ar: "هاجر مول العالمي · امسح بالكاسة السريعة POS",
+  fr: "Hadjer Global Mall · Scanner avec caisse POS",
+  en: "Hadjer Global Mall · Scan with Quick POS",
+  tr: "Hadjer Global Mall · Hızlı POS ile tara",
+  zh: "Hadjer Global Mall · 使用快捷 POS 扫码",
+};
+
 /**
  * Draws a crisp, high-resolution printable barcode/QR label card as PNG data URL.
  */
@@ -281,14 +289,20 @@ export async function renderBarcodeLabelPng(params: {
   priceText: string;
   code: string;
   qrDataUrl?: string;
+  locale?: "ar" | "fr" | "en" | "tr" | "zh";
 }): Promise<string> {
+  const locale = params.locale ?? "ar";
+  const dir = locale === "ar" ? "rtl" : "ltr";
+  const fontStack =
+    '"Noto Sans", "Noto Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, -apple-system, sans-serif';
   const width = 640;
   const height = 520;
   const canvas = document.createElement("canvas");
   canvas.width = width;
   canvas.height = height;
   const ctx = canvas.getContext("2d");
-  if (!ctx) throw new Error("تعذر إنشاء صورة الملصق");
+  if (!ctx)
+    throw new Error(locale === "ar" ? "تعذر إنشاء صورة الملصق" : "Could not generate label image");
 
   // White background for clean thermal/sticker printing
   ctx.fillStyle = "#ffffff";
@@ -305,16 +319,16 @@ export async function renderBarcodeLabelPng(params: {
   ctx.fillStyle = "#18140f";
   ctx.fill();
 
-  ctx.direction = "rtl";
+  ctx.direction = dir;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   ctx.fillStyle = "#f2dfb8";
-  ctx.font = "bold 26px system-ui, -apple-system, sans-serif";
+  ctx.font = `bold 26px ${fontStack}`;
   ctx.fillText(params.shopName.slice(0, 32), width / 2, 58);
 
   // Product name
   ctx.fillStyle = "#18140f";
-  ctx.font = "bold 30px system-ui, -apple-system, sans-serif";
+  ctx.font = `bold 30px ${fontStack}`;
   ctx.fillText(params.productName.slice(0, 30), width / 2, 132);
 
   // Price pill
@@ -325,7 +339,7 @@ export async function renderBarcodeLabelPng(params: {
   ctx.strokeStyle = "#c6a15b";
   ctx.stroke();
   ctx.fillStyle = "#18140f";
-  ctx.font = "900 30px system-ui, -apple-system, sans-serif";
+  ctx.font = `900 30px ${fontStack}`;
   ctx.fillText(params.priceText, width / 2, 191);
 
   // Scannable QR code on the right side
@@ -368,10 +382,14 @@ export async function renderBarcodeLabelPng(params: {
   ctx.fillText(params.code.toUpperCase(), areaX + areaW / 2, barcodeTop + barcodeHeight + 34);
 
   // Footer caption
-  ctx.direction = "rtl";
+  ctx.direction = dir;
   ctx.fillStyle = "#8a7a60";
-  ctx.font = "bold 16px system-ui, -apple-system, sans-serif";
-  ctx.fillText("هاجر مول العالمي · امسح بالكاسة السريعة POS", width / 2, height - 38);
+  ctx.font = `bold 16px ${fontStack}`;
+  ctx.fillText(
+    LABEL_FOOTER_BY_LOCALE[locale] ?? LABEL_FOOTER_BY_LOCALE.ar!,
+    width / 2,
+    height - 38,
+  );
 
   return canvas.toDataURL("image/png");
 }

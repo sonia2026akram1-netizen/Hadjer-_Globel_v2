@@ -16,7 +16,15 @@ export function Highlights({
   return (
     <section
       aria-label={
-        locale === "fr" ? "Filtres rapides" : locale === "en" ? "Quick filters" : "تصفية سريعة"
+        locale === "fr"
+          ? "Filtres rapides"
+          : locale === "en"
+            ? "Quick filters"
+            : locale === "tr"
+              ? "Hızlı filtreler"
+              : locale === "zh"
+                ? "快捷筛选"
+                : "تصفية سريعة"
       }
       className="border-b bg-card"
     >

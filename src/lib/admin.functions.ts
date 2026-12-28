@@ -50,10 +50,37 @@ import {
 
 const tokenSchema = z.string().trim().min(16).max(256);
 
+function sanitizeCashRegisterForRole(
+  summary: ReturnType<typeof getDailyCashRegisterSummary>,
+  canViewProfitAndCost: boolean,
+) {
+  if (canViewProfitAndCost) {
+    return {
+      ...summary,
+      canViewProfitAndCost: true as const,
+    };
+  }
+  return {
+    ...summary,
+    canViewProfitAndCost: false as const,
+    totalCostDzd: null as number | null,
+    netProfitDzd: null as number | null,
+    entries: summary.entries.map((entry) => ({
+      ...entry,
+      costDzd: null as number | null,
+      profitDzd: null as number | null,
+    })),
+  };
+}
+
 export const listAdminProducts = createServerFn({ method: "POST" })
   .inputValidator((data) => z.object({ token: tokenSchema }).parse(data))
   .handler(async ({ data }) => {
-    const { shopId } = assertShopSession(data.token, ["shop_manager", "order_agent"]);
+    const { shopId } = await assertShopSession(data.token, [
+      "shop_owner",
+      "shop_manager",
+      "order_agent",
+    ]);
     return fetchAdminProducts(shopId);
   });
 
@@ -62,7 +89,7 @@ export const upsertAdminProduct = createServerFn({ method: "POST" })
     z.object({ token: tokenSchema, product: productInputSchema }).parse(data),
   )
   .handler(async ({ data }) => {
-    const { shopId } = assertShopSession(data.token, ["shop_manager"]);
+    const { session, shopId } = await assertShopSession(data.token, ["shop_owner", "shop_manager"]);
     const saved = await saveAdminProduct(data.product, shopId);
     if (typeof data.product.weight_kg === "number" && Number.isFinite(data.product.weight_kg)) {
       const code = saved.code.toUpperCase();
@@ -82,6 +109,7 @@ export const upsertAdminProduct = createServerFn({ method: "POST" })
       });
     }
     if (
+      session.role === "shop_owner" &&
       typeof data.product.purchase_cost_dzd === "number" &&
       Number.isFinite(data.product.purchase_cost_dzd)
     ) {
@@ -105,7 +133,7 @@ export const setAdminProductVisibility = createServerFn({ method: "POST" })
     z.object({ token: tokenSchema, id: z.uuid(), is_active: z.boolean() }).parse(data),
   )
   .handler(async ({ data }) => {
-    const { shopId } = assertShopSession(data.token, ["shop_manager"]);
+    const { shopId } = await assertShopSession(data.token, ["shop_owner", "shop_manager"]);
     return changeProductVisibility(data.id, data.is_active, shopId);
   });
 
@@ -126,14 +154,18 @@ export const uploadAdminProductImage = createServerFn({ method: "POST" })
       .parse({ token: data.get("token"), file: data.get("file") });
   })
   .handler(async ({ data }) => {
-    assertShopSession(data.token, ["shop_manager"]);
+    await assertShopSession(data.token, ["shop_owner", "shop_manager"]);
     return uploadAdminImage(data.file);
   });
 
 export const getAdminShippingData = createServerFn({ method: "POST" })
   .inputValidator((data) => z.object({ token: tokenSchema }).parse(data))
   .handler(async ({ data }) => {
-    const { shopId } = assertShopSession(data.token, ["shop_manager", "order_agent"]);
+    const { shopId } = await assertShopSession(data.token, [
+      "shop_owner",
+      "shop_manager",
+      "order_agent",
+    ]);
     const snapshot = getShippingConfigSnapshot();
     const filteredMeta: typeof snapshot.productMeta = {};
     for (const [code, meta] of Object.entries(snapshot.productMeta)) {
@@ -154,7 +186,7 @@ export const saveAdminShippingRoute = createServerFn({ method: "POST" })
     z.object({ token: tokenSchema, route: shippingRouteConfigSchema }).parse(data),
   )
   .handler(async ({ data }) => {
-    assertShopSession(data.token, ["shop_manager"]);
+    await assertShopSession(data.token, ["shop_owner", "shop_manager"]);
     return upsertShippingRoute(data.route);
   });
 
@@ -163,7 +195,7 @@ export const saveAdminProductShipping = createServerFn({ method: "POST" })
     z.object({ token: tokenSchema, meta: productShippingMetaSchema }).parse(data),
   )
   .handler(async ({ data }) => {
-    const { shopId } = assertShopSession(data.token, ["shop_manager"]);
+    const { shopId } = await assertShopSession(data.token, ["shop_owner", "shop_manager"]);
     const ownerShopId = resolveProductOwnerShopId(data.meta.code);
     if (ownerShopId && ownerShopId !== shopId) {
       throw new Error("لا يمكنك تعديل إعدادات شحن منتج تابع لمحل آخر");
@@ -176,7 +208,11 @@ export const updateAdminShipmentTracking = createServerFn({ method: "POST" })
     z.object({ token: tokenSchema, tracking: updateTrackingInputSchema }).parse(data),
   )
   .handler(async ({ data }) => {
-    const { shopId } = assertShopSession(data.token, ["shop_manager", "order_agent"]);
+    const { shopId } = await assertShopSession(data.token, [
+      "shop_owner",
+      "shop_manager",
+      "order_agent",
+    ]);
     const existing = listTrackingRecords(shopId).find(
       (r) => r.order_number.toUpperCase() === data.tracking.order_number.toUpperCase(),
     );
@@ -208,7 +244,11 @@ export const publishOrderToSharedTransport = createServerFn({ method: "POST" })
       .parse(data),
   )
   .handler(async ({ data }) => {
-    const { shopId } = assertShopSession(data.token, ["shop_manager", "order_agent"]);
+    const { shopId } = await assertShopSession(data.token, [
+      "shop_owner",
+      "shop_manager",
+      "order_agent",
+    ]);
     const normalized = data.order_number.toUpperCase();
     const existing = listTrackingRecords(shopId).find((row) => row.order_number === normalized);
     if (!existing) {
@@ -244,10 +284,60 @@ export const publishOrderToSharedTransport = createServerFn({ method: "POST" })
 export const getAdminOperationsData = createServerFn({ method: "POST" })
   .inputValidator((data) => z.object({ token: tokenSchema }).parse(data))
   .handler(async ({ data }) => {
-    const { shopId } = assertShopSession(data.token, ["shop_manager"]);
+    const { session, shopId } = await assertShopSession(data.token, ["shop_owner", "shop_manager"]);
+    const canViewProfitAndCost = session.role === "shop_owner";
     const products = await fetchAdminProducts(shopId);
+    const rawReport = buildAnalyticsReport(products, shopId);
+
+    const report = canViewProfitAndCost
+      ? {
+          ...rawReport,
+          summary: {
+            ...rawReport.summary,
+            totalCostDzd: rawReport.summary.totalCostDzd as number | null,
+            totalProfitDzd: rawReport.summary.totalProfitDzd as number | null,
+          },
+          salesByCategoryAndCurrency: rawReport.salesByCategoryAndCurrency.map((row) => ({
+            ...row,
+            estimatedCostDzd: row.estimatedCostDzd as number | null,
+            estimatedProfitDzd: row.estimatedProfitDzd as number | null,
+          })),
+          stockByCategory: rawReport.stockByCategory.map((row) => ({
+            ...row,
+            inventoryCostValueDzd: row.inventoryCostValueDzd as number | null,
+          })),
+          inventoryRows: rawReport.inventoryRows.map((row) => ({
+            ...row,
+            purchaseCostDzd: row.purchaseCostDzd as number | null,
+            marginPerPieceDzd: row.marginPerPieceDzd as number | null,
+          })),
+        }
+      : {
+          ...rawReport,
+          summary: {
+            ...rawReport.summary,
+            totalCostDzd: null,
+            totalProfitDzd: null,
+          },
+          salesByCategoryAndCurrency: rawReport.salesByCategoryAndCurrency.map((row) => ({
+            ...row,
+            estimatedCostDzd: null,
+            estimatedProfitDzd: null,
+          })),
+          stockByCategory: rawReport.stockByCategory.map((row) => ({
+            ...row,
+            inventoryCostValueDzd: null,
+          })),
+          inventoryRows: rawReport.inventoryRows.map((row) => ({
+            ...row,
+            purchaseCostDzd: null,
+            marginPerPieceDzd: null,
+          })),
+        };
+
     return {
-      report: buildAnalyticsReport(products, shopId),
+      canViewProfitAndCost,
+      report,
       orders: listTrackingRecords(shopId),
       blockedPhones: listBlockedPhones(shopId),
       abandonedCarts: listAbandonedCarts(shopId),
@@ -260,35 +350,77 @@ export const saveAdminInventoryItem = createServerFn({ method: "POST" })
     z.object({ token: tokenSchema, item: inventoryUpdateSchema }).parse(data),
   )
   .handler(async ({ data }) => {
-    const { shopId } = assertShopSession(data.token, ["shop_manager"]);
+    const { session, shopId } = await assertShopSession(data.token, ["shop_owner", "shop_manager"]);
     const ownerShopId = resolveProductOwnerShopId(data.item.code);
     if (ownerShopId && ownerShopId !== shopId) {
       throw new Error("لا يمكنك تعديل مخزون منتج تابع لمحل آخر");
     }
     const products = await fetchAdminProducts(shopId);
-    return saveInventoryRecord(data.item, products);
+    const canEditCost = session.role === "shop_owner";
+    let effectiveCost = data.item.purchaseCostDzd;
+    if (!canEditCost) {
+      const lookup = getProductInventoryLookup(products);
+      const existing = lookup[data.item.code.toUpperCase()];
+      effectiveCost = existing?.purchaseCostDzd ?? 0;
+    }
+    const saved = saveInventoryRecord(
+      {
+        code: data.item.code,
+        stockQty: data.item.stockQty,
+        purchaseCostDzd: effectiveCost,
+      },
+      products,
+    );
+    return {
+      ...saved,
+      purchaseCostDzd: canEditCost ? saved.purchaseCostDzd : null,
+    };
   });
 
 export const getAdminProductCostMap = createServerFn({ method: "POST" })
   .inputValidator((data) => z.object({ token: tokenSchema }).parse(data))
   .handler(async ({ data }) => {
-    const { shopId } = assertShopSession(data.token, ["shop_manager", "order_agent"]);
+    const { session, shopId } = await assertShopSession(data.token, [
+      "shop_owner",
+      "shop_manager",
+      "order_agent",
+    ]);
     const products = await fetchAdminProducts(shopId);
-    return getProductInventoryLookup(products);
+    const rawLookup = getProductInventoryLookup(products);
+    const canViewProfitAndCost = session.role === "shop_owner";
+    const result: Record<string, { stockQty: number; purchaseCostDzd: number | null }> = {};
+    for (const [code, entry] of Object.entries(rawLookup)) {
+      result[code] = {
+        stockQty: entry.stockQty,
+        purchaseCostDzd: canViewProfitAndCost ? entry.purchaseCostDzd : null,
+      };
+    }
+    return result;
   });
 
 export const getDailyCashRegister = createServerFn({ method: "POST" })
   .inputValidator((data) => z.object({ token: tokenSchema }).parse(data))
   .handler(async ({ data }) => {
-    const { shopId } = assertShopSession(data.token, ["shop_manager", "order_agent", "accountant"]);
-    return getDailyCashRegisterSummary(shopId);
+    const { session, shopId } = await assertShopSession(data.token, [
+      "shop_owner",
+      "shop_manager",
+      "order_agent",
+      "accountant",
+    ]);
+    return sanitizeCashRegisterForRole(
+      getDailyCashRegisterSummary(shopId),
+      session.role === "shop_owner",
+    );
   });
 
 export const closeDailyCashRegister = createServerFn({ method: "POST" })
   .inputValidator((data) => z.object({ token: tokenSchema }).parse(data))
   .handler(async ({ data }) => {
-    const { shopId } = assertShopSession(data.token, ["shop_manager"]);
-    return resetDailyCashRegister(shopId);
+    const { session, shopId } = await assertShopSession(data.token, ["shop_owner", "shop_manager"]);
+    return sanitizeCashRegisterForRole(
+      resetDailyCashRegister(shopId),
+      session.role === "shop_owner",
+    );
   });
 
 export const blockAdminPhone = createServerFn({ method: "POST" })
@@ -296,7 +428,11 @@ export const blockAdminPhone = createServerFn({ method: "POST" })
     z.object({ token: tokenSchema, entry: blockPhoneInputSchema }).parse(data),
   )
   .handler(async ({ data }) => {
-    const { shopId } = assertShopSession(data.token, ["shop_manager", "order_agent"]);
+    const { shopId } = await assertShopSession(data.token, [
+      "shop_owner",
+      "shop_manager",
+      "order_agent",
+    ]);
     return blockPhone(data.entry, shopId);
   });
 
@@ -310,7 +446,7 @@ export const unblockAdminPhone = createServerFn({ method: "POST" })
       .parse(data),
   )
   .handler(async ({ data }) => {
-    const { shopId } = assertShopSession(data.token, ["shop_manager"]);
+    const { shopId } = await assertShopSession(data.token, ["shop_owner", "shop_manager"]);
     return unblockPhone(data.phoneKey, "DZ", shopId);
   });
 
@@ -319,7 +455,7 @@ export const removeAdminAbandonedCart = createServerFn({ method: "POST" })
     z.object({ token: tokenSchema, id: z.string().trim().min(2).max(80) }).parse(data),
   )
   .handler(async ({ data }) => {
-    const { shopId } = assertShopSession(data.token, ["shop_manager"]);
+    const { shopId } = await assertShopSession(data.token, ["shop_owner", "shop_manager"]);
     return deleteAbandonedCart(data.id, shopId);
   });
 
@@ -328,6 +464,6 @@ export const saveAdminPixels = createServerFn({ method: "POST" })
     z.object({ token: tokenSchema, pixels: pixelSettingsSchema }).parse(data),
   )
   .handler(async ({ data }) => {
-    const { shopId } = assertShopSession(data.token, ["shop_manager"]);
+    const { shopId } = await assertShopSession(data.token, ["shop_owner", "shop_manager"]);
     return savePixelSettings(data.pixels, shopId);
   });

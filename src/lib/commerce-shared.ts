@@ -2,14 +2,29 @@ import type { OrderSource } from "./attribution";
 import type { MallPavilionKey } from "./mall";
 import type { ShipmentStatus } from "./shipping";
 
-export const STAFF_ROLES = ["mall_owner", "shop_manager", "order_agent", "accountant"] as const;
+export const STAFF_ROLES = [
+  "mall_owner",
+  "shop_owner",
+  "shop_manager",
+  "order_agent",
+  "accountant",
+] as const;
 export type StaffRole = (typeof STAFF_ROLES)[number];
 
-export const SHOP_STAFF_ROLES = ["shop_manager", "order_agent", "accountant"] as const;
+export const SHOP_STAFF_ROLES = [
+  "shop_owner",
+  "shop_manager",
+  "order_agent",
+  "accountant",
+] as const;
 export type ShopStaffRole = (typeof SHOP_STAFF_ROLES)[number];
+
+export const MANAGED_SHOP_STAFF_ROLES = ["shop_manager", "order_agent", "accountant"] as const;
+export type ManagedShopStaffRole = (typeof MANAGED_SHOP_STAFF_ROLES)[number];
 
 export const STAFF_ROLE_LABELS: Record<StaffRole, string> = {
   mall_owner: "صاحب المول",
+  shop_owner: "صاحب المحل",
   shop_manager: "مدير المحل",
   order_agent: "موظف طلبيات",
   accountant: "محاسب (الديون والمقبوضات)",

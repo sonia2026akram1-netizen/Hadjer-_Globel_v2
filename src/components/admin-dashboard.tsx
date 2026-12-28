@@ -42,7 +42,14 @@ import {
   saveStoredShopLogo,
   subscribeShopLogo,
 } from "@/lib/shop-logo";
-import { localizeCategory, localizeStaffRole, localizeStatus } from "@/lib/translations";
+import { formatMarketPrice } from "@/lib/pricing";
+import {
+  localizeCategory,
+  localizeProductName,
+  localizeStaffRole,
+  localizeStatus,
+  type AppLocale,
+} from "@/lib/translations";
 import { cn } from "@/lib/utils";
 import { AdminChatInbox } from "./admin-chat-inbox";
 import {
@@ -80,6 +87,77 @@ type AdminTab =
   | "pixels"
   | "staff";
 
+const ADMIN_UI_COPY: Record<
+  AppLocale,
+  {
+    logoSaved: string;
+    logoFailed: string;
+    tabMessages: string;
+    logoBtnTitle: string;
+    changeLogo: string;
+    uploadLogo: string;
+    quickPosBtn: string;
+    promoPostBtn: string;
+    printLabelBtn: string;
+  }
+> = {
+  ar: {
+    logoSaved: "تم حفظ شعار المحل بنجاح",
+    logoFailed: "تعذر حفظ شعار المحل",
+    tabMessages: "💬 رسائل الزبائن",
+    logoBtnTitle: "رفع أو تغيير شعار المحل (Logo)",
+    changeLogo: "تغيير الشعار",
+    uploadLogo: "رفع شعار المحل",
+    quickPosBtn: "📷 الكاسة السريعة (بيع بالكود بار)",
+    promoPostBtn: "📢 إنشاء منشور إشهاري",
+    printLabelBtn: "🏷️ طباعة ملصق الكود",
+  },
+  fr: {
+    logoSaved: "Logo de la boutique enregistré",
+    logoFailed: "Impossible d'enregistrer le logo",
+    tabMessages: "💬 Messages clients",
+    logoBtnTitle: "Téléverser ou changer le logo",
+    changeLogo: "Changer le logo",
+    uploadLogo: "Ajouter un logo",
+    quickPosBtn: "📷 Caisse rapide (Code-barres)",
+    promoPostBtn: "📢 Créer une affiche",
+    printLabelBtn: "🏷️ Étiquette code",
+  },
+  en: {
+    logoSaved: "Shop logo saved",
+    logoFailed: "Could not save shop logo",
+    tabMessages: "💬 Customer Messages",
+    logoBtnTitle: "Upload or change shop logo",
+    changeLogo: "Change Logo",
+    uploadLogo: "Upload Shop Logo",
+    quickPosBtn: "📷 Quick Barcode POS",
+    promoPostBtn: "📢 Promo Poster",
+    printLabelBtn: "🏷️ Print Label",
+  },
+  tr: {
+    logoSaved: "Mağaza logosu kaydedildi",
+    logoFailed: "Mağaza logosu kaydedilemedi",
+    tabMessages: "💬 Müşteri Mesajları",
+    logoBtnTitle: "Mağaza logosunu yükle veya değiştir",
+    changeLogo: "Logoyu Değiştir",
+    uploadLogo: "Mağaza Logosu Yükle",
+    quickPosBtn: "📷 Hızlı Barkod Kasa",
+    promoPostBtn: "📢 Tanıtım Afişi",
+    printLabelBtn: "🏷️ Kod Etiketi Yazdır",
+  },
+  zh: {
+    logoSaved: "店铺标志已保存",
+    logoFailed: "无法保存店铺标志",
+    tabMessages: "💬 顾客消息",
+    logoBtnTitle: "上传或更换店铺标志 (Logo)",
+    changeLogo: "更换标志",
+    uploadLogo: "上传店铺标志",
+    quickPosBtn: "📷 扫码快速收银 (POS)",
+    promoPostBtn: "📢 生成推广海报",
+    printLabelBtn: "🏷️ 打印条码标签",
+  },
+};
+
 export function AdminDashboard({
   initialProducts,
   session,
@@ -90,14 +168,18 @@ export function AdminDashboard({
   onLogout: () => void;
 }) {
   const { locale, dir, t } = useLanguage();
-  const isShopManager = session.role === "shop_manager";
+  const ui = ADMIN_UI_COPY[locale];
+  const isShopOwner = session.role === "shop_owner";
+  const canManageOperations = session.role === "shop_owner" || session.role === "shop_manager";
+  const canManageStaff = isShopOwner;
+  const canViewProfitAndCost = isShopOwner;
   const isAccountant = session.role === "accountant";
-  const canSeeFinance = isShopManager || isAccountant;
-  const canSeeOrders = isShopManager || session.role === "order_agent";
+  const canSeeFinance = canManageOperations || isAccountant;
+  const canSeeOrders = canManageOperations || session.role === "order_agent";
 
   const [products, setProducts] = useState(initialProducts);
   const [activeTab, setActiveTab] = useState<AdminTab>(
-    isAccountant ? "customers" : canSeeOrders && !isShopManager ? "orders" : "products",
+    isAccountant ? "customers" : canSeeOrders && !canManageOperations ? "orders" : "products",
   );
   const [summaryRefresh, setSummaryRefresh] = useState(0);
   const [formOpen, setFormOpen] = useState(false);
@@ -129,9 +211,9 @@ export function AdminDashboard({
       const dataUrl = await processLogoFileToDataUrl(file, 256);
       saveStoredShopLogo(logoStorageKey, dataUrl);
       setShopLogoUrl(dataUrl);
-      toast.success("تم حفظ شعار المحل بنجاح");
+      toast.success(ui.logoSaved);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "تعذر حفظ شعار المحل");
+      toast.error(err instanceof Error ? err.message : ui.logoFailed);
     }
   };
   const queryClient = useQueryClient();
@@ -186,21 +268,21 @@ export function AdminDashboard({
     visible: boolean;
     badge?: number;
   }> = [
-    { id: "products", label: t("tabProducts"), icon: Package, visible: isShopManager },
+    { id: "products", label: t("tabProducts"), icon: Package, visible: canManageOperations },
     { id: "orders", label: t("tabOrders"), icon: Receipt, visible: canSeeOrders || isAccountant },
     {
       id: "messages",
-      label: "💬 رسائل الزبائن",
+      label: ui.tabMessages,
       icon: MessageCircle,
       visible: canSeeOrders,
       badge: unreadMessagesCount,
     },
     { id: "customers", label: t("tabCustomers"), icon: Users, visible: canSeeFinance },
-    { id: "shipping", label: t("tabShipping"), icon: Globe, visible: isShopManager },
-    { id: "reports", label: t("tabReports"), icon: BarChart3, visible: isShopManager },
-    { id: "security", label: t("tabSecurity"), icon: ShieldBan, visible: isShopManager },
-    { id: "pixels", label: t("tabPixels"), icon: TrendingUp, visible: isShopManager },
-    { id: "staff", label: t("tabStaff"), icon: UsersRound, visible: isShopManager },
+    { id: "shipping", label: t("tabShipping"), icon: Globe, visible: canManageOperations },
+    { id: "reports", label: t("tabReports"), icon: BarChart3, visible: canManageOperations },
+    { id: "security", label: t("tabSecurity"), icon: ShieldBan, visible: canManageOperations },
+    { id: "pixels", label: t("tabPixels"), icon: TrendingUp, visible: canManageOperations },
+    { id: "staff", label: t("tabStaff"), icon: UsersRound, visible: canManageStaff },
   ];
   const primaryTabs = tabs.filter(
     (tab) => tab.visible && tab.id !== "pixels" && tab.id !== "staff",
@@ -256,17 +338,18 @@ export function AdminDashboard({
             token={session.token}
             shopId={session.shopId}
             refreshKey={summaryRefresh}
-            canReset={isShopManager}
+            canReset={canManageOperations}
+            canViewProfitAndCost={canViewProfitAndCost}
           />
         )}
 
         <div className="no-print flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
           <div className="flex min-w-0 items-center gap-3.5">
-            {isShopManager && (
+            {canManageOperations && (
               <button
                 type="button"
                 onClick={() => logoInputRef.current?.click()}
-                title="رفع أو تغيير شعار المحل (Logo)"
+                title={ui.logoBtnTitle}
                 className="group relative grid size-14 shrink-0 place-items-center overflow-hidden rounded-full border-2 border-gold bg-ink text-xl font-extrabold text-champagne shadow-md transition hover:scale-105"
               >
                 {shopLogoUrl ? (
@@ -290,14 +373,14 @@ export function AdminDashboard({
               <div className="mt-0.5 flex flex-wrap items-center gap-2">
                 <h1 className="text-xl font-extrabold sm:text-2xl">{resolvedShopTitle}</h1>
                 {shopVerified && <VerifiedMerchantBadge />}
-                {isShopManager && (
+                {canManageOperations && (
                   <button
                     type="button"
                     onClick={() => logoInputRef.current?.click()}
                     className="inline-flex items-center gap-1 rounded-full border border-gold/50 bg-champagne/25 px-2.5 py-0.5 text-[10px] font-bold text-ink transition hover:bg-champagne/45"
                   >
                     <ImagePlus className="size-3 text-gold" />
-                    {shopLogoUrl ? "تغيير الشعار" : "رفع شعار المحل"}
+                    {shopLogoUrl ? ui.changeLogo : ui.uploadLogo}
                   </button>
                 )}
               </div>
@@ -305,7 +388,7 @@ export function AdminDashboard({
                 {t("shopDashboardSubtitle")}
               </p>
             </div>
-            {isShopManager && (
+            {canManageOperations && (
               <input
                 ref={logoInputRef}
                 type="file"
@@ -329,7 +412,7 @@ export function AdminDashboard({
                   onClick={() => setQuickPosOpen(true)}
                   className="h-11 flex-1 rounded-full border-2 border-gold bg-ink px-5 text-sm font-extrabold text-champagne shadow-md transition-transform hover:bg-ink/90 active:scale-[0.99] sm:flex-none"
                 >
-                  <ScanLine className="size-4 text-gold" /> 📷 الكاسة السريعة (بيع بالكود بار)
+                  <ScanLine className="size-4 text-gold" /> {ui.quickPosBtn}
                 </Button>
                 <Button
                   type="button"
@@ -341,7 +424,7 @@ export function AdminDashboard({
                 </Button>
               </>
             )}
-            {isShopManager && activeTab === "products" && (
+            {canManageOperations && activeTab === "products" && (
               <Button
                 size="lg"
                 className="h-11 flex-1 rounded-full border border-ink bg-ink px-6 text-sm font-bold text-champagne shadow-md transition-transform hover:bg-ink/90 active:scale-[0.99] sm:flex-none"
@@ -356,7 +439,7 @@ export function AdminDashboard({
           </div>
         </div>
 
-        {isShopManager && (
+        {canManageOperations && (
           <MerchantVerificationCard
             shopId={session.shopId ?? "dar-hadjer-dz"}
             defaultVerified={(session.shopId ?? "dar-hadjer-dz") === "dar-hadjer-dz"}
@@ -438,7 +521,7 @@ export function AdminDashboard({
           </div>
         )}
 
-        {activeTab === "products" && isShopManager && (
+        {activeTab === "products" && canManageOperations && (
           <>
             <div className="mt-7 grid grid-cols-3 gap-3">
               <div className="rounded-2xl border bg-card p-4 sm:p-5">
@@ -503,13 +586,15 @@ export function AdminDashboard({
                           {product.is_active ? t("visibleStatus") : t("hiddenStatus")}
                         </span>
                       </div>
-                      <h2 className="mt-2 truncate text-sm font-semibold">{product.name}</h2>
+                      <h2 className="mt-2 truncate text-sm font-semibold">
+                        {localizeProductName(product, locale)}
+                      </h2>
                       <p className="mt-1 text-[10px] text-muted-foreground">
                         {localizeCategory(product.category, locale)} ·{" "}
                         {localizeStatus(product.status, locale)}
                       </p>
                       <p className="mt-3 text-sm font-bold tabular-nums">
-                        {formatPrice(product.unit_price)}
+                        {formatMarketPrice(product.unit_price, "DZD", locale)}
                       </p>
                       <button
                         type="button"
@@ -527,7 +612,7 @@ export function AdminDashboard({
                       className="flex h-10 items-center justify-center gap-1.5 border-e border-gold/25 bg-ink px-2 text-[11px] font-bold text-champagne transition hover:bg-ink/90"
                     >
                       <Megaphone className="size-3.5 text-gold" />
-                      📢 إنشاء منشور إشهاري
+                      {ui.promoPostBtn}
                     </button>
                     <button
                       type="button"
@@ -536,7 +621,7 @@ export function AdminDashboard({
                       className="flex h-10 items-center justify-center gap-1.5 bg-champagne/25 px-2 text-[11px] font-bold text-ink transition hover:bg-champagne/45"
                     >
                       <Tag className="size-3.5 text-gold" />
-                      🏷️ طباعة ملصق الكود
+                      {ui.printLabelBtn}
                     </button>
                   </div>
                   <div className="grid grid-cols-2 border-t">
@@ -586,7 +671,7 @@ export function AdminDashboard({
               refreshKey={summaryRefresh}
               onOrderMutated={() => setSummaryRefresh((n) => n + 1)}
             />
-            {isShopManager && (
+            {canManageOperations && (
               <div className="mt-8 border-t pt-6">
                 <h3 className="flex items-center gap-2 text-sm font-bold text-muted-foreground">
                   <Truck className="size-4 text-gold" /> {t("advancedIntlShippingTools")}
@@ -612,31 +697,40 @@ export function AdminDashboard({
           />
         )}
 
-        {activeTab === "shipping" && isShopManager && (
+        {activeTab === "shipping" && canManageOperations && (
           <AdminShippingPanel mode="routes" products={products} token={session.token} />
         )}
 
-        {(activeTab === "reports" || activeTab === "security") && isShopManager && (
-          <AdminOperationsPanel mode={activeTab} token={session.token} />
+        {(activeTab === "reports" || activeTab === "security") && canManageOperations && (
+          <AdminOperationsPanel
+            mode={activeTab}
+            token={session.token}
+            canViewProfitAndCost={canViewProfitAndCost}
+          />
         )}
 
-        {activeTab === "pixels" && isShopManager && (
+        {activeTab === "pixels" && canManageOperations && (
           <>
             <GoogleSheetsSettingsCard token={session.token} />
-            <AdminOperationsPanel mode="pixels" token={session.token} />
+            <AdminOperationsPanel
+              mode="pixels"
+              token={session.token}
+              canViewProfitAndCost={canViewProfitAndCost}
+            />
           </>
         )}
 
-        {activeTab === "staff" && isShopManager && <StaffAccountsPanel token={session.token} />}
+        {activeTab === "staff" && canManageStaff && <StaffAccountsPanel token={session.token} />}
       </main>
 
-      {isShopManager && (
+      {canManageOperations && (
         <AdminProductForm
           open={formOpen}
           product={editing}
           nextCode={nextCode}
           nextOrder={nextOrder}
           token={session.token}
+          canViewProfitAndCost={canViewProfitAndCost}
           existingCodes={products.map((product) => product.code)}
           onOpenChange={setFormOpen}
           onSaved={async (saved) => {
@@ -674,6 +768,7 @@ export function AdminDashboard({
             token={session.token}
             products={products}
             shopName={session.shopName ?? undefined}
+            canViewProfitAndCost={canViewProfitAndCost}
             onSaleCompleted={({ products: updatedProducts }) => {
               setProducts(updatedProducts);
               setSummaryRefresh((n) => n + 1);

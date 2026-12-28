@@ -10,6 +10,8 @@ const BAR_LABELS = {
   ar: "الدولة والعملة:",
   fr: "Pays et devise :",
   en: "Country & currency:",
+  tr: "Ülke ve para birimi:",
+  zh: "国家与货币：",
 } as const;
 
 const HALF_TRACK_REPEAT_INDICES = [0, 1, 2] as const;

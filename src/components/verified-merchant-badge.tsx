@@ -17,7 +17,11 @@ export function VerifiedMerchantBadge({
       ? "Marchand vérifié ✓"
       : locale === "en"
         ? "Verified Merchant ✓"
-        : "تاجر موثق ✓";
+        : locale === "tr"
+          ? "Onaylı Satıcı ✓"
+          : locale === "zh"
+            ? "认证商家 ✓"
+            : "تاجر موثق ✓";
 
   return (
     <span

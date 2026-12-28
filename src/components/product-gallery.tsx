@@ -1,5 +1,18 @@
 import { useRef, useState } from "react";
+import type { AppLocale } from "@/lib/translations";
 import { cn } from "@/lib/utils";
+import { useLanguage } from "./language-provider";
+
+const GALLERY_COPY: Record<
+  AppLocale,
+  { viewDetails: string; photo: string; fabricDetails: string }
+> = {
+  ar: { viewDetails: "عرض تفاصيل", photo: "صورة", fabricDetails: "تفاصيل القماش" },
+  fr: { viewDetails: "Voir les détails", photo: "Photo", fabricDetails: "Détails du tissu" },
+  en: { viewDetails: "View details", photo: "Photo", fabricDetails: "Fabric details" },
+  tr: { viewDetails: "Detayları gör", photo: "Fotoğraf", fabricDetails: "Kumaş detayları" },
+  zh: { viewDetails: "查看详情", photo: "图片", fabricDetails: "面料细节" },
+};
 
 export function ProductGallery({
   images,
@@ -12,6 +25,8 @@ export function ProductGallery({
   detailed?: boolean;
   onImageClick?: () => void;
 }) {
+  const { locale } = useLanguage();
+  const copy = GALLERY_COPY[locale];
   const scrollRef = useRef<HTMLDivElement>(null);
   const [active, setActive] = useState(0);
   const [failed, setFailed] = useState<Record<string, boolean>>({});
@@ -45,15 +60,19 @@ export function ProductGallery({
             <button
               key={`${slide.src}-${index}`}
               type="button"
-              aria-label={onImageClick ? `عرض تفاصيل ${name}` : `${name} — صورة ${index + 1}`}
+              aria-label={
+                onImageClick
+                  ? `${copy.viewDetails} ${name}`
+                  : `${name} — ${copy.photo} ${index + 1}`
+              }
               onClick={onImageClick}
               tabIndex={onImageClick ? 0 : -1}
-              className="relative block w-full shrink-0 snap-center overflow-hidden text-right"
+              className="relative block w-full shrink-0 snap-center overflow-hidden text-start"
             >
               {!showFallback ? (
                 <img
                   src={slide.src}
-                  alt={`${name}${slide.zoom ? " — تفاصيل القماش" : ""}`}
+                  alt={`${name}${slide.zoom ? ` — ${copy.fabricDetails}` : ""}`}
                   width={576}
                   height={720}
                   loading="lazy"
@@ -75,7 +94,7 @@ export function ProductGallery({
               )}
               {slide.zoom && !showFallback && (
                 <span className="absolute bottom-3 left-3 rounded-full bg-black/50 px-3 py-1 text-[9px] text-white backdrop-blur-sm">
-                  تفاصيل القماش
+                  {copy.fabricDetails}
                 </span>
               )}
             </button>

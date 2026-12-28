@@ -53,7 +53,7 @@ export function ProductCard({
     marketCurrency === "DZD" && locale !== "ar"
       ? rawLocalePrice.replace(/\bDZD\b/, "DA")
       : rawLocalePrice;
-  const desktopPriceLabel = formatMarketPrice(displayPrice, marketCurrency);
+  const desktopPriceLabel = formatMarketPrice(displayPrice, marketCurrency, locale);
   const mobileMetaLabel = unavailable
     ? t("currentlyUnavailable")
     : stockQty <= 6

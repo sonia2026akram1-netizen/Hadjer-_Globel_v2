@@ -1,7 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import {
-  assertAdminPassword,
   claimInitialAdminPassword,
   fetchAdminProducts,
   getAdminAuthStatusSnapshot,
@@ -49,7 +48,7 @@ export const enterPreviewMallOwnerSession = createServerFn({ method: "POST" }).h
   if (!isPreviewAdminBypassEnabled()) {
     throw new Error("الدخول المباشر معطل في النسخة المنشورة، يرجى تسجيل الدخول بكلمة السر");
   }
-  commerceRepo.seedPreviewDemoData();
+  await commerceRepo.seedPreviewDemoData();
   const session = commerceRepo.createMallOwnerSession("صاحب المول (معاينة)");
   return { session, status: getAdminAuthStatusSnapshot() };
 });
@@ -63,6 +62,11 @@ export const setupInitialAdminPassword = createServerFn({ method: "POST" })
       .parse(data),
   )
   .handler(async ({ data }) => {
+    if (!isPreviewAdminBypassEnabled()) {
+      throw new Error(
+        "تعيين كلمة سر المدير من الواجهة معطل في النسخة المنشورة؛ يجب ضبطها في متغيرات البيئة (ADMIN_PANEL أو ADMIN_PANEL_PASSWORD).",
+      );
+    }
     claimInitialAdminPassword(data.password);
     const session = commerceRepo.createMallOwnerSession("صاحب المول");
     return { session, status: getAdminAuthStatusSnapshot() };
@@ -77,9 +81,8 @@ export const loginOwnerSession = createServerFn({ method: "POST" })
       .parse(data),
   )
   .handler(async ({ data }) => {
-    assertAdminPassword(data.password);
     // Strict separation: mall_owner receives NO products, NO orders, NO shop data.
-    const session = commerceRepo.createMallOwnerSession("صاحب المول");
+    const session = await commerceRepo.authenticateMallOwner(data.password);
     return { session };
   });
 
@@ -93,9 +96,12 @@ export const loginStaffAccount = createServerFn({ method: "POST" })
       .parse(data),
   )
   .handler(async ({ data }) => {
-    const session = commerceRepo.authenticateStaff(data.username, data.password);
+    const session = await commerceRepo.authenticateStaff(data.username, data.password);
     const products =
-      session.shopId && (session.role === "shop_manager" || session.role === "order_agent")
+      session.shopId &&
+      (session.role === "shop_owner" ||
+        session.role === "shop_manager" ||
+        session.role === "order_agent")
         ? await fetchAdminProducts(session.shopId)
         : [];
     return { session, products };
@@ -119,8 +125,8 @@ export { getPublicShopFlags } from "./public-store.functions";
 export const getMallOwnerOverview = createServerFn({ method: "POST" })
   .inputValidator((data) => z.object({ token: tokenSchema }).parse(data))
   .handler(async ({ data }) => {
-    assertMallOwnerSession(data.token);
-    return commerceRepo.getMallOwnerOverview();
+    await assertMallOwnerSession(data.token);
+    return await commerceRepo.getMallOwnerOverview();
   });
 
 export const createMallShop = createServerFn({ method: "POST" })
@@ -128,9 +134,9 @@ export const createMallShop = createServerFn({ method: "POST" })
     z.object({ token: tokenSchema, shop: createShopWithManagerSchema }).parse(data),
   )
   .handler(async ({ data }) => {
-    assertMallOwnerSession(data.token);
-    const created = commerceRepo.createShopWithManager(data.shop);
-    return { shop: created, overview: commerceRepo.getMallOwnerOverview() };
+    await assertMallOwnerSession(data.token);
+    const created = await commerceRepo.createShopWithManager(data.shop);
+    return { shop: created, overview: await commerceRepo.getMallOwnerOverview() };
   });
 
 export const setMallShopActive = createServerFn({ method: "POST" })
@@ -144,9 +150,9 @@ export const setMallShopActive = createServerFn({ method: "POST" })
       .parse(data),
   )
   .handler(async ({ data }) => {
-    assertMallOwnerSession(data.token);
-    const updated = commerceRepo.setShopActive(data.shopId, data.isActive);
-    return { shop: updated, overview: commerceRepo.getMallOwnerOverview() };
+    await assertMallOwnerSession(data.token);
+    const updated = await commerceRepo.setShopActive(data.shopId, data.isActive);
+    return { shop: updated, overview: await commerceRepo.getMallOwnerOverview() };
   });
 
 export const setMallShopVip = createServerFn({ method: "POST" })
@@ -160,9 +166,9 @@ export const setMallShopVip = createServerFn({ method: "POST" })
       .parse(data),
   )
   .handler(async ({ data }) => {
-    assertMallOwnerSession(data.token);
-    const updated = commerceRepo.setShopVip(data.shopId, data.isVip);
-    return { shop: updated, overview: commerceRepo.getMallOwnerOverview() };
+    await assertMallOwnerSession(data.token);
+    const updated = await commerceRepo.setShopVip(data.shopId, data.isVip);
+    return { shop: updated, overview: await commerceRepo.getMallOwnerOverview() };
   });
 
 export const setMallShopVerified = createServerFn({ method: "POST" })
@@ -176,9 +182,9 @@ export const setMallShopVerified = createServerFn({ method: "POST" })
       .parse(data),
   )
   .handler(async ({ data }) => {
-    assertMallOwnerSession(data.token);
-    const updated = commerceRepo.setShopVerified(data.shopId, data.isVerified);
-    return { shop: updated, overview: commerceRepo.getMallOwnerOverview() };
+    await assertMallOwnerSession(data.token);
+    const updated = await commerceRepo.setShopVerified(data.shopId, data.isVerified);
+    return { shop: updated, overview: await commerceRepo.getMallOwnerOverview() };
   });
 
 export const updateMallShopVerification = createServerFn({ method: "POST" })
@@ -194,14 +200,14 @@ export const updateMallShopVerification = createServerFn({ method: "POST" })
       .parse(data),
   )
   .handler(async ({ data }) => {
-    assertMallOwnerSession(data.token);
-    const updated = commerceRepo.updateShopVerification({
+    await assertMallOwnerSession(data.token);
+    const updated = await commerceRepo.updateShopVerification({
       shopId: data.shopId,
       commercialRegister: data.commercialRegister,
       nif: data.nif,
       activityProof: data.activityProof,
     });
-    return { shop: updated, overview: commerceRepo.getMallOwnerOverview() };
+    return { shop: updated, overview: await commerceRepo.getMallOwnerOverview() };
   });
 
 export const setMallShopSubscriptionPaid = createServerFn({ method: "POST" })
@@ -215,9 +221,9 @@ export const setMallShopSubscriptionPaid = createServerFn({ method: "POST" })
       .parse(data),
   )
   .handler(async ({ data }) => {
-    assertMallOwnerSession(data.token);
-    const updated = commerceRepo.setShopSubscriptionPaid(data.shopId, data.paidThisMonth);
-    return { shop: updated, overview: commerceRepo.getMallOwnerOverview() };
+    await assertMallOwnerSession(data.token);
+    const updated = await commerceRepo.setShopSubscriptionPaid(data.shopId, data.paidThisMonth);
+    return { shop: updated, overview: await commerceRepo.getMallOwnerOverview() };
   });
 
 export const updateMallShopCommission = createServerFn({ method: "POST" })
@@ -225,9 +231,9 @@ export const updateMallShopCommission = createServerFn({ method: "POST" })
     z.object({ token: tokenSchema, commission: updateShopCommissionSchema }).parse(data),
   )
   .handler(async ({ data }) => {
-    assertMallOwnerSession(data.token);
-    const updated = commerceRepo.updateShopCommission(data.commission);
-    return { shop: updated, overview: commerceRepo.getMallOwnerOverview() };
+    await assertMallOwnerSession(data.token);
+    const updated = await commerceRepo.updateShopCommission(data.commission);
+    return { shop: updated, overview: await commerceRepo.getMallOwnerOverview() };
   });
 
 export const assignMallShopManager = createServerFn({ method: "POST" })
@@ -235,9 +241,9 @@ export const assignMallShopManager = createServerFn({ method: "POST" })
     z.object({ token: tokenSchema, manager: assignShopManagerSchema }).parse(data),
   )
   .handler(async ({ data }) => {
-    assertMallOwnerSession(data.token);
-    const updated = commerceRepo.assignShopManager(data.manager);
-    return { shop: updated, overview: commerceRepo.getMallOwnerOverview() };
+    await assertMallOwnerSession(data.token);
+    const updated = await commerceRepo.assignShopManager(data.manager);
+    return { shop: updated, overview: await commerceRepo.getMallOwnerOverview() };
   });
 
 export const recordMallCommissionPayment = createServerFn({ method: "POST" })
@@ -245,9 +251,9 @@ export const recordMallCommissionPayment = createServerFn({ method: "POST" })
     z.object({ token: tokenSchema, payment: recordCommissionPaymentSchema }).parse(data),
   )
   .handler(async ({ data }) => {
-    const session = assertMallOwnerSession(data.token);
-    const result = commerceRepo.recordCommissionPayment(data.payment, session.displayName);
-    return { ...result, overview: commerceRepo.getMallOwnerOverview() };
+    const session = await assertMallOwnerSession(data.token);
+    const result = await commerceRepo.recordCommissionPayment(data.payment, session.displayName);
+    return { ...result, overview: await commerceRepo.getMallOwnerOverview() };
   });
 
 export const listMallCommissionPayments = createServerFn({ method: "POST" })
@@ -255,7 +261,7 @@ export const listMallCommissionPayments = createServerFn({ method: "POST" })
     z.object({ token: tokenSchema, shopId: z.string().trim().min(2).max(80) }).parse(data),
   )
   .handler(async ({ data }) => {
-    assertMallOwnerSession(data.token);
+    await assertMallOwnerSession(data.token);
     return commerceRepo.listCommissionPayments(data.shopId);
   });
 
@@ -266,7 +272,11 @@ export const listMallCommissionPayments = createServerFn({ method: "POST" })
 export const getDailySummary = createServerFn({ method: "POST" })
   .inputValidator((data) => z.object({ token: tokenSchema }).parse(data))
   .handler(async ({ data }) => {
-    const { shopId } = assertShopSession(data.token, ["shop_manager", "accountant"]);
+    const { shopId } = await assertShopSession(data.token, [
+      "shop_owner",
+      "shop_manager",
+      "accountant",
+    ]);
     const todayPrefix = new Date().toISOString().slice(0, 10);
     const todayOrders = listTrackingRecords(shopId).filter((o) =>
       o.created_at.startsWith(todayPrefix),
@@ -277,21 +287,39 @@ export const getDailySummary = createServerFn({ method: "POST" })
 export const getShopReferralStatus = createServerFn({ method: "POST" })
   .inputValidator((data) => z.object({ token: tokenSchema }).parse(data))
   .handler(async ({ data }) => {
-    const { shopId } = assertShopSession(data.token, ["shop_manager", "accountant"]);
-    return commerceRepo.getShopReferralStatus(shopId);
+    const { shopId } = await assertShopSession(data.token, [
+      "shop_owner",
+      "shop_manager",
+      "accountant",
+    ]);
+    return await commerceRepo.getShopReferralStatus(shopId);
   });
 
 export const listEnrichedOrders = createServerFn({ method: "POST" })
   .inputValidator((data) => z.object({ token: tokenSchema }).parse(data))
   .handler(async ({ data }) => {
-    const { shopId } = assertShopSession(data.token, ["shop_manager", "order_agent", "accountant"]);
+    const { shopId } = await assertShopSession(data.token, [
+      "shop_owner",
+      "shop_manager",
+      "order_agent",
+      "accountant",
+    ]);
     const attrMap = new Map(
       commerceRepo.listAttributions(shopId).map((a) => [a.orderNumber.toUpperCase(), a]),
     );
-    return listTrackingRecords(shopId).map((order) => {
+    const orders = listTrackingRecords(shopId);
+    const uniqueShopIds = Array.from(new Set(orders.map((o) => o.shop_id ?? shopId)));
+    const shopsMap = new Map<string, Awaited<ReturnType<typeof commerceRepo.getShop>>>();
+    await Promise.all(
+      uniqueShopIds.map(async (id) => {
+        shopsMap.set(id, await commerceRepo.getShop(id));
+      }),
+    );
+
+    return orders.map((order) => {
       const attr = attrMap.get(order.order_number.toUpperCase());
       const inv = commerceRepo.getInvoiceByOrderNumber(order.order_number, shopId);
-      const orderShop = commerceRepo.getShop(order.shop_id ?? shopId);
+      const orderShop = shopsMap.get(order.shop_id ?? shopId);
       return {
         ...order,
         source: attr?.source ?? order.source ?? "direct",
@@ -316,7 +344,11 @@ export const updateOrderStatusAuthorized = createServerFn({ method: "POST" })
       .parse(data),
   )
   .handler(async ({ data }) => {
-    const { shopId } = assertShopSession(data.token, ["shop_manager", "order_agent"]);
+    const { shopId } = await assertShopSession(data.token, [
+      "shop_owner",
+      "shop_manager",
+      "order_agent",
+    ]);
     const existing = listTrackingRecords(shopId).find(
       (r) => r.order_number.toUpperCase() === data.order_number.toUpperCase(),
     );
@@ -373,7 +405,11 @@ const directSaleInputSchema = z.object({
 export const getShopPosCatalog = createServerFn({ method: "POST" })
   .inputValidator((data) => z.object({ token: tokenSchema }).parse(data))
   .handler(async ({ data }) => {
-    const { shopId } = assertShopSession(data.token, ["shop_manager", "order_agent"]);
+    const { shopId } = await assertShopSession(data.token, [
+      "shop_owner",
+      "shop_manager",
+      "order_agent",
+    ]);
     const products = await fetchAdminProducts(shopId);
     return products.map((product) => {
       const inv = getOrInitInventory(product);
@@ -389,7 +425,11 @@ export const createDirectShopSale = createServerFn({ method: "POST" })
     z.object({ token: tokenSchema, sale: directSaleInputSchema }).parse(data),
   )
   .handler(async ({ data }) => {
-    const { session, shopId } = assertShopSession(data.token, ["shop_manager", "order_agent"]);
+    const { session, shopId } = await assertShopSession(data.token, [
+      "shop_owner",
+      "shop_manager",
+      "order_agent",
+    ]);
     const products = await fetchAdminProducts(shopId);
     const productByCode = new Map(products.map((p) => [p.code.toUpperCase(), p]));
 
@@ -544,22 +584,27 @@ export const getOrderInvoice = createServerFn({ method: "POST" })
       .parse(data),
   )
   .handler(async ({ data }) => {
-    const { session, shopId } = assertShopSession(data.token, [
+    const { session, shopId } = await assertShopSession(data.token, [
+      "shop_owner",
       "shop_manager",
       "order_agent",
       "accountant",
     ]);
-    const shop = commerceRepo.getShop(shopId);
+    const shop = await commerceRepo.getShop(shopId);
     const shopMeta = {
       name: shop?.name || session.shopName || "Hadjer Global Mall",
       wilaya: shop?.city || "الجزائر",
       phone: shop?.phone || "+213 656 95 05 34",
     };
     const existing = commerceRepo.getInvoiceByOrderNumber(data.orderNumber, shopId);
+    const canEditVersement =
+      session.role === "shop_owner" ||
+      session.role === "shop_manager" ||
+      session.role === "accountant";
     if (existing) {
       return {
         invoice: existing,
-        canEditVersement: session.role === "shop_manager" || session.role === "accountant",
+        canEditVersement,
         shopMeta,
       };
     }
@@ -599,7 +644,7 @@ export const getOrderInvoice = createServerFn({ method: "POST" })
     );
     return {
       invoice: fallbackInvoice,
-      canEditVersement: session.role === "shop_manager" || session.role === "accountant",
+      canEditVersement,
       shopMeta,
     };
   });
@@ -614,7 +659,11 @@ export const updateInvoiceVersement = createServerFn({ method: "POST" })
       .parse(data),
   )
   .handler(async ({ data }) => {
-    const { session, shopId } = assertShopSession(data.token, ["shop_manager", "accountant"]);
+    const { session, shopId } = await assertShopSession(data.token, [
+      "shop_owner",
+      "shop_manager",
+      "accountant",
+    ]);
     return commerceRepo.updateInvoiceVersement(
       data.payload.orderNumber,
       data.payload.versement,
@@ -627,7 +676,11 @@ export const updateInvoiceVersement = createServerFn({ method: "POST" })
 export const listCustomerLedgers = createServerFn({ method: "POST" })
   .inputValidator((data) => z.object({ token: tokenSchema }).parse(data))
   .handler(async ({ data }) => {
-    const { shopId } = assertShopSession(data.token, ["shop_manager", "accountant"]);
+    const { shopId } = await assertShopSession(data.token, [
+      "shop_owner",
+      "shop_manager",
+      "accountant",
+    ]);
     return commerceRepo.listCustomerLedgers(shopId);
   });
 
@@ -641,35 +694,40 @@ export const recordCustomerPayment = createServerFn({ method: "POST" })
       .parse(data),
   )
   .handler(async ({ data }) => {
-    const { session, shopId } = assertShopSession(data.token, ["shop_manager", "accountant"]);
+    const { session, shopId } = await assertShopSession(data.token, [
+      "shop_owner",
+      "shop_manager",
+      "accountant",
+    ]);
     return commerceRepo.recordCustomerPayment(data.payment, session.displayName, shopId);
   });
 
+// Staff management inside a shop is strictly reserved for shop_owner.
 export const listStaffAccounts = createServerFn({ method: "POST" })
   .inputValidator((data) => z.object({ token: tokenSchema }).parse(data))
   .handler(async ({ data }) => {
-    const { shopId } = assertShopSession(data.token, ["shop_manager"]);
-    return commerceRepo.listStaff(shopId);
+    const { shopId } = await assertShopSession(data.token, ["shop_owner"]);
+    return await commerceRepo.listStaff(shopId);
   });
 
 export const createStaffAccount = createServerFn({ method: "POST" })
   .inputValidator((data) => z.object({ token: tokenSchema, staff: createStaffSchema }).parse(data))
   .handler(async ({ data }) => {
-    const { shopId } = assertShopSession(data.token, ["shop_manager"]);
-    return commerceRepo.createStaff(data.staff, shopId);
+    const { shopId } = await assertShopSession(data.token, ["shop_owner"]);
+    return await commerceRepo.createStaff(data.staff, shopId);
   });
 
 export const updateStaffAccount = createServerFn({ method: "POST" })
   .inputValidator((data) => z.object({ token: tokenSchema, update: updateStaffSchema }).parse(data))
   .handler(async ({ data }) => {
-    const { shopId } = assertShopSession(data.token, ["shop_manager"]);
-    return commerceRepo.updateStaff(data.update, shopId);
+    const { shopId } = await assertShopSession(data.token, ["shop_owner"]);
+    return await commerceRepo.updateStaff(data.update, shopId);
   });
 
 export const getSheetsSettings = createServerFn({ method: "POST" })
   .inputValidator((data) => z.object({ token: tokenSchema }).parse(data))
   .handler(async ({ data }) => {
-    const { shopId } = assertShopSession(data.token, ["shop_manager"]);
+    const { shopId } = await assertShopSession(data.token, ["shop_owner", "shop_manager"]);
     const url = commerceRepo.getSheetsWebhookUrl(shopId);
     return {
       webhookUrl: url,
@@ -687,7 +745,7 @@ export const saveSheetsSettings = createServerFn({ method: "POST" })
       .parse(data),
   )
   .handler(async ({ data }) => {
-    const { shopId } = assertShopSession(data.token, ["shop_manager"]);
+    const { shopId } = await assertShopSession(data.token, ["shop_owner", "shop_manager"]);
     const saved = commerceRepo.setSheetsWebhookUrl(shopId, data.webhookUrl);
     return { webhookUrl: saved, configured: Boolean(saved) };
   });
@@ -697,7 +755,7 @@ export const testSheetsWebhook = createServerFn({ method: "POST" })
     z.object({ token: tokenSchema, webhookUrl: z.string().trim().max(500).optional() }).parse(data),
   )
   .handler(async ({ data }) => {
-    const { session, shopId } = assertShopSession(data.token, ["shop_manager"]);
+    const { session, shopId } = await assertShopSession(data.token, ["shop_owner", "shop_manager"]);
     const targetUrl = data.webhookUrl?.trim() || commerceRepo.getSheetsWebhookUrl(shopId);
     const check = validateSheetsWebhookUrl(targetUrl);
     if (!check.valid) throw new Error(check.error);
@@ -735,7 +793,11 @@ export const resyncOrderToSheets = createServerFn({ method: "POST" })
       .parse(data),
   )
   .handler(async ({ data }) => {
-    const { shopId } = assertShopSession(data.token, ["shop_manager", "order_agent"]);
+    const { shopId } = await assertShopSession(data.token, [
+      "shop_owner",
+      "shop_manager",
+      "order_agent",
+    ]);
     const webhookUrl = commerceRepo.getSheetsWebhookUrl(shopId);
     if (!webhookUrl) throw new Error("رابط Google Sheets غير مضبوط بعد لهذا المحل");
     const order = listTrackingRecords(shopId).find(

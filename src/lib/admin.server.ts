@@ -1,4 +1,4 @@
-import { createHash, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
+import bcrypt from "bcryptjs";
 import { productSchema, type Product } from "./catalog";
 import type { z } from "zod";
 import type { productInputSchema } from "./catalog";
@@ -9,26 +9,18 @@ import { attachProductDescriptions, saveProductDescriptions } from "./product-de
 // Tracks ownership of newly created products in demo/in-memory mode.
 const productShopOverrides = new Map<string, string>();
 
-// First-run fallback admin password hash (scrypt salt:hash) used ONLY when neither
-// ADMIN_PANEL nor ADMIN_PANEL_PASSWORD is configured in environment variables.
-// A configured environment variable ALWAYS overrides this fallback hash.
+// First-run fallback admin password hash (bcryptjs) used ONLY in non-production preview
+// when neither ADMIN_PANEL nor ADMIN_PANEL_PASSWORD is configured in environment variables.
 let claimedAdminPasswordHash: string | null = null;
+let cachedEnvPasscode: { raw: string; hash: string } | null = null;
 
-function hashPasscode(value: string): string {
-  const salt = randomBytes(16).toString("hex");
-  const derived = scryptSync(value, salt, 64).toString("hex");
-  return `${salt}:${derived}`;
+export function hashPasscodeBcrypt(value: string): string {
+  return bcrypt.hashSync(value, 10);
 }
 
-function verifyPasscodeHash(value: string, storedHash: string): boolean {
-  const parts = storedHash.split(":");
-  if (parts.length !== 2) return false;
-  const [salt, hex] = parts;
-  if (!salt || !hex) return false;
-  const derived = scryptSync(value, salt, 64);
-  const expected = Buffer.from(hex, "hex");
-  if (derived.length !== expected.length) return false;
-  return timingSafeEqual(derived, expected);
+export function verifyPasscodeBcrypt(value: string, storedHash: string): boolean {
+  if (!storedHash || !storedHash.startsWith("$2")) return false;
+  return bcrypt.compareSync(value, storedHash);
 }
 
 export function getConfiguredAdminPasscode(): string {
@@ -41,12 +33,13 @@ export function isPreviewAdminBypassEnabled(): boolean {
 
 export function getAdminAuthStatusSnapshot() {
   const envConfigured = Boolean(getConfiguredAdminPasscode());
+  const previewBypassEnabled = isPreviewAdminBypassEnabled();
   const hasSupabase = hasSupabaseAdminEnv();
   return {
     demoMode: !hasSupabase,
-    previewBypassEnabled: isPreviewAdminBypassEnabled(),
+    previewBypassEnabled,
     envPasswordConfigured: envConfigured,
-    passwordClaimed: Boolean(claimedAdminPasswordHash),
+    passwordClaimed: previewBypassEnabled ? Boolean(claimedAdminPasswordHash) : false,
     optionalServices: {
       supabase: hasSupabase,
       telegram: Boolean(process.env["TELEGRAM_BOT_TOKEN"] && process.env["TELEGRAM_CHAT_ID"]),
@@ -57,6 +50,11 @@ export function getAdminAuthStatusSnapshot() {
 }
 
 export function claimInitialAdminPassword(password: string): void {
+  if (!isPreviewAdminBypassEnabled()) {
+    throw new Error(
+      "تعيين كلمة سر المدير من الواجهة معطل في النسخة المنشورة؛ يجب ضبطها في متغيرات البيئة (ADMIN_PANEL أو ADMIN_PANEL_PASSWORD).",
+    );
+  }
   if (getConfiguredAdminPasscode()) {
     throw new Error("كلمة سر الإدارة مضبوطة بالفعل في إعدادات الخادم (ADMIN_PANEL)");
   }
@@ -66,7 +64,7 @@ export function claimInitialAdminPassword(password: string): void {
   if (password.trim().length < 8) {
     throw new Error("كلمة سر الإدارة يجب أن تكون 8 أحرف على الأقل");
   }
-  claimedAdminPasswordHash = hashPasscode(password);
+  claimedAdminPasswordHash = hashPasscodeBcrypt(password);
 }
 
 export function resolveProductOwnerShopId(code: string): string | undefined {
@@ -76,16 +74,23 @@ export function resolveProductOwnerShopId(code: string): string | undefined {
 export function assertAdminPassword(password: string) {
   const expected = getConfiguredAdminPasscode();
   if (expected) {
-    const digest = (value: string) => createHash("sha256").update(value, "utf8").digest();
-    if (!timingSafeEqual(digest(password), digest(expected))) {
+    if (!cachedEnvPasscode || cachedEnvPasscode.raw !== expected) {
+      cachedEnvPasscode = { raw: expected, hash: hashPasscodeBcrypt(expected) };
+    }
+    if (!verifyPasscodeBcrypt(password, cachedEnvPasscode.hash)) {
       throw new Error("كلمة سر الإدارة غير صحيحة");
     }
     return;
   }
+  if (!isPreviewAdminBypassEnabled()) {
+    throw new Error(
+      "الدخول مغلق: لم يتم ضبط كلمة سر المدير في متغيرات البيئة (ADMIN_PANEL أو ADMIN_PANEL_PASSWORD).",
+    );
+  }
   if (!claimedAdminPasswordHash) {
     throw new Error("يرجى تعيين كلمة سر الإدارة (ADMIN_PANEL) أولاً من النموذج الظاهر أمامك");
   }
-  if (!verifyPasscodeHash(password, claimedAdminPasswordHash)) {
+  if (!verifyPasscodeBcrypt(password, claimedAdminPasswordHash)) {
     throw new Error("كلمة سر الإدارة غير صحيحة");
   }
 }
