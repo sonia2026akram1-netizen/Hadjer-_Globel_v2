@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#15100C" />
+    <title>Hadjer Global Mall</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 1.5rem;
+        background: #fbf7ef;
+        color: #15100c;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Tahoma, Arial, sans-serif;
+        text-align: center;
+      }
+      .card {
+        width: 100%;
+        max-width: 440px;
+        background: #ffffff;
+        border: 1px solid rgba(184, 144, 74, 0.45);
+        border-radius: 24px;
+        padding: 2rem 1.5rem;
+        box-shadow: 0 20px 45px -24px rgba(21, 16, 12, 0.35);
+      }
+      .icon {
+        width: 64px;
+        height: 64px;
+        margin: 0 auto 1rem;
+        border-radius: 18px;
+        overflow: hidden;
+        display: grid;
+        place-items: center;
+        background: #15100c;
+      }
+      h1 {
+        margin: 0 0 0.5rem;
+        font-size: 1.35rem;
+        font-weight: 800;
+        color: #15100c;
+      }
+      p {
+        margin: 0 0 1.25rem;
+        font-size: 0.92rem;
+        line-height: 1.7;
+        color: #4f463c;
+      }
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 100%;
+        padding: 0.8rem 1.25rem;
+        border: 1px solid #b8904a;
+        border-radius: 9999px;
+        background: #15100c;
+        color: #f3e5c3;
+        font-size: 0.95rem;
+        font-weight: 700;
+        cursor: pointer;
+        text-decoration: none;
+      }
+      .btn:hover {
+        background: #241c15;
+      }
+      .btn-secondary {
+        margin-top: 0.65rem;
+        background: transparent;
+        color: #15100c;
+        border-color: rgba(21, 16, 12, 0.22);
+      }
+    </style>
+  </head>
+  <body>
+    <main class="card">
+      <div class="icon">
+        <img src="/icon.svg" alt="Hadjer Global Mall" width="64" height="64" />
+      </div>
+      <h1 id="offline-title">الاتصال بالإنترنت منقطع أو ضعيف</h1>
+      <p id="offline-desc">
+        لا تقلق، يمكنك المحاولة مجدداً بمجرد تحسّن الشبكة أو العودة إلى النسخة المحفوظة من هاجر مول
+        العالمي.
+      </p>
+      <button type="button" id="offline-retry" class="btn" onclick="location.reload()">
+        إعادة المحاولة الآن
+      </button>
+      <a href="/" id="offline-home" class="btn btn-secondary">فتح الصفحة الرئيسية المحفوظة</a>
+    </main>
+    <script>
+      (function () {
+        var copy = {
+          ar: {
+            dir: "rtl",
+            docTitle: "هاجر مول العالمي | وضع عدم الاتصال",
+            title: "الاتصال بالإنترنت منقطع أو ضعيف",
+            desc: "لا تقلق، يمكنك المحاولة مجدداً بمجرد تحسّن الشبكة أو العودة إلى النسخة المحفوظة من هاجر مول العالمي.",
+            retry: "إعادة المحاولة الآن",
+            home: "فتح الصفحة الرئيسية المحفوظة",
+          },
+          fr: {
+            dir: "ltr",
+            docTitle: "Hadjer Global Mall | Mode hors ligne",
+            title: "Connexion Internet interrompue",
+            desc: "Vous pouvez réessayer dès le retour du réseau ou ouvrir la version enregistrée de Hadjer Global Mall.",
+            retry: "Réessayer maintenant",
+            home: "Ouvrir la page d'accueil enregistrée",
+          },
+          en: {
+            dir: "ltr",
+            docTitle: "Hadjer Global Mall | Offline mode",
+            title: "No internet connection",
+            desc: "You can retry once your connection returns or open the saved version of Hadjer Global Mall.",
+            retry: "Retry now",
+            home: "Open saved homepage",
+          },
+        };
+        var lang = "ar";
+        try {
+          var saved = localStorage.getItem("hadjer-mall-language");
+          if (saved === "fr" || saved === "en" || saved === "ar") {
+            lang = saved;
+          }
+        } catch (e) {}
+        var t = copy[lang] || copy.ar;
+        document.documentElement.lang = lang;
+        document.documentElement.dir = t.dir;
+        document.title = t.docTitle;
+        document.getElementById("offline-title").textContent = t.title;
+        document.getElementById("offline-desc").textContent = t.desc;
+        document.getElementById("offline-retry").textContent = t.retry;
+        document.getElementById("offline-home").textContent = t.home;
+
+        function checkBackOnline() {
+          fetch("/robots.txt?__ping=" + Date.now(), {
+            method: "GET",
+            cache: "no-store",
+            headers: {
+              "Cache-Control": "no-cache, no-store",
+              "x-connectivity-check": "1",
+            },
+          })
+            .then(function (res) {
+              if (res.status < 500) location.reload();
+            })
+            .catch(function () {});
+        }
+        window.addEventListener("online", checkBackOnline);
+        setInterval(checkBackOnline, 5000);
+      })();
+    </script>
+  </body>
+</html>
