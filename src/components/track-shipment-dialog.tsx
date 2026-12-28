@@ -13,9 +13,8 @@ import {
 import { useEffect, useState, type FormEvent } from "react";
 import { trackShipment } from "@/lib/shipping.functions";
 import {
-  CUSTOMS_INCLUDED_TEXT,
-  CUSTOMS_NOTICE_TEXT,
-  INTERNATIONAL_PAYMENT_NOTICE,
+  getCustomsNoticeText,
+  getInternationalPaymentNotice,
   type ShipmentStatus,
 } from "@/lib/shipping";
 import { localizeShipmentStatus } from "@/lib/translations";
@@ -60,17 +59,19 @@ export function TrackShipmentDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
-        className="max-h-[92svh] w-[calc(100%-1.5rem)] max-w-lg overflow-y-auto rounded-3xl border border-gold/45 p-5 sm:p-7"
+        className="max-h-[92svh] w-[95vw] max-w-md mx-auto sm:max-w-lg overflow-y-auto overflow-x-hidden rounded-3xl border border-gold/45 p-4 sm:p-7"
         dir={dir}
       >
         <DialogHeader className="text-start">
-          <DialogTitle className="flex items-center gap-2 text-xl">
-            <PackageSearch className="size-5 text-gold" /> {t("trackShipmentTitle")}
+          <DialogTitle className="flex items-center gap-2 whitespace-normal break-words text-xl">
+            <PackageSearch className="size-5 shrink-0 text-gold" /> {t("trackShipmentTitle")}
           </DialogTitle>
-          <DialogDescription>{t("trackShipmentDesc")}</DialogDescription>
+          <DialogDescription className="whitespace-normal break-words">
+            {t("trackShipmentDesc")}
+          </DialogDescription>
         </DialogHeader>
 
-        <form onSubmit={handleSubmit} className="mt-2 flex gap-2">
+        <form onSubmit={handleSubmit} className="mt-2 flex flex-col gap-2 sm:flex-row">
           <Input
             dir="ltr"
             value={code}
@@ -159,12 +160,12 @@ export function TrackShipmentDialog({
             {result.payment_mode === "manual_admin_confirmation" && (
               <div className="flex items-start gap-2 rounded-xl border border-gold/35 bg-white/5 p-3 text-[11px] leading-5">
                 <CreditCard className="mt-0.5 size-4 shrink-0 text-gold" />
-                <div>
+                <div className="min-w-0">
                   <p className="font-semibold text-gold">{t("intlPaymentStatusTitle")}</p>
-                  <p className="text-champagne/90">
+                  <p className="break-words text-champagne/90">
                     {result.payment_method_note
                       ? result.payment_method_note
-                      : INTERNATIONAL_PAYMENT_NOTICE}
+                      : getInternationalPaymentNotice(locale)}
                   </p>
                 </div>
               </div>
@@ -176,8 +177,8 @@ export function TrackShipmentDialog({
               ) : (
                 <AlertTriangle className="mt-0.5 size-4 shrink-0 text-gold" />
               )}
-              <span className="text-champagne/90">
-                {result.customs_included ? CUSTOMS_INCLUDED_TEXT : CUSTOMS_NOTICE_TEXT}
+              <span className="min-w-0 break-words text-champagne/90">
+                {getCustomsNoticeText(Boolean(result.customs_included), locale)}
               </span>
             </div>
           </div>

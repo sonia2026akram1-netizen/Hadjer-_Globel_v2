@@ -182,7 +182,7 @@ export function CameraCaptureDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
-        className="w-[calc(100%-1.5rem)] max-w-md rounded-3xl border border-gold/50 bg-ink p-5 text-champagne"
+        className="w-[95vw] max-w-md mx-auto overflow-x-hidden rounded-3xl border border-gold/50 bg-ink p-5 text-champagne"
         dir={dir}
       >
         <DialogHeader className="text-start">

@@ -13,10 +13,9 @@ import { type OrderReceipt } from "@/lib/catalog";
 import type { MarketCurrency } from "@/lib/locations";
 import { formatMarketPrice } from "@/lib/pricing";
 import {
-  CUSTOMS_INCLUDED_TEXT,
-  CUSTOMS_NOTICE_TEXT,
-  INTERNATIONAL_PAYMENT_NOTICE,
   formatShippingAmount,
+  getCustomsNoticeText,
+  getInternationalPaymentNotice,
   type ShipmentStatus,
   type ShippingCurrency,
 } from "@/lib/shipping";
@@ -53,7 +52,7 @@ export function ReceiptDialog({
     <>
       <Dialog open onOpenChange={(open) => !open && onClose()}>
         <DialogContent
-          className="max-h-[94svh] w-[calc(100%-1rem)] max-w-xl overflow-y-auto rounded-3xl p-4 sm:p-7"
+          className="max-h-[94svh] w-[95vw] max-w-md mx-auto sm:max-w-xl overflow-y-auto overflow-x-hidden rounded-3xl p-4 sm:p-7"
           dir={dir}
         >
           <DialogTitle className="sr-only">
@@ -209,7 +208,7 @@ export function ReceiptDialog({
             {isManualPayment && (
               <div className="mt-4 flex items-start gap-2 rounded-xl border border-gold/55 bg-ink p-3 text-[11px] leading-5 text-champagne">
                 <CreditCard className="mt-0.5 size-4 shrink-0 text-gold" />
-                <span>{INTERNATIONAL_PAYMENT_NOTICE}</span>
+                <span className="min-w-0 break-words">{getInternationalPaymentNotice(locale)}</span>
               </div>
             )}
             {(receipt.has_customs_notice || (isManualPayment && receipt.customs_included)) && (
@@ -219,8 +218,8 @@ export function ReceiptDialog({
                 ) : (
                   <AlertTriangle className="mt-0.5 size-4 shrink-0 text-gold" />
                 )}
-                <span>
-                  {receipt.customs_included ? CUSTOMS_INCLUDED_TEXT : CUSTOMS_NOTICE_TEXT}
+                <span className="min-w-0 break-words">
+                  {getCustomsNoticeText(Boolean(receipt.customs_included), locale)}
                 </span>
               </div>
             )}
@@ -233,28 +232,28 @@ export function ReceiptDialog({
               size="lg"
               variant="outline"
               onClick={() => setTrackOpen(true)}
-              className="h-11 w-full rounded-full border-gold/55 bg-ink text-champagne hover:bg-ink/90 hover:text-gold"
+              className="min-h-11 h-auto w-full rounded-full border-gold/55 bg-ink px-4 py-2 text-center text-champagne whitespace-normal break-words hover:bg-ink/90 hover:text-gold"
             >
-              <PackageSearch className="text-gold" /> {t("trackShipmentNow")}
+              <PackageSearch className="shrink-0 text-gold" /> {t("trackShipmentNow")}
             </Button>
           )}
           <Button
             asChild
             size="lg"
-            className="h-12 w-full rounded-full bg-success text-success-foreground hover:bg-success/90"
+            className="min-h-12 h-auto w-full rounded-full bg-success px-4 py-2.5 text-center text-success-foreground whitespace-normal break-words hover:bg-success/90"
           >
             <a href={getWhatsAppUrl(receipt)} target="_blank" rel="noreferrer">
-              <MessageCircle /> {t("sendOrderWhatsapp")}
+              <MessageCircle className="shrink-0" /> {t("sendOrderWhatsapp")}
             </a>
           </Button>
           <Button
             type="button"
             variant="outline"
             data-testid="receipt-open-invoice-btn"
-            className="h-11 w-full rounded-full border-gold/60 bg-champagne/25 text-xs font-extrabold text-ink hover:bg-champagne/55"
+            className="min-h-11 h-auto w-full rounded-full border-gold/60 bg-champagne/25 px-4 py-2 text-center text-xs font-extrabold text-ink whitespace-normal break-words hover:bg-champagne/55"
             onClick={() => setInvoiceOpen(true)}
           >
-            <Printer className="size-4 text-gold" /> {INVOICE_COPY[locale].triggerBtn}
+            <Printer className="size-4 shrink-0 text-gold" /> {INVOICE_COPY[locale].triggerBtn}
           </Button>
         </DialogContent>
       </Dialog>

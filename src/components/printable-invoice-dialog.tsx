@@ -107,7 +107,7 @@ export function PrintableInvoiceDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         dir={dir}
-        className="max-h-[94svh] w-[calc(100%-1rem)] max-w-3xl overflow-y-auto rounded-3xl p-4 sm:p-6"
+        className="max-h-[94svh] w-[95vw] max-w-md mx-auto overflow-y-auto overflow-x-hidden rounded-3xl p-4 sm:max-w-3xl sm:p-6"
       >
         <DialogHeader className="no-print text-start">
           <div className="flex flex-wrap items-center justify-between gap-3 pe-6">

@@ -36,8 +36,12 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
+    const nextDir = locale === "ar" ? "rtl" : "ltr";
     document.documentElement.lang = locale;
-    document.documentElement.dir = locale === "ar" ? "rtl" : "ltr";
+    document.documentElement.dir = nextDir;
+    if (document.body) {
+      document.body.dir = nextDir;
+    }
     try {
       window.localStorage.setItem("hadjer-mall-language", locale);
     } catch {

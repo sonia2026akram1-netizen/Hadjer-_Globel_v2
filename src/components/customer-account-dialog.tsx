@@ -69,7 +69,7 @@ export function CustomerAccountDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         dir={dir}
-        className="w-[calc(100%-1.5rem)] max-w-sm overflow-hidden rounded-3xl border-gold/45 bg-background p-0 shadow-2xl"
+        className="w-[95vw] max-w-md mx-auto sm:max-w-sm overflow-y-auto overflow-x-hidden rounded-3xl border-gold/45 bg-background p-0 shadow-2xl"
       >
         <DialogHeader className="border-b border-gold/30 bg-ink px-5 py-4 text-start text-champagne">
           <DialogTitle className="flex items-center gap-2 text-base font-extrabold text-champagne">

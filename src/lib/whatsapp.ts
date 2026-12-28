@@ -1,4 +1,5 @@
 import { formatPrice, type OrderReceipt } from "./catalog";
+import { ADMIN_WHATSAPP_NUMBER } from "./commerce-shared";
 import type { MarketCurrency } from "./locations";
 import { getPavilionInfo, type MallShop, type RentalPlan } from "./mall";
 import { formatMarketPrice } from "./pricing";
@@ -88,7 +89,7 @@ export function getWhatsAppUrl(receipt: OrderReceipt) {
   return `${target}?text=${encodeURIComponent(buildOrderMessage(receipt))}`;
 }
 
-export const ADMIN_RENT_WHATSAPP_NUMBER = "213656950535";
+export const ADMIN_RENT_WHATSAPP_NUMBER = ADMIN_WHATSAPP_NUMBER;
 
 export function buildRentShopMessage(
   shop: {
@@ -102,6 +103,7 @@ export function buildRentShopMessage(
   plan: RentalPlan,
 ) {
   const pavilion = getPavilionInfo(shop.pavilion);
+  const planPriceLabel = plan.price === 0 ? "مجانية (0 دج)" : formatPrice(plan.price);
   return [
     "✦ طلب فتح وتأجير محل — هاجر مول العالمي",
     "━━━━━━━━━━━━━━",
@@ -110,9 +112,9 @@ export function buildRentShopMessage(
     `الجناح / الدولة: ${pavilion.flag} ${pavilion.label}${shop.city ? ` (${shop.city})` : ""}`,
     `التخصص: ${shop.specialty || "عام"}`,
     `رقم الهاتف: ${shop.phone}`,
-    `الباقة المختارة: ${plan.name} (${formatPrice(plan.price)} - ${plan.period})`,
+    `الباقة المختارة: ${plan.name} (${planPriceLabel} - ${plan.period})`,
     "━━━━━━━━━━━━━━",
-    "أرغب في تفعيل محلي وتأكيد إجراءات الاشتراك داخل هاجر مول العالمي.",
+    "⚠️ تنبيه: يوجد طلب محل جديد بانتظار موافقة الإدارة وتفعيله من لوحة التحكم.",
   ].join("\n");
 }
 

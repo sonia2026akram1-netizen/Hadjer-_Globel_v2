@@ -625,6 +625,14 @@ export function hasSupabaseAdminEnv(): boolean {
   );
 }
 
+let supabaseEnvLogged = false;
+export function logSupabaseEnvStatusOnce(): void {
+  if (supabaseEnvLogged || typeof window !== "undefined") return;
+  supabaseEnvLogged = true;
+  console.info(hasSupabaseAdminEnv() ? "Supabase env: detected" : "Supabase env: missing");
+}
+logSupabaseEnvStatusOnce();
+
 export function sortProducts(list: Product[]): Product[] {
   return [...list].sort((a, b) => a.sort_order - b.sort_order || a.code.localeCompare(b.code));
 }

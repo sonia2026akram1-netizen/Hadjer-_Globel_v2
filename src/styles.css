@@ -1002,7 +1002,12 @@
   .step-icon-3,
   .step-reveal-badge,
   .step-reveal-title,
-  .step-reveal-desc {
+  .step-reveal-desc,
+  .pricing-card-enter,
+  .pricing-card-enter-vip,
+  .pricing-vip-border,
+  .pricing-vip-btn,
+  .pricing-vip-btn::after {
     animation: none !important;
     transition: none !important;
     opacity: 1 !important;
@@ -1100,3 +1105,124 @@
     transform: translateY(105vh) translateX(-15px) rotate(360deg);
   }
 }
+
+/* Modern SaaS Pricing Cards — entrance, gold shimmer & VIP glow */
+@keyframes pricing-card-slide-up {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 18px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes pricing-gold-sheen {
+  0% {
+    transform: translateX(150%) skewX(-22deg);
+    opacity: 0;
+  }
+  10% {
+    opacity: 0.72;
+  }
+  38% {
+    transform: translateX(-170%) skewX(-22deg);
+    opacity: 0.72;
+  }
+  44%,
+  100% {
+    transform: translateX(-170%) skewX(-22deg);
+    opacity: 0;
+  }
+}
+
+@keyframes pricing-vip-border-flow {
+  0%,
+  100% {
+    background-position: 0% 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
+}
+
+.pricing-card-enter {
+  display: flex;
+  min-width: 0;
+  animation: pricing-card-slide-up 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity;
+}
+
+.pricing-card-enter-vip {
+  display: flex;
+  min-width: 0;
+  animation: pricing-card-slide-up 560ms cubic-bezier(0.22, 1, 0.36, 1) 100ms both;
+  will-change: transform, opacity;
+}
+
+.pricing-vip-border {
+  position: relative;
+  overflow: hidden;
+  background-image: linear-gradient(
+    130deg,
+    #8b651b 0%,
+    #d4af37 22%,
+    #fbe59c 45%,
+    #d4af37 68%,
+    #7b5918 88%,
+    #d4af37 100%
+  );
+  background-size: 240% 240%;
+  box-shadow: 0 14px 36px -10px rgba(212, 175, 55, 0.36);
+  animation: pricing-vip-border-flow 4s ease-in-out infinite;
+  transition:
+    transform 240ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 240ms ease;
+}
+
+.pricing-vip-border:hover {
+  transform: scale(1.02);
+  box-shadow:
+    0 20px 44px -8px rgba(212, 175, 55, 0.56),
+    0 0 22px -2px rgba(244, 214, 123, 0.42);
+}
+
+.pricing-vip-border:active {
+  transform: scale(1.01);
+  box-shadow:
+    0 18px 40px -6px rgba(212, 175, 55, 0.62),
+    0 0 26px 0 rgba(244, 214, 123, 0.48);
+}
+
+.pricing-vip-btn {
+  position: relative;
+  overflow: hidden;
+  background-image: linear-gradient(105deg, #f3d678 0%, #d4af37 52%, #c2972f 100%);
+  box-shadow: 0 8px 22px -6px rgba(212, 175, 55, 0.55);
+  transition:
+    filter 200ms ease,
+    box-shadow 220ms ease;
+}
+
+.pricing-vip-btn::after {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: 48%;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(255, 252, 232, 0.72),
+    transparent
+  );
+  pointer-events: none;
+  animation: pricing-gold-sheen 4s ease-in-out infinite;
+}
+
+.pricing-vip-border:hover .pricing-vip-btn {
+  filter: brightness(1.05);
+  box-shadow: 0 10px 26px -4px rgba(212, 175, 55, 0.68);
+}
+

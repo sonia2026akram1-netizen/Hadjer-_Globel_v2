@@ -9,17 +9,27 @@ import {
 import {
   assertMallOwnerSession,
   assertShopSession,
+  assertShopTrialNotExpired,
   assignShopManagerSchema,
   commerceRepo,
   createShopWithManagerSchema,
   createStaffSchema,
   recordCommissionPaymentSchema,
   recordPaymentSchema,
+  registerPendingShopSchema,
   resolveOrderSubtotalsByShop,
   updateInvoiceVersementSchema,
   updateShopCommissionSchema,
   updateStaffSchema,
 } from "./commerce-repository.server";
+import { ADMIN_WHATSAPP_DISPLAY, ADMIN_WHATSAPP_NUMBER, FREE_TRIAL_DAYS } from "./commerce-shared";
+import { getPavilionInfo, RENTAL_PLANS } from "./mall";
+import {
+  clearSessionCookie,
+  emitSessionCookie,
+  readVerifiedSessionCookie,
+} from "./session-cookie.server";
+import { sendTelegramPendingShopNotification } from "./telegram.server";
 import {
   applyStockTransitionForOrder,
   getOrInitInventory,
@@ -44,12 +54,32 @@ export const getAdminAuthStatus = createServerFn({ method: "GET" }).handler(asyn
   return getAdminAuthStatusSnapshot();
 });
 
+export const restoreCommerceSession = createServerFn({ method: "POST" }).handler(async () => {
+  const payload = readVerifiedSessionCookie();
+  if (!payload) return { session: null, products: [] };
+  const session = await commerceRepo.restoreSessionFromPayload(payload);
+  if (!session) {
+    clearSessionCookie();
+    return { session: null, products: [] };
+  }
+  const products =
+    session.shopId &&
+    (session.role === "shop_owner" ||
+      session.role === "shop_manager" ||
+      session.role === "order_agent")
+      ? await fetchAdminProducts(session.shopId)
+      : [];
+  return { session, products };
+});
+
 export const enterPreviewMallOwnerSession = createServerFn({ method: "POST" }).handler(async () => {
   if (!isPreviewAdminBypassEnabled()) {
     throw new Error("الدخول المباشر معطل في النسخة المنشورة، يرجى تسجيل الدخول بكلمة السر");
   }
   await commerceRepo.seedPreviewDemoData();
   const session = commerceRepo.createMallOwnerSession("صاحب المول (معاينة)");
+  const userId = commerceRepo.getSessionUserId(session.token);
+  if (userId) emitSessionCookie({ ...session, userId });
   return { session, status: getAdminAuthStatusSnapshot() };
 });
 
@@ -69,6 +99,8 @@ export const setupInitialAdminPassword = createServerFn({ method: "POST" })
     }
     claimInitialAdminPassword(data.password);
     const session = commerceRepo.createMallOwnerSession("صاحب المول");
+    const userId = commerceRepo.getSessionUserId(session.token);
+    if (userId) emitSessionCookie({ ...session, userId });
     return { session, status: getAdminAuthStatusSnapshot() };
   });
 
@@ -83,6 +115,8 @@ export const loginOwnerSession = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     // Strict separation: mall_owner receives NO products, NO orders, NO shop data.
     const session = await commerceRepo.authenticateMallOwner(data.password);
+    const userId = commerceRepo.getSessionUserId(session.token);
+    if (userId) emitSessionCookie({ ...session, userId });
     return { session };
   });
 
@@ -97,6 +131,8 @@ export const loginStaffAccount = createServerFn({ method: "POST" })
   )
   .handler(async ({ data }) => {
     const session = await commerceRepo.authenticateStaff(data.username, data.password);
+    const userId = commerceRepo.getSessionUserId(session.token);
+    if (userId) emitSessionCookie({ ...session, userId });
     const products =
       session.shopId &&
       (session.role === "shop_owner" ||
@@ -107,12 +143,65 @@ export const loginStaffAccount = createServerFn({ method: "POST" })
     return { session, products };
   });
 
+export const loginMerchantAccount = createServerFn({ method: "POST" })
+  .inputValidator((data) =>
+    z
+      .object({
+        username: z.string().trim().min(3).max(40),
+        password: z.string().min(6).max(120),
+      })
+      .parse(data),
+  )
+  .handler(async ({ data }) => {
+    const session = await commerceRepo.authenticateStaff(data.username, data.password);
+    if (session.role === "mall_owner" || !session.shopId) {
+      commerceRepo.revokeSession(session.token);
+      throw new Error("هذا الحساب مخصص لبوابة صاحب المول (/admin) وليس لبوابة التجار");
+    }
+    const userId = commerceRepo.getSessionUserId(session.token);
+    if (userId) emitSessionCookie({ ...session, userId });
+    const products =
+      session.role === "shop_owner" ||
+      session.role === "shop_manager" ||
+      session.role === "order_agent"
+        ? await fetchAdminProducts(session.shopId)
+        : [];
+    return { session, products };
+  });
+
+export const registerPendingShop = createServerFn({ method: "POST" })
+  .inputValidator((data) => registerPendingShopSchema.parse(data))
+  .handler(async ({ data }) => {
+    const created = await commerceRepo.registerPendingShop(data);
+    const pavilion = getPavilionInfo(created.pavilion);
+    const plan = RENTAL_PLANS.find((p) => p.id === created.planId);
+    try {
+      const planPriceLabel = plan
+        ? plan.price === 0
+          ? `${plan.name} (مجانية 0 دج — ${plan.period})`
+          : `${plan.name} (${plan.period})`
+        : created.planName || created.planId;
+      await sendTelegramPendingShopNotification({
+        shopName: created.shopName,
+        ownerName: created.ownerName,
+        phone: created.phone,
+        pavilionLabel: `${pavilion.flag} ${pavilion.label}${created.city ? ` (${created.city})` : ""}`,
+        specialty: created.specialty,
+        planLabel: planPriceLabel,
+      });
+    } catch {
+      // Never block registration if Telegram webhook fails
+    }
+    return created;
+  });
+
 export const logoutCommerceSession = createServerFn({ method: "POST" })
   .inputValidator((data) => z.object({ token: z.string().max(256) }).parse(data))
   .handler(async ({ data }) => {
     if (data.token) {
       commerceRepo.revokeSession(data.token);
     }
+    clearSessionCookie();
     return { ok: true };
   });
 
@@ -152,6 +241,58 @@ export const setMallShopActive = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     await assertMallOwnerSession(data.token);
     const updated = await commerceRepo.setShopActive(data.shopId, data.isActive);
+    return { shop: updated, overview: await commerceRepo.getMallOwnerOverview() };
+  });
+
+export const approvePendingMallShop = createServerFn({ method: "POST" })
+  .inputValidator((data) =>
+    z.object({ token: tokenSchema, shopId: z.string().trim().min(2).max(80) }).parse(data),
+  )
+  .handler(async ({ data }) => {
+    await assertMallOwnerSession(data.token);
+    const updated = await commerceRepo.setShopActive(data.shopId, true);
+    return { shop: updated, overview: await commerceRepo.getMallOwnerOverview() };
+  });
+
+export const rejectPendingMallShop = createServerFn({ method: "POST" })
+  .inputValidator((data) =>
+    z.object({ token: tokenSchema, shopId: z.string().trim().min(2).max(80) }).parse(data),
+  )
+  .handler(async ({ data }) => {
+    await assertMallOwnerSession(data.token);
+    const updated = await commerceRepo.setShopActive(data.shopId, false);
+    return { shop: updated, overview: await commerceRepo.getMallOwnerOverview() };
+  });
+
+export const extendMallShopTrial = createServerFn({ method: "POST" })
+  .inputValidator((data) =>
+    z
+      .object({
+        token: tokenSchema,
+        shopId: z.string().trim().min(2).max(80),
+        extraDays: z.number().int().min(1).max(365).default(FREE_TRIAL_DAYS),
+      })
+      .parse(data),
+  )
+  .handler(async ({ data }) => {
+    await assertMallOwnerSession(data.token);
+    const updated = await commerceRepo.extendShopTrial(data.shopId, data.extraDays);
+    return { shop: updated, overview: await commerceRepo.getMallOwnerOverview() };
+  });
+
+export const upgradeMallShopPackage = createServerFn({ method: "POST" })
+  .inputValidator((data) =>
+    z
+      .object({
+        token: tokenSchema,
+        shopId: z.string().trim().min(2).max(80),
+        packageType: z.enum(["monthly", "lifetime"]).default("monthly"),
+      })
+      .parse(data),
+  )
+  .handler(async ({ data }) => {
+    await assertMallOwnerSession(data.token);
+    const updated = await commerceRepo.upgradeShopPackage(data.shopId, data.packageType);
     return { shop: updated, overview: await commerceRepo.getMallOwnerOverview() };
   });
 
@@ -295,6 +436,18 @@ export const getShopReferralStatus = createServerFn({ method: "POST" })
     return await commerceRepo.getShopReferralStatus(shopId);
   });
 
+export const getShopSubscriptionStatus = createServerFn({ method: "POST" })
+  .inputValidator((data) => z.object({ token: tokenSchema }).parse(data))
+  .handler(async ({ data }) => {
+    const { shopId } = await assertShopSession(data.token, [
+      "shop_owner",
+      "shop_manager",
+      "order_agent",
+      "accountant",
+    ]);
+    return await commerceRepo.getShopSubscriptionStatus(shopId);
+  });
+
 export const listEnrichedOrders = createServerFn({ method: "POST" })
   .inputValidator((data) => z.object({ token: tokenSchema }).parse(data))
   .handler(async ({ data }) => {
@@ -349,6 +502,7 @@ export const updateOrderStatusAuthorized = createServerFn({ method: "POST" })
       "shop_manager",
       "order_agent",
     ]);
+    await assertShopTrialNotExpired(shopId);
     const existing = listTrackingRecords(shopId).find(
       (r) => r.order_number.toUpperCase() === data.order_number.toUpperCase(),
     );
@@ -370,10 +524,17 @@ export const updateOrderStatusAuthorized = createServerFn({ method: "POST" })
     // Automatic server-side commission accrual (on delivered) or cancellation (on returned/other)
     // Direct in-shop POS sales NEVER accrue mall commission.
     if (!existing.is_direct_pos && !updated.order_number.toUpperCase().startsWith("POS-")) {
+      const subtotalsByShop = resolveOrderSubtotalsByShop(updated.items ?? []);
       commerceRepo.syncOrderCommission(
         updated.order_number,
         data.shipment_status,
-        resolveOrderSubtotalsByShop(updated.items ?? []),
+        subtotalsByShop,
+        updated.currency,
+      );
+      await commerceRepo.persistShopCommissionAccruals(
+        updated.order_number,
+        data.shipment_status,
+        subtotalsByShop,
         updated.currency,
       );
     }
@@ -430,6 +591,7 @@ export const createDirectShopSale = createServerFn({ method: "POST" })
       "shop_manager",
       "order_agent",
     ]);
+    await assertShopTrialNotExpired(shopId);
     const products = await fetchAdminProducts(shopId);
     const productByCode = new Map(products.map((p) => [p.code.toUpperCase(), p]));
 
@@ -594,7 +756,7 @@ export const getOrderInvoice = createServerFn({ method: "POST" })
     const shopMeta = {
       name: shop?.name || session.shopName || "Hadjer Global Mall",
       wilaya: shop?.city || "الجزائر",
-      phone: shop?.phone || "+213 656 95 05 34",
+      phone: shop?.phone || ADMIN_WHATSAPP_DISPLAY,
     };
     const existing = commerceRepo.getInvoiceByOrderNumber(data.orderNumber, shopId);
     const canEditVersement =
@@ -765,7 +927,7 @@ export const testSheetsWebhook = createServerFn({ method: "POST" })
       order_number: "TEST-CONNECTION",
       created_at: new Date().toISOString(),
       shop_name: session.shopName || "متجر في هاجر مول",
-      phone: "+213656950534",
+      phone: `+${ADMIN_WHATSAPP_NUMBER}`,
       country: "الجزائر",
       wilaya: "الجزائر",
       source: "direct",

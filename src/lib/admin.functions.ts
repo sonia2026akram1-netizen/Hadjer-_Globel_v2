@@ -10,6 +10,7 @@ import {
 } from "./admin.server";
 import {
   assertShopSession,
+  assertShopTrialNotExpired,
   commerceRepo,
   resolveOrderSubtotalsByShop,
 } from "./commerce-repository.server";
@@ -90,6 +91,7 @@ export const upsertAdminProduct = createServerFn({ method: "POST" })
   )
   .handler(async ({ data }) => {
     const { session, shopId } = await assertShopSession(data.token, ["shop_owner", "shop_manager"]);
+    await assertShopTrialNotExpired(shopId);
     const saved = await saveAdminProduct(data.product, shopId);
     if (typeof data.product.weight_kg === "number" && Number.isFinite(data.product.weight_kg)) {
       const code = saved.code.toUpperCase();
@@ -134,6 +136,7 @@ export const setAdminProductVisibility = createServerFn({ method: "POST" })
   )
   .handler(async ({ data }) => {
     const { shopId } = await assertShopSession(data.token, ["shop_owner", "shop_manager"]);
+    await assertShopTrialNotExpired(shopId);
     return changeProductVisibility(data.id, data.is_active, shopId);
   });
 
@@ -154,7 +157,8 @@ export const uploadAdminProductImage = createServerFn({ method: "POST" })
       .parse({ token: data.get("token"), file: data.get("file") });
   })
   .handler(async ({ data }) => {
-    await assertShopSession(data.token, ["shop_owner", "shop_manager"]);
+    const { shopId } = await assertShopSession(data.token, ["shop_owner", "shop_manager"]);
+    await assertShopTrialNotExpired(shopId);
     return uploadAdminImage(data.file);
   });
 
@@ -196,6 +200,7 @@ export const saveAdminProductShipping = createServerFn({ method: "POST" })
   )
   .handler(async ({ data }) => {
     const { shopId } = await assertShopSession(data.token, ["shop_owner", "shop_manager"]);
+    await assertShopTrialNotExpired(shopId);
     const ownerShopId = resolveProductOwnerShopId(data.meta.code);
     if (ownerShopId && ownerShopId !== shopId) {
       throw new Error("لا يمكنك تعديل إعدادات شحن منتج تابع لمحل آخر");
@@ -213,6 +218,7 @@ export const updateAdminShipmentTracking = createServerFn({ method: "POST" })
       "shop_manager",
       "order_agent",
     ]);
+    await assertShopTrialNotExpired(shopId);
     const existing = listTrackingRecords(shopId).find(
       (r) => r.order_number.toUpperCase() === data.tracking.order_number.toUpperCase(),
     );
@@ -225,10 +231,17 @@ export const updateAdminShipmentTracking = createServerFn({ method: "POST" })
       products,
     );
     setTrackingStockDeducted(updated.order_number, stockResult.stockDeducted);
+    const subtotalsByShop = resolveOrderSubtotalsByShop(updated.items ?? []);
     commerceRepo.syncOrderCommission(
       updated.order_number,
       updated.shipment_status,
-      resolveOrderSubtotalsByShop(updated.items ?? []),
+      subtotalsByShop,
+      updated.currency,
+    );
+    await commerceRepo.persistShopCommissionAccruals(
+      updated.order_number,
+      updated.shipment_status,
+      subtotalsByShop,
       updated.currency,
     );
     return { ...updated, stock_deducted: stockResult.stockDeducted };
@@ -249,6 +262,7 @@ export const publishOrderToSharedTransport = createServerFn({ method: "POST" })
       "shop_manager",
       "order_agent",
     ]);
+    await assertShopTrialNotExpired(shopId);
     const normalized = data.order_number.toUpperCase();
     const existing = listTrackingRecords(shopId).find((row) => row.order_number === normalized);
     if (!existing) {
@@ -268,10 +282,17 @@ export const publishOrderToSharedTransport = createServerFn({ method: "POST" })
       products,
     );
     setTrackingStockDeducted(updated.order_number, stockResult.stockDeducted);
+    const subtotalsByShop = resolveOrderSubtotalsByShop(updated.items ?? []);
     commerceRepo.syncOrderCommission(
       updated.order_number,
       "awaiting_traveler",
-      resolveOrderSubtotalsByShop(updated.items ?? []),
+      subtotalsByShop,
+      updated.currency,
+    );
+    await commerceRepo.persistShopCommissionAccruals(
+      updated.order_number,
+      "awaiting_traveler",
+      subtotalsByShop,
       updated.currency,
     );
     return {
@@ -351,6 +372,7 @@ export const saveAdminInventoryItem = createServerFn({ method: "POST" })
   )
   .handler(async ({ data }) => {
     const { session, shopId } = await assertShopSession(data.token, ["shop_owner", "shop_manager"]);
+    await assertShopTrialNotExpired(shopId);
     const ownerShopId = resolveProductOwnerShopId(data.item.code);
     if (ownerShopId && ownerShopId !== shopId) {
       throw new Error("لا يمكنك تعديل مخزون منتج تابع لمحل آخر");

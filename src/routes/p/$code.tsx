@@ -41,7 +41,12 @@ import { validatePhoneForCountry } from "@/lib/phone";
 import { formatMarketPrice } from "@/lib/pricing";
 import { useTranslatedProduct } from "@/hooks/use-product-translation";
 import { INVOICE_COPY, buildOfficialInvoiceFromReceipt } from "@/lib/official-invoice";
-import { localizeOrderSource, localizeShop } from "@/lib/translations";
+import {
+  localizeFabric,
+  localizeOrderSource,
+  localizeSeriesSizes,
+  localizeShop,
+} from "@/lib/translations";
 import { cn } from "@/lib/utils";
 import { getWhatsAppUrl } from "@/lib/whatsapp";
 
@@ -326,7 +331,8 @@ function ProductLandingPage() {
           </div>
           {product.fabric && (
             <p className="mt-2 text-xs text-muted-foreground">
-              {product.fabric} · {product.series_sizes}
+              {localizeFabric(product.fabric, locale)} ·{" "}
+              {localizeSeriesSizes(product.series_sizes, locale)}
             </p>
           )}
           {translated.description && (

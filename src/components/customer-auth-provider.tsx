@@ -174,7 +174,7 @@ export function CustomerAuthProvider({ children }: { children: ReactNode }) {
       <Dialog open={isPasswordRecovery} onOpenChange={setIsPasswordRecovery}>
         <DialogContent
           dir={locale === "ar" ? "rtl" : "ltr"}
-          className="max-w-sm rounded-3xl border-gold/45 bg-background p-6"
+          className="w-[95vw] max-w-md mx-auto sm:max-w-sm rounded-3xl border-gold/45 bg-background p-5 sm:p-6"
         >
           <DialogHeader className="text-start">
             <DialogTitle className="flex items-center gap-2 text-base font-extrabold text-ink">

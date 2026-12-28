@@ -20,6 +20,7 @@ import {
 } from "@/lib/mall";
 import {
   localizeAlgerianDelivery,
+  localizeFabric,
   localizePavilion,
   localizeProductName,
   localizeShop,
@@ -67,7 +68,10 @@ export function PavilionShopsSection({
                 .toLocaleLowerCase(locale)
                 .includes(normalizedQuery) ||
               product.code.toLocaleLowerCase().includes(normalizedQuery) ||
-              product.fabric.toLocaleLowerCase("ar").includes(normalizedQuery)),
+              product.fabric.toLocaleLowerCase("ar").includes(normalizedQuery) ||
+              localizeFabric(product.fabric, locale)
+                .toLocaleLowerCase(locale)
+                .includes(normalizedQuery)),
         );
         return (
           rawShop.name.toLocaleLowerCase("ar").includes(normalizedQuery) ||
@@ -77,6 +81,7 @@ export function PavilionShopsSection({
           rawShop.city.toLocaleLowerCase("ar").includes(normalizedQuery) ||
           localized.city.toLocaleLowerCase(locale).includes(normalizedQuery) ||
           rawShop.owner.toLocaleLowerCase("ar").includes(normalizedQuery) ||
+          localized.owner.toLocaleLowerCase(locale).includes(normalizedQuery) ||
           hasMatchingProduct
         );
       },
@@ -86,7 +91,7 @@ export function PavilionShopsSection({
   const DirectionArrow = dir === "rtl" ? ArrowUpLeft : ArrowUpRight;
 
   return (
-    <section id="mall-shops" className="border-b bg-card/50">
+    <section id="mall-shops" dir={dir} className="border-b bg-card/50">
       <div className="mx-auto max-w-7xl px-4 pb-10 pt-2 sm:px-8 sm:pb-12 sm:pt-3">
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
           <div>
@@ -290,7 +295,7 @@ export function PavilionShopsSection({
             open={Boolean(chatShop)}
             onOpenChange={(open) => !open && setChatShop(null)}
             shopId={chatShop.id}
-            shopName={chatShop.name}
+            shopName={localizeShop(chatShop, locale).name}
           />
         </Suspense>
       )}

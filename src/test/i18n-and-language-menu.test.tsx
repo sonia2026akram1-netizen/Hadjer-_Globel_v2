@@ -1,9 +1,12 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { FloatingActions } from "@/components/floating-actions";
 import { LanguageMenuButton } from "@/components/language-menu-button";
 import { LanguageProvider, useLanguage } from "@/components/language-provider";
 import { MarketProvider } from "@/components/market-provider";
+import { OfflineIndicator } from "@/components/offline-indicator";
+import { OpenShopDialog } from "@/components/open-shop-dialog";
 import { PavilionShopsSection } from "@/components/pavilion-shops-section";
 import { ShippingConfigProvider } from "@/components/shipping-config-provider";
 import { SiteHeader } from "@/components/site-header";
@@ -18,7 +21,9 @@ import {
   TRANSLATIONS,
   localizeAlgerianDelivery,
   localizeCategory,
+  localizeColor,
   localizeCountryName,
+  localizeFabric,
   localizeHighlightTag,
   localizeOrderSource,
   localizePavilion,
@@ -26,6 +31,7 @@ import {
   localizeReferralAlert,
   localizeRentalPlan,
   localizeSaleMode,
+  localizeSeriesSizes,
   localizeShipmentStatus,
   localizeShop,
   localizeStaffRole,
@@ -109,6 +115,9 @@ describe("Single circular language dropdown, full translation & RTL/LTR flipping
     expect(screen.getByTestId("menu-about")).toBeTruthy();
     expect(screen.getByTestId("menu-support")).toBeTruthy();
     expect(screen.getByTestId("menu-help")).toBeTruthy();
+    const mallAdminLink = screen.getByTestId("menu-mall-admin");
+    expect(mallAdminLink.getAttribute("href")).toBe("/admin");
+    expect(mallAdminLink.textContent).toContain("إدارة المول");
     window.history.pushState({}, "", "/");
     fireEvent.keyDown(document.body, { key: "Escape", code: "Escape" });
 
@@ -464,5 +473,69 @@ describe("Single circular language dropdown, full translation & RTL/LTR flipping
       globalThis.ResizeObserver = prevRO;
       vi.useRealTimers();
     }
+  });
+
+  it("translates shop owners, names, descriptions, fabrics, colors, and sizes with zero Arabic leakage in fr/en/tr/zh", () => {
+    const hasArabic = /[\u0600-\u06FF]/;
+    const nonArabicLocales = ["fr", "en", "tr", "zh"] as const;
+
+    for (const loc of nonArabicLocales) {
+      for (const shop of INITIAL_MALL_SHOPS) {
+        const localized = localizeShop(shop, loc);
+        expect(localized.name).not.toMatch(hasArabic);
+        expect(localized.owner).not.toMatch(hasArabic);
+        expect(localized.city).not.toMatch(hasArabic);
+        expect(localized.specialty).not.toMatch(hasArabic);
+        expect(localized.description).not.toMatch(hasArabic);
+      }
+
+      expect(localizeFabric("ساتان فاخر", loc)).not.toMatch(hasArabic);
+      expect(localizeFabric("كانفاس مشمع", loc)).not.toMatch(hasArabic);
+      expect(localizeColor("أخضر مريمي", loc)).not.toMatch(hasArabic);
+      expect(localizeColor("وردي ترابي", loc)).not.toMatch(hasArabic);
+      expect(localizeSeriesSizes("2 / 3 / 4 / 5 / 6 / 7 سنوات", loc)).not.toMatch(hasArabic);
+      expect(localizeSeriesSizes("مقاس موحد × 12 قطعة", loc)).not.toMatch(hasArabic);
+    }
+  });
+
+  it("renders OpenShopDialog with mobile w-[95vw] max-w-md mx-auto, text wrapping, higher z-[100] than floating widgets, and syncs body dir", async () => {
+    render(
+      <LanguageProvider>
+        <StoreProvider>
+          <LanguageMenuButton />
+          <FloatingActions />
+          <OfflineIndicator />
+          <OpenShopDialog open defaultPavilion="dz" onOpenChange={vi.fn()} />
+        </StoreProvider>
+      </LanguageProvider>,
+    );
+
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog.className).toContain("w-[95vw]");
+    expect(dialog.className).toContain("max-w-md");
+    expect(dialog.className).toContain("mx-auto");
+    expect(dialog.className).toContain("z-[100]");
+
+    const whatsappBtn = screen.getByTestId("open-shop-whatsapp-btn");
+    expect(whatsappBtn.className).toContain("whitespace-normal");
+    expect(whatsappBtn.className).toContain("break-words");
+
+    const favButtonContainer = screen.getByLabelText(
+      TRANSLATIONS.ar["openFavoritesAria"],
+    ).parentElement;
+    expect(favButtonContainer?.className).toContain("z-30");
+
+    expect(document.documentElement.dir).toBe("rtl");
+    expect(document.body.dir).toBe("rtl");
+
+    const trigger = screen.getByTestId("language-menu-trigger");
+    fireEvent.keyDown(trigger, { key: "Enter", code: "Enter" });
+    fireEvent.click(await screen.findByRole("menuitem", { name: /简体中文/ }));
+
+    await waitFor(() => {
+      expect(document.documentElement.dir).toBe("ltr");
+      expect(document.body.dir).toBe("ltr");
+      expect(dialog.getAttribute("dir")).toBe("ltr");
+    });
   });
 });

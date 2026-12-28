@@ -332,7 +332,7 @@ export function DailyCashRegisterCard({
       <Dialog open={detailsOpen} onOpenChange={setDetailsOpen}>
         <DialogContent
           dir={dir}
-          className="max-h-[90dvh] w-[calc(100%-1rem)] max-w-2xl overflow-y-auto rounded-3xl border-gold/45 bg-background p-4 sm:p-6"
+          className="max-h-[90dvh] w-[95vw] max-w-md mx-auto overflow-y-auto overflow-x-hidden rounded-3xl border-gold/45 bg-background p-4 sm:max-w-2xl sm:p-6"
         >
           <DialogHeader className="text-start">
             <DialogTitle className="flex items-center gap-2 text-lg font-bold text-ink">

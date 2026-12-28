@@ -1310,7 +1310,7 @@ export function PostGeneratorDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         dir={dir}
-        className="max-h-[92dvh] max-w-3xl overflow-y-auto border-gold/45 bg-background p-4 sm:p-6"
+        className="max-h-[92dvh] w-[95vw] max-w-md mx-auto overflow-y-auto overflow-x-hidden border-gold/45 bg-background p-4 sm:max-w-3xl sm:p-6"
       >
         <DialogHeader className="text-start">
           <DialogTitle className="flex items-center gap-2 text-lg font-bold text-ink">

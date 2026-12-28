@@ -30,6 +30,52 @@ export const STAFF_ROLE_LABELS: Record<StaffRole, string> = {
   accountant: "محاسب (الديون والمقبوضات)",
 };
 
+export const FREE_TRIAL_DAYS = 30;
+export const FREE_TRIAL_MAX_PRODUCTS = 30;
+export const DEFAULT_MALL_COMMISSION_RATE = 5;
+
+export const ADMIN_WHATSAPP_NUMBER = "213656950534";
+export const ADMIN_WHATSAPP_DISPLAY = "+213 656 95 05 34";
+
+export const SHOP_PACKAGE_TYPES = ["free_trial", "monthly", "lifetime"] as const;
+export type ShopPackageType = (typeof SHOP_PACKAGE_TYPES)[number];
+
+export type ShopDataJsonb = {
+  package_type: ShopPackageType;
+  plan_name: string;
+  trial_days: number;
+  trial_ends_at: string | null;
+  max_products: number | null;
+  commission_rate: number;
+  specialty?: string;
+  owner_name?: string;
+  delivered_sales_total?: number;
+  due_commission_total?: number;
+  paid_commission_total?: number;
+  commission_payments?: CommissionPaymentRecord[];
+};
+
+export type ShopSubscriptionStatus = {
+  packageType: ShopPackageType;
+  planName: string;
+  trialDays: number;
+  trialEndsAt: string | null;
+  maxProducts: number | null;
+  commissionRate: number;
+  isTrialExpired: boolean;
+};
+
+export function isShopTrialExpired(
+  shop: { packageType?: ShopPackageType; trialEndsAt?: string | null },
+  nowMs = Date.now(),
+): boolean {
+  if (shop.packageType !== "free_trial") return false;
+  if (!shop.trialEndsAt) return false;
+  const endMs = Date.parse(shop.trialEndsAt);
+  if (!Number.isFinite(endMs)) return false;
+  return nowMs >= endMs;
+}
+
 export const COMMISSION_TYPES = ["percentage", "fixed_per_order"] as const;
 export type CommissionType = (typeof COMMISSION_TYPES)[number];
 
@@ -56,6 +102,13 @@ export type MallOwnerShopSummary = {
   nif?: string;
   activityProof?: string;
   isLifetimeLicense?: boolean;
+  packageType: ShopPackageType;
+  planName: string;
+  trialDays: number;
+  trialEndsAt: string | null;
+  maxProducts: number | null;
+  isTrialExpired: boolean;
+  deliveredSalesTotal: number;
   referralCode: string;
   referredByCode?: string | undefined;
   subscriptionPaidMonth: string | null;
@@ -104,10 +157,26 @@ export type PublicShopFlag = {
   id: string;
   isActive: boolean;
   isVip: boolean;
+  isTrialExpired?: boolean;
+};
+
+export type PendingShopRegistrationResult = {
+  shopId: string;
+  shopName: string;
+  ownerName: string;
+  phone: string;
+  pavilion: MallPavilionKey;
+  city: string;
+  specialty: string;
+  planId: ShopPackageType;
+  planName: string;
+  isActive: false;
+  createdAt: string;
 };
 
 export type MallOwnerOverview = {
   shops: MallOwnerShopSummary[];
+  supabaseConfigured?: boolean;
   totals: {
     totalDue: number;
     totalPaid: number;
@@ -134,6 +203,7 @@ export type PublicSessionInfo = {
   role: StaffRole;
   shopId: string | null;
   shopName?: string | undefined;
+  subscription?: ShopSubscriptionStatus | undefined;
 };
 
 export type InvoiceItem = {

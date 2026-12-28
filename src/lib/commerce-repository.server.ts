@@ -1,15 +1,24 @@
 import { createHash, randomBytes } from "node:crypto";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
-import { assertAdminPassword, getConfiguredAdminPasscode } from "./admin.server";
+import {
+  assertAdminPassword,
+  getConfiguredAdminPasscode,
+  resolveProductOwnerShopId,
+} from "./admin.server";
 import type { OrderSource } from "./attribution";
 import type { OrderReceipt } from "./catalog";
 import {
   COMMISSION_TYPES,
+  DEFAULT_MALL_COMMISSION_RATE,
+  FREE_TRIAL_DAYS,
+  FREE_TRIAL_MAX_PRODUCTS,
   MANAGED_SHOP_STAFF_ROLES,
+  SHOP_PACKAGE_TYPES,
   SHOP_STAFF_ROLES,
   STAFF_ROLES,
   STAFF_ROLE_LABELS,
+  isShopTrialExpired,
   type CommissionPaymentRecord,
   type CommissionType,
   type CustomerLedger,
@@ -22,16 +31,20 @@ import {
   type MallOwnerOverview,
   type MallOwnerShopSummary,
   type OrderAttributionRecord,
+  type PendingShopRegistrationResult,
   type PublicSessionInfo,
   type PublicShopFlag,
   type ReferralInvitedShopItem,
   type SheetsSyncStatus,
+  type ShopDataJsonb,
+  type ShopPackageType,
   type ShopReferralStatus,
   type ShopStaffRole,
+  type ShopSubscriptionStatus,
   type StaffAccountPublic,
   type StaffRole,
 } from "./commerce-shared";
-import { INITIAL_MALL_SHOPS, getProductShop, type MallPavilionKey } from "./mall";
+import { INITIAL_MALL_SHOPS, RENTAL_PLANS, getProductShop, type MallPavilionKey } from "./mall";
 import { hasSupabaseAdminEnv } from "./mock-store.server";
 import { normalizePhoneKey } from "./phone";
 import { validateSheetsWebhookUrl } from "./sheets.server";
@@ -39,10 +52,15 @@ import { supabaseShopsDal, type DbShopRow } from "./supabase-shops-dal.server";
 
 export {
   COMMISSION_TYPES,
+  DEFAULT_MALL_COMMISSION_RATE,
+  FREE_TRIAL_DAYS,
+  FREE_TRIAL_MAX_PRODUCTS,
   MANAGED_SHOP_STAFF_ROLES,
+  SHOP_PACKAGE_TYPES,
   SHOP_STAFF_ROLES,
   STAFF_ROLES,
   STAFF_ROLE_LABELS,
+  isShopTrialExpired,
   type CommissionPaymentRecord,
   type CommissionType,
   type CustomerLedger,
@@ -55,12 +73,16 @@ export {
   type MallOwnerOverview,
   type MallOwnerShopSummary,
   type OrderAttributionRecord,
+  type PendingShopRegistrationResult,
   type PublicSessionInfo,
   type PublicShopFlag,
   type ReferralInvitedShopItem,
   type SheetsSyncStatus,
+  type ShopDataJsonb,
+  type ShopPackageType,
   type ShopReferralStatus,
   type ShopStaffRole,
+  type ShopSubscriptionStatus,
   type StaffAccountPublic,
   type StaffRole,
 };
@@ -78,6 +100,13 @@ export type ShopRecord = {
   nif?: string;
   activityProof?: string;
   isLifetimeLicense?: boolean;
+  packageType: ShopPackageType;
+  planName: string;
+  trialDays: number;
+  trialEndsAt: string | null;
+  maxProducts: number | null;
+  specialty?: string;
+  ownerName?: string;
   referralCode: string;
   referredByCode?: string | undefined;
   subscriptionPaidMonth: string | null;
@@ -85,6 +114,10 @@ export type ShopRecord = {
   commissionType: CommissionType;
   commissionValue: number;
   commissionCurrency: string;
+  deliveredSalesTotal?: number;
+  dueCommissionTotal?: number;
+  paidCommissionTotal?: number;
+  commissionPayments?: CommissionPaymentRecord[];
   createdAt: string;
   updatedAt: string;
 };
@@ -96,10 +129,21 @@ type ShopExtraMeta = {
   nif?: string;
   activityProof?: string;
   isLifetimeLicense?: boolean;
+  packageType?: ShopPackageType;
+  planName?: string;
+  trialDays?: number;
+  trialEndsAt?: string | null;
+  maxProducts?: number | null;
+  specialty?: string;
+  ownerName?: string;
   referralCode?: string;
   referredByCode?: string;
   subscriptionPaidMonth?: string | null;
   monthlyPlanPriceDzd?: number;
+  deliveredSalesTotal?: number;
+  dueCommissionTotal?: number;
+  paidCommissionTotal?: number;
+  commissionPayments?: CommissionPaymentRecord[];
 };
 
 export const REFERRAL_TARGET_SHOPS = 3;
@@ -175,6 +219,25 @@ export const createShopWithManagerSchema = z
     message: "نسبة العمولة لا تتجاوز 100%",
     path: ["commissionValue"],
   });
+
+export const registerPendingShopSchema = z.object({
+  ownerName: z.string().trim().min(2, "يرجى إدخال الاسم الكامل للتاجر").max(80),
+  shopName: z.string().trim().min(2, "يرجى إدخال اسم المحل (حرفان على الأقل)").max(100),
+  pavilion: z.enum(["dz", "cn", "tr", "fr", "tn"]).default("dz"),
+  city: z.string().trim().max(80).default(""),
+  specialty: z.string().trim().min(2, "يرجى إدخال تخصص المحل").max(100),
+  phone: z
+    .string()
+    .trim()
+    .regex(/^\+?[0-9\s-]{8,20}$/, "يرجى إدخال رقم هاتف / واتساب صحيح"),
+  planId: z.enum(SHOP_PACKAGE_TYPES).default("lifetime"),
+  username: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .regex(/^[a-z0-9_.-]{3,32}$/, "اسم المستخدم: 3-32 حرفاً إنجليزياً أو رقماً"),
+  password: z.string().min(8, "كلمة السر يجب أن تكون 8 أحرف على الأقل").max(120),
+});
 
 export const updateShopCommissionSchema = z
   .object({
@@ -296,7 +359,7 @@ function defaultReferralCodeForShopId(shopId: string): string {
 export function resolveOrderShopId(receipt: Pick<OrderReceipt, "items">): string {
   const firstCode = receipt.items[0]?.code;
   if (!firstCode) return DEFAULT_SHOP_ID;
-  return getProductShop(firstCode)?.id ?? DEFAULT_SHOP_ID;
+  return resolveProductOwnerShopId(firstCode) ?? getProductShop(firstCode)?.id ?? DEFAULT_SHOP_ID;
 }
 
 export function resolveOrderSubtotalsByShop(
@@ -304,7 +367,8 @@ export function resolveOrderSubtotalsByShop(
 ): Map<string, number> {
   const map = new Map<string, number>();
   for (const item of items) {
-    const shopId = getProductShop(item.code)?.id ?? DEFAULT_SHOP_ID;
+    const shopId =
+      resolveProductOwnerShopId(item.code) ?? getProductShop(item.code)?.id ?? DEFAULT_SHOP_ID;
     map.set(shopId, Number(((map.get(shopId) ?? 0) + item.total_amount).toFixed(2)));
   }
   return map;
@@ -320,7 +384,16 @@ export interface CommerceRepository {
   createShopWithManager(
     input: z.infer<typeof createShopWithManagerSchema>,
   ): Promise<MallOwnerShopSummary>;
+  registerPendingShop(
+    input: z.infer<typeof registerPendingShopSchema>,
+  ): Promise<PendingShopRegistrationResult>;
   setShopActive(shopId: string, isActive: boolean): Promise<MallOwnerShopSummary>;
+  extendShopTrial(shopId: string, extraDays?: number): Promise<MallOwnerShopSummary>;
+  upgradeShopPackage(
+    shopId: string,
+    packageType: "monthly" | "lifetime",
+  ): Promise<MallOwnerShopSummary>;
+  getShopSubscriptionStatus(shopId: string): Promise<ShopSubscriptionStatus | null>;
   setShopVip(shopId: string, isVip: boolean): Promise<MallOwnerShopSummary>;
   setShopVerified(shopId: string, isVerified: boolean): Promise<MallOwnerShopSummary>;
   updateShopVerification(input: {
@@ -347,6 +420,12 @@ export interface CommerceRepository {
     subtotalsByShop: ReadonlyMap<string, number>,
     currency?: string,
   ): void;
+  persistShopCommissionAccruals(
+    orderNumber: string,
+    nextStatus: string,
+    subtotalsByShop: ReadonlyMap<string, number>,
+    currency?: string,
+  ): Promise<void>;
   // Idempotent demo data seeder used strictly in preview mode
   seedPreviewDemoData(): void;
 
@@ -408,6 +487,15 @@ export interface CommerceRepository {
     username?: string,
   ): PublicSessionInfo;
   verifySession(token: string): Promise<AuthSession | null>;
+  getSessionUserId(token: string): string | null;
+  restoreSessionFromPayload(payload: {
+    u: string;
+    n: string;
+    d: string;
+    r: StaffRole;
+    s: string | null;
+    exp: number;
+  }): Promise<PublicSessionInfo | null>;
   revokeSession(token: string): void;
   buildDailySummary(orderCountToday: number, shopId: string): DailySummary;
 }
@@ -452,6 +540,8 @@ class HybridCommerceRepository implements CommerceRepository {
             ? 13000
             : DEFAULT_MONTHLY_PLAN_PRICE_DZD;
 
+      const isLifetime = Boolean(seed.isLifetimeLicense) || seed.planId === "annual";
+      const planInfo = RENTAL_PLANS.find((p) => p.id === (isLifetime ? "lifetime" : "monthly"));
       this.fallbackShops.set(seed.id, {
         id: seed.id,
         name: seed.name,
@@ -460,12 +550,19 @@ class HybridCommerceRepository implements CommerceRepository {
         city: seed.city,
         isActive: true,
         isVip: Boolean(seed.isVip),
+        isVerified: Boolean(seed.isVerified),
+        isLifetimeLicense: isLifetime,
+        packageType: isLifetime ? "lifetime" : "monthly",
+        planName: planInfo?.name ?? "الباقة الشهرية",
+        trialDays: 0,
+        trialEndsAt: null,
+        maxProducts: null,
         referralCode: code,
         ...(rel ? { referredByCode: rel.referredByCode } : {}),
         subscriptionPaidMonth: rel ? (rel.paidThisMonth ? currentMonth : null) : currentMonth,
         monthlyPlanPriceDzd: planPrice,
         commissionType: "percentage",
-        commissionValue: 5,
+        commissionValue: DEFAULT_MALL_COMMISSION_RATE,
         commissionCurrency: "DZD",
         createdAt: seed.rentedAt ? `${seed.rentedAt}T08:00:00.000Z` : now,
         updatedAt: now,
@@ -476,6 +573,37 @@ class HybridCommerceRepository implements CommerceRepository {
   private mapDbShopRow(row: DbShopRow): ShopRecord {
     const extra = this.shopExtraMeta.get(row.id);
     const currentMonth = getCurrentBillingMonth();
+    const rawData = row.data && typeof row.data === "object" ? row.data : null;
+    const rawPkg = rawData?.package_type ?? extra?.packageType;
+    const packageType: ShopPackageType =
+      rawPkg === "free_trial" || rawPkg === "monthly" || rawPkg === "lifetime"
+        ? rawPkg
+        : extra?.isLifetimeLicense
+          ? "lifetime"
+          : "monthly";
+    const fallbackPlan = RENTAL_PLANS.find((p) => p.id === packageType);
+    const planName =
+      rawData?.plan_name ?? extra?.planName ?? fallbackPlan?.name ?? "الباقة الشهرية";
+    const trialDays =
+      typeof rawData?.trial_days === "number"
+        ? rawData.trial_days
+        : typeof extra?.trialDays === "number"
+          ? extra.trialDays
+          : packageType === "free_trial"
+            ? FREE_TRIAL_DAYS
+            : 0;
+    const trialEndsAt =
+      rawData && "trial_ends_at" in rawData
+        ? (rawData.trial_ends_at ?? null)
+        : (extra?.trialEndsAt ?? null);
+    const maxProducts =
+      rawData && "max_products" in rawData
+        ? (rawData.max_products ?? null)
+        : extra && "maxProducts" in extra
+          ? (extra.maxProducts ?? null)
+          : packageType === "free_trial"
+            ? FREE_TRIAL_MAX_PRODUCTS
+            : null;
     return {
       id: row.id,
       name: row.name,
@@ -488,7 +616,18 @@ class HybridCommerceRepository implements CommerceRepository {
       commercialRegister: extra?.commercialRegister,
       nif: extra?.nif,
       activityProof: extra?.activityProof,
-      isLifetimeLicense: extra?.isLifetimeLicense,
+      isLifetimeLicense: extra?.isLifetimeLicense ?? packageType === "lifetime",
+      packageType,
+      planName,
+      trialDays,
+      trialEndsAt,
+      maxProducts,
+      ...(rawData?.specialty || extra?.specialty
+        ? { specialty: rawData?.specialty ?? extra?.specialty }
+        : {}),
+      ...(rawData?.owner_name || extra?.ownerName
+        ? { ownerName: rawData?.owner_name ?? extra?.ownerName }
+        : {}),
       referralCode: extra?.referralCode ?? defaultReferralCodeForShopId(row.id),
       referredByCode: extra?.referredByCode,
       subscriptionPaidMonth:
@@ -499,9 +638,71 @@ class HybridCommerceRepository implements CommerceRepository {
       commissionType: row.commission_type,
       commissionValue: Number(row.commission_value),
       commissionCurrency: row.commission_currency,
+      ...(typeof rawData?.delivered_sales_total === "number"
+        ? { deliveredSalesTotal: rawData.delivered_sales_total }
+        : typeof extra?.deliveredSalesTotal === "number"
+          ? { deliveredSalesTotal: extra.deliveredSalesTotal }
+          : {}),
+      ...(typeof rawData?.due_commission_total === "number"
+        ? { dueCommissionTotal: rawData.due_commission_total }
+        : typeof extra?.dueCommissionTotal === "number"
+          ? { dueCommissionTotal: extra.dueCommissionTotal }
+          : {}),
+      ...(typeof rawData?.paid_commission_total === "number"
+        ? { paidCommissionTotal: rawData.paid_commission_total }
+        : typeof extra?.paidCommissionTotal === "number"
+          ? { paidCommissionTotal: extra.paidCommissionTotal }
+          : {}),
+      ...(Array.isArray(rawData?.commission_payments)
+        ? { commissionPayments: rawData.commission_payments }
+        : Array.isArray(extra?.commissionPayments)
+          ? { commissionPayments: extra.commissionPayments }
+          : {}),
       createdAt: row.created_at,
       updatedAt: row.updated_at,
     };
+  }
+
+  private toShopDataJsonb(shop: ShopRecord): ShopDataJsonb {
+    return {
+      package_type: shop.packageType,
+      plan_name: shop.planName,
+      trial_days: shop.trialDays,
+      trial_ends_at: shop.trialEndsAt,
+      max_products: shop.maxProducts,
+      commission_rate: Number(shop.commissionValue) || DEFAULT_MALL_COMMISSION_RATE,
+      ...(shop.specialty ? { specialty: shop.specialty } : {}),
+      ...(shop.ownerName ? { owner_name: shop.ownerName } : {}),
+      ...(typeof shop.deliveredSalesTotal === "number"
+        ? { delivered_sales_total: shop.deliveredSalesTotal }
+        : {}),
+      ...(typeof shop.dueCommissionTotal === "number"
+        ? { due_commission_total: shop.dueCommissionTotal }
+        : {}),
+      ...(typeof shop.paidCommissionTotal === "number"
+        ? { paid_commission_total: shop.paidCommissionTotal }
+        : {}),
+      ...(Array.isArray(shop.commissionPayments)
+        ? { commission_payments: shop.commissionPayments }
+        : {}),
+    };
+  }
+
+  private toSubscriptionStatus(shop: ShopRecord): ShopSubscriptionStatus {
+    return {
+      packageType: shop.packageType,
+      planName: shop.planName,
+      trialDays: shop.trialDays,
+      trialEndsAt: shop.trialEndsAt,
+      maxProducts: shop.maxProducts,
+      commissionRate: Number(shop.commissionValue) || DEFAULT_MALL_COMMISSION_RATE,
+      isTrialExpired: isShopTrialExpired(shop),
+    };
+  }
+
+  async getShopSubscriptionStatus(shopId: string): Promise<ShopSubscriptionStatus | null> {
+    const shop = await this.getShop(shopId);
+    return shop ? this.toSubscriptionStatus(shop) : null;
   }
 
   private async listAllShops(): Promise<ShopRecord[]> {
@@ -534,6 +735,7 @@ class HybridCommerceRepository implements CommerceRepository {
       id: s.id,
       isActive: s.isActive,
       isVip: s.isVip,
+      isTrialExpired: isShopTrialExpired(s),
     }));
   }
 
@@ -598,17 +800,36 @@ class HybridCommerceRepository implements CommerceRepository {
     allShops: ShopRecord[],
     allStaff: StaffAccountPublic[],
   ): MallOwnerShopSummary {
+    let deliveredSales = 0;
     let dueCommission = 0;
+    let hasInMemoryAccruals = false;
     for (const entry of this.commissions.values()) {
       if (entry.shopId === shop.id && entry.status === "accrued") {
+        hasInMemoryAccruals = true;
+        deliveredSales += entry.deliveredSubtotal;
         dueCommission += entry.commissionAmount;
       }
     }
+    if (!hasInMemoryAccruals) {
+      if (typeof shop.deliveredSalesTotal === "number") {
+        deliveredSales = shop.deliveredSalesTotal;
+      }
+      if (typeof shop.dueCommissionTotal === "number") {
+        dueCommission = shop.dueCommissionTotal;
+      }
+    }
     let paidCommission = 0;
-    for (const pay of this.commissionPayments) {
-      if (pay.shopId === shop.id) {
+    const inMemoryPayments = this.commissionPayments.filter((p) => p.shopId === shop.id);
+    if (inMemoryPayments.length > 0) {
+      for (const pay of inMemoryPayments) {
         paidCommission += pay.amount;
       }
+    } else if (Array.isArray(shop.commissionPayments) && shop.commissionPayments.length > 0) {
+      for (const pay of shop.commissionPayments) {
+        paidCommission += pay.amount;
+      }
+    } else if (typeof shop.paidCommissionTotal === "number") {
+      paidCommission = shop.paidCommissionTotal;
     }
     const due = Number(dueCommission.toFixed(2));
     const paid = Number(paidCommission.toFixed(2));
@@ -632,6 +853,13 @@ class HybridCommerceRepository implements CommerceRepository {
       nif: shop.nif,
       activityProof: shop.activityProof,
       isLifetimeLicense: shop.isLifetimeLicense,
+      packageType: shop.packageType,
+      planName: shop.planName,
+      trialDays: shop.trialDays,
+      trialEndsAt: shop.trialEndsAt,
+      maxProducts: shop.maxProducts,
+      isTrialExpired: isShopTrialExpired(shop),
+      deliveredSalesTotal: Number(deliveredSales.toFixed(2)),
       referralCode: shop.referralCode,
       referredByCode: shop.referredByCode,
       subscriptionPaidMonth: shop.subscriptionPaidMonth,
@@ -681,6 +909,7 @@ class HybridCommerceRepository implements CommerceRepository {
 
     return {
       shops,
+      supabaseConfigured: hasSupabaseAdminEnv(),
       totals: {
         totalDue: Number(totalDue.toFixed(2)),
         totalPaid: Number(totalPaid.toFixed(2)),
@@ -705,6 +934,17 @@ class HybridCommerceRepository implements CommerceRepository {
     const currentMonth = getCurrentBillingMonth();
     const referralCode = defaultReferralCodeForShopId(id);
 
+    const monthlyPlanInfo = RENTAL_PLANS.find((p) => p.id === "monthly");
+    const monthlyPlanName = monthlyPlanInfo?.name ?? "الباقة الشهرية";
+    const createdShopData: ShopDataJsonb = {
+      package_type: "monthly",
+      plan_name: monthlyPlanName,
+      trial_days: 0,
+      trial_ends_at: null,
+      max_products: null,
+      commission_rate: Number(input.commissionValue.toFixed(2)),
+    };
+
     if (hasSupabaseAdminEnv()) {
       const existingUser = await supabaseShopsDal.findPublicStaffByUsername(username);
       if (existingUser) {
@@ -721,23 +961,34 @@ class HybridCommerceRepository implements CommerceRepository {
         commission_type: input.commissionType,
         commission_value: Number(input.commissionValue.toFixed(2)),
         commission_currency: input.commissionCurrency,
+        data: createdShopData,
       });
+
+      try {
+        await supabaseShopsDal.insertStaffAccount({
+          shop_id: id,
+          username,
+          display_name: input.managerDisplayName,
+          role: "shop_owner",
+          password_hash: hashStaffPassword(input.managerPassword),
+          is_active: true,
+        });
+      } catch (err) {
+        await supabaseShopsDal.deleteShop(id).catch(() => {});
+        throw err;
+      }
 
       this.shopExtraMeta.set(id, {
         isVip: Boolean(input.isVip),
+        packageType: "monthly",
+        planName: monthlyPlanName,
+        trialDays: 0,
+        trialEndsAt: null,
+        maxProducts: null,
         referralCode,
         ...(referredByCode ? { referredByCode } : {}),
         subscriptionPaidMonth: currentMonth,
         monthlyPlanPriceDzd: DEFAULT_MONTHLY_PLAN_PRICE_DZD,
-      });
-
-      await supabaseShopsDal.insertStaffAccount({
-        shop_id: id,
-        username,
-        display_name: input.managerDisplayName,
-        role: "shop_owner",
-        password_hash: hashStaffPassword(input.managerPassword),
-        is_active: true,
       });
 
       const shop = this.mapDbShopRow(insertedShop);
@@ -759,6 +1010,11 @@ class HybridCommerceRepository implements CommerceRepository {
       city: input.city,
       isActive: true,
       isVip: Boolean(input.isVip),
+      packageType: "monthly",
+      planName: monthlyPlanName,
+      trialDays: 0,
+      trialEndsAt: null,
+      maxProducts: null,
       referralCode,
       ...(referredByCode ? { referredByCode } : {}),
       subscriptionPaidMonth: currentMonth,
@@ -789,10 +1045,184 @@ class HybridCommerceRepository implements CommerceRepository {
     return this.buildShopSummary(shop, updatedAllShops, allStaff);
   }
 
+  async registerPendingShop(
+    input: z.infer<typeof registerPendingShopSchema>,
+  ): Promise<PendingShopRegistrationResult> {
+    const username = input.username.trim().toLowerCase();
+    const id = slugifyShopId(input.shopName);
+    const referralCode = defaultReferralCodeForShopId(id);
+    const isFreeTrial = input.planId === "free_trial";
+    const isLifetime = input.planId === "lifetime";
+    const selectedPlan = RENTAL_PLANS.find((p) => p.id === input.planId) ?? RENTAL_PLANS[0]!;
+    const planName = selectedPlan.name;
+    const trialDays = isFreeTrial ? FREE_TRIAL_DAYS : 0;
+    const maxProducts = isFreeTrial ? FREE_TRIAL_MAX_PRODUCTS : null;
+    const city = input.city.trim();
+    const shopData: ShopDataJsonb = {
+      package_type: input.planId,
+      plan_name: planName,
+      trial_days: trialDays,
+      trial_ends_at: null,
+      max_products: maxProducts,
+      commission_rate: DEFAULT_MALL_COMMISSION_RATE,
+      specialty: input.specialty,
+      owner_name: input.ownerName,
+    };
+
+    if (hasSupabaseAdminEnv()) {
+      const existingUser = await supabaseShopsDal.findPublicStaffByUsername(username);
+      if (existingUser) {
+        throw new Error("اسم المستخدم مستعمل مسبقاً، يرجى اختيار اسم مستخدم آخر");
+      }
+
+      const insertedShop = await supabaseShopsDal.insertShop({
+        id,
+        name: input.shopName,
+        phone: input.phone,
+        pavilion: input.pavilion,
+        city,
+        is_active: false,
+        commission_type: "percentage",
+        commission_value: DEFAULT_MALL_COMMISSION_RATE,
+        commission_currency: "DZD",
+        data: shopData,
+      });
+
+      try {
+        await supabaseShopsDal.insertStaffAccount({
+          shop_id: id,
+          username,
+          display_name: input.ownerName,
+          role: "shop_owner",
+          password_hash: hashStaffPassword(input.password),
+          is_active: false,
+        });
+      } catch (err) {
+        await supabaseShopsDal.deleteShop(id).catch(() => {});
+        throw err;
+      }
+
+      this.shopExtraMeta.set(id, {
+        isVip: isLifetime,
+        isVerified: isLifetime,
+        isLifetimeLicense: isLifetime,
+        packageType: input.planId,
+        planName,
+        trialDays,
+        trialEndsAt: null,
+        maxProducts,
+        specialty: input.specialty,
+        ownerName: input.ownerName,
+        referralCode,
+        subscriptionPaidMonth: null,
+        monthlyPlanPriceDzd: isFreeTrial ? 0 : DEFAULT_MONTHLY_PLAN_PRICE_DZD,
+      });
+
+      return {
+        shopId: insertedShop.id,
+        shopName: insertedShop.name,
+        ownerName: input.ownerName,
+        phone: insertedShop.phone,
+        pavilion: insertedShop.pavilion,
+        city: insertedShop.city,
+        specialty: input.specialty,
+        planId: input.planId,
+        planName,
+        isActive: false,
+        createdAt: insertedShop.created_at,
+      };
+    }
+
+    if ([...this.fallbackStaff.values()].some((s) => s.username === username)) {
+      throw new Error("اسم المستخدم مستعمل مسبقاً، يرجى اختيار اسم مستخدم آخر");
+    }
+
+    const now = new Date().toISOString();
+    const shop: ShopRecord = {
+      id,
+      name: input.shopName,
+      phone: input.phone,
+      pavilion: input.pavilion,
+      city,
+      isActive: false,
+      isVip: isLifetime,
+      isVerified: isLifetime,
+      isLifetimeLicense: isLifetime,
+      packageType: input.planId,
+      planName,
+      trialDays,
+      trialEndsAt: null,
+      maxProducts,
+      specialty: input.specialty,
+      ownerName: input.ownerName,
+      referralCode,
+      subscriptionPaidMonth: null,
+      monthlyPlanPriceDzd: isFreeTrial ? 0 : DEFAULT_MONTHLY_PLAN_PRICE_DZD,
+      commissionType: "percentage",
+      commissionValue: DEFAULT_MALL_COMMISSION_RATE,
+      commissionCurrency: "DZD",
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    this.fallbackShops.set(id, shop);
+    try {
+      const ownerRecord: StaffAccountRecord = {
+        id: crypto.randomUUID(),
+        shopId: id,
+        username,
+        displayName: input.ownerName,
+        role: "shop_owner",
+        passwordHash: hashStaffPassword(input.password),
+        isActive: false,
+        createdAt: now,
+        updatedAt: now,
+      };
+      this.fallbackStaff.set(ownerRecord.id, ownerRecord);
+    } catch (err) {
+      this.fallbackShops.delete(id);
+      throw err;
+    }
+
+    return {
+      shopId: shop.id,
+      shopName: shop.name,
+      ownerName: input.ownerName,
+      phone: shop.phone,
+      pavilion: shop.pavilion,
+      city: shop.city,
+      specialty: input.specialty,
+      planId: input.planId,
+      planName,
+      isActive: false,
+      createdAt: shop.createdAt,
+    };
+  }
+
   async setShopActive(shopId: string, isActive: boolean): Promise<MallOwnerShopSummary> {
     if (hasSupabaseAdminEnv()) {
-      const updatedRow = await supabaseShopsDal.updateShop(shopId, { is_active: isActive });
-      if (!isActive) {
+      const existing = await this.getShop(shopId);
+      if (!existing) throw new Error("المحل غير موجود");
+
+      let updatedData: ShopDataJsonb | undefined;
+      if (isActive && existing.packageType === "free_trial" && !existing.trialEndsAt) {
+        const trialDays = existing.trialDays || FREE_TRIAL_DAYS;
+        const trialEndsAt = new Date(Date.now() + trialDays * 86_400_000).toISOString();
+        existing.trialEndsAt = trialEndsAt;
+        updatedData = this.toShopDataJsonb(existing);
+        const extra = this.shopExtraMeta.get(shopId) ?? {};
+        extra.trialEndsAt = trialEndsAt;
+        this.shopExtraMeta.set(shopId, extra);
+      }
+
+      const updatedRow = await supabaseShopsDal.updateShop(shopId, {
+        is_active: isActive,
+        ...(updatedData ? { data: updatedData } : {}),
+      });
+      if (isActive) {
+        await supabaseShopsDal.setShopStaffActive(shopId, true, "shop_owner");
+      } else {
+        await supabaseShopsDal.setShopStaffActive(shopId, false);
         for (const [token, session] of this.sessions.entries()) {
           if (session.shopId === shopId) {
             this.sessions.delete(token);
@@ -809,8 +1239,25 @@ class HybridCommerceRepository implements CommerceRepository {
 
     const shop = this.fallbackShops.get(shopId);
     if (!shop) throw new Error("المحل غير موجود");
+    const now = new Date().toISOString();
     shop.isActive = isActive;
-    shop.updatedAt = new Date().toISOString();
+    if (isActive && shop.packageType === "free_trial" && !shop.trialEndsAt) {
+      const trialDays = shop.trialDays || FREE_TRIAL_DAYS;
+      shop.trialEndsAt = new Date(Date.now() + trialDays * 86_400_000).toISOString();
+    }
+    shop.updatedAt = now;
+    for (const staff of this.fallbackStaff.values()) {
+      if (staff.shopId !== shopId) continue;
+      if (isActive) {
+        if (staff.role === "shop_owner") {
+          staff.isActive = true;
+          staff.updatedAt = now;
+        }
+      } else {
+        staff.isActive = false;
+        staff.updatedAt = now;
+      }
+    }
     if (!isActive) {
       for (const [token, session] of this.sessions.entries()) {
         if (session.shopId === shopId) {
@@ -820,6 +1267,124 @@ class HybridCommerceRepository implements CommerceRepository {
     }
     const [allShops, allStaff] = await Promise.all([this.listAllShops(), this.getAllPublicStaff()]);
     return this.buildShopSummary(shop, allShops, allStaff);
+  }
+
+  async extendShopTrial(
+    shopId: string,
+    extraDays = FREE_TRIAL_DAYS,
+  ): Promise<MallOwnerShopSummary> {
+    const cleanDays = Math.max(1, Math.min(365, Math.round(extraDays)));
+    const shop = await this.getShop(shopId);
+    if (!shop) throw new Error("المحل غير موجود");
+
+    const existingEndMs = shop.trialEndsAt ? Date.parse(shop.trialEndsAt) : 0;
+    const baseMs = Math.max(Date.now(), Number.isFinite(existingEndMs) ? existingEndMs : 0);
+    const nextTrialEndsAt = new Date(baseMs + cleanDays * 86_400_000).toISOString();
+    const freePlan = RENTAL_PLANS.find((p) => p.id === "free_trial");
+
+    shop.packageType = "free_trial";
+    shop.planName = shop.planName || freePlan?.name || `الباقة المجانية (${FREE_TRIAL_DAYS} يوماً)`;
+    shop.trialDays = cleanDays;
+    shop.trialEndsAt = nextTrialEndsAt;
+    shop.maxProducts = shop.maxProducts ?? FREE_TRIAL_MAX_PRODUCTS;
+    shop.isActive = true;
+
+    const extra = this.shopExtraMeta.get(shopId) ?? {};
+    extra.packageType = "free_trial";
+    extra.planName = shop.planName;
+    extra.trialDays = shop.trialDays;
+    extra.trialEndsAt = nextTrialEndsAt;
+    extra.maxProducts = shop.maxProducts;
+    this.shopExtraMeta.set(shopId, extra);
+
+    if (hasSupabaseAdminEnv()) {
+      const updatedRow = await supabaseShopsDal.updateShop(shopId, {
+        is_active: true,
+        data: this.toShopDataJsonb(shop),
+      });
+      await supabaseShopsDal.setShopStaffActive(shopId, true, "shop_owner");
+      const mapped = this.mapDbShopRow(updatedRow);
+      const [allShops, allStaff] = await Promise.all([
+        this.listAllShops(),
+        this.getAllPublicStaff(),
+      ]);
+      return this.buildShopSummary(mapped, allShops, allStaff);
+    }
+
+    const fallback = this.fallbackShops.get(shopId)!;
+    Object.assign(fallback, shop, { updatedAt: new Date().toISOString() });
+    for (const staff of this.fallbackStaff.values()) {
+      if (staff.shopId === shopId && staff.role === "shop_owner") {
+        staff.isActive = true;
+        staff.updatedAt = fallback.updatedAt;
+      }
+    }
+    const [allShops, allStaff] = await Promise.all([this.listAllShops(), this.getAllPublicStaff()]);
+    return this.buildShopSummary(fallback, allShops, allStaff);
+  }
+
+  async upgradeShopPackage(
+    shopId: string,
+    packageType: "monthly" | "lifetime",
+  ): Promise<MallOwnerShopSummary> {
+    const shop = await this.getShop(shopId);
+    if (!shop) throw new Error("المحل غير موجود");
+
+    const plan = RENTAL_PLANS.find((p) => p.id === packageType);
+    const isLifetime = packageType === "lifetime";
+    shop.packageType = packageType;
+    shop.planName = plan?.name ?? (isLifetime ? "الباقة التأسيسية" : "الباقة الشهرية");
+    shop.trialDays = 0;
+    shop.trialEndsAt = null;
+    shop.maxProducts = null;
+    shop.isActive = true;
+    shop.isLifetimeLicense = isLifetime;
+    if (isLifetime) {
+      shop.isVip = true;
+      shop.isVerified = true;
+    }
+
+    const extra = this.shopExtraMeta.get(shopId) ?? {};
+    extra.packageType = packageType;
+    extra.planName = shop.planName;
+    extra.trialDays = 0;
+    extra.trialEndsAt = null;
+    extra.maxProducts = null;
+    extra.isLifetimeLicense = isLifetime;
+    extra.monthlyPlanPriceDzd = DEFAULT_MONTHLY_PLAN_PRICE_DZD;
+    if (isLifetime) {
+      extra.isVip = true;
+      extra.isVerified = true;
+    }
+    this.shopExtraMeta.set(shopId, extra);
+
+    if (hasSupabaseAdminEnv()) {
+      const updatedRow = await supabaseShopsDal.updateShop(shopId, {
+        is_active: true,
+        data: this.toShopDataJsonb(shop),
+      });
+      await supabaseShopsDal.setShopStaffActive(shopId, true, "shop_owner");
+      const mapped = this.mapDbShopRow(updatedRow);
+      const [allShops, allStaff] = await Promise.all([
+        this.listAllShops(),
+        this.getAllPublicStaff(),
+      ]);
+      return this.buildShopSummary(mapped, allShops, allStaff);
+    }
+
+    const fallback = this.fallbackShops.get(shopId)!;
+    Object.assign(fallback, shop, {
+      monthlyPlanPriceDzd: DEFAULT_MONTHLY_PLAN_PRICE_DZD,
+      updatedAt: new Date().toISOString(),
+    });
+    for (const staff of this.fallbackStaff.values()) {
+      if (staff.shopId === shopId && staff.role === "shop_owner") {
+        staff.isActive = true;
+        staff.updatedAt = fallback.updatedAt;
+      }
+    }
+    const [allShops, allStaff] = await Promise.all([this.listAllShops(), this.getAllPublicStaff()]);
+    return this.buildShopSummary(fallback, allShops, allStaff);
   }
 
   async setShopVip(shopId: string, isVip: boolean): Promise<MallOwnerShopSummary> {
@@ -1042,12 +1607,37 @@ class HybridCommerceRepository implements CommerceRepository {
       createdAt: new Date().toISOString(),
     };
     this.commissionPayments.unshift(payment);
+    if (hasSupabaseAdminEnv()) {
+      const existingPayments = this.commissionPayments.filter((p) => p.shopId === shop.id);
+      const mergedMap = new Map<string, CommissionPaymentRecord>();
+      for (const p of [...existingPayments, ...(shop.commissionPayments ?? [])]) {
+        mergedMap.set(p.id, p);
+      }
+      const mergedPayments = [...mergedMap.values()].sort((a, b) =>
+        b.createdAt.localeCompare(a.createdAt),
+      );
+      const totalPaid = Number(mergedPayments.reduce((sum, p) => sum + p.amount, 0).toFixed(2));
+      shop.commissionPayments = mergedPayments;
+      shop.paidCommissionTotal = totalPaid;
+      const extra = this.shopExtraMeta.get(shop.id) ?? {};
+      extra.commissionPayments = mergedPayments;
+      extra.paidCommissionTotal = totalPaid;
+      this.shopExtraMeta.set(shop.id, extra);
+      await supabaseShopsDal.updateShop(shop.id, { data: this.toShopDataJsonb(shop) });
+    }
     const [allShops, allStaff] = await Promise.all([this.listAllShops(), this.getAllPublicStaff()]);
     return { payment: { ...payment }, shop: this.buildShopSummary(shop, allShops, allStaff) };
   }
 
   listCommissionPayments(shopId: string): CommissionPaymentRecord[] {
-    return this.commissionPayments.filter((p) => p.shopId === shopId).map((p) => ({ ...p }));
+    const inMem = this.commissionPayments.filter((p) => p.shopId === shopId);
+    const persisted = this.shopExtraMeta.get(shopId)?.commissionPayments ?? [];
+    if (persisted.length === 0) return inMem.map((p) => ({ ...p }));
+    const merged = new Map<string, CommissionPaymentRecord>();
+    for (const p of [...inMem, ...persisted]) {
+      merged.set(p.id, { ...p });
+    }
+    return [...merged.values()].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   }
 
   syncOrderCommission(
@@ -1090,6 +1680,65 @@ class HybridCommerceRepository implements CommerceRepository {
         entry.updatedAt = now;
         this.commissions.set(key, entry);
       }
+    }
+  }
+
+  async persistShopCommissionAccruals(
+    orderNumber: string,
+    nextStatus: string,
+    subtotalsByShop: ReadonlyMap<string, number>,
+    currency = "DZD",
+  ): Promise<void> {
+    const normalizedOrder = orderNumber.toUpperCase();
+    if (normalizedOrder.startsWith("POS-")) return;
+    if (!hasSupabaseAdminEnv()) return;
+
+    const affectedShopIds = new Set<string>(subtotalsByShop.keys());
+    for (const entry of this.commissions.values()) {
+      if (entry.orderNumber === normalizedOrder) {
+        affectedShopIds.add(entry.shopId);
+      }
+    }
+
+    const now = new Date().toISOString();
+    for (const shopId of affectedShopIds) {
+      const shop = await this.getShop(shopId);
+      if (!shop) continue;
+
+      if (nextStatus === "delivered" && subtotalsByShop.has(shopId)) {
+        const subtotal = subtotalsByShop.get(shopId) ?? 0;
+        const commissionCurrency = shop.commissionCurrency || currency;
+        const amount = computeCommissionAmount(shop.commissionType, shop.commissionValue, subtotal);
+        this.commissions.set(commissionMapKey(shopId, normalizedOrder), {
+          shopId,
+          orderNumber: normalizedOrder,
+          deliveredSubtotal: Number(subtotal.toFixed(2)),
+          commissionType: shop.commissionType,
+          commissionRate: shop.commissionValue,
+          commissionAmount: amount,
+          currency: commissionCurrency,
+          status: "accrued",
+          updatedAt: now,
+        });
+      }
+
+      let deliveredSales = 0;
+      let dueCommission = 0;
+      for (const entry of this.commissions.values()) {
+        if (entry.shopId === shopId && entry.status === "accrued") {
+          deliveredSales += entry.deliveredSubtotal;
+          dueCommission += entry.commissionAmount;
+        }
+      }
+      const roundedSales = Number(deliveredSales.toFixed(2));
+      const roundedDue = Number(dueCommission.toFixed(2));
+      shop.deliveredSalesTotal = roundedSales;
+      shop.dueCommissionTotal = roundedDue;
+      const extra = this.shopExtraMeta.get(shopId) ?? {};
+      extra.deliveredSalesTotal = roundedSales;
+      extra.dueCommissionTotal = roundedDue;
+      this.shopExtraMeta.set(shopId, extra);
+      await supabaseShopsDal.updateShop(shopId, { data: this.toShopDataJsonb(shop) });
     }
   }
 
@@ -1604,23 +2253,25 @@ class HybridCommerceRepository implements CommerceRepository {
       account = [...this.fallbackStaff.values()].find((s) => s.username === normalized);
     }
 
-    if (!account || !account.isActive) {
-      throw new Error("بيانات الدخول غير صحيحة أو الحساب معطل");
+    if (!account || !verifyStaffPassword(password, account.passwordHash)) {
+      throw new Error("اسم المستخدم أو كلمة السر غير صحيحة");
     }
-    if (!verifyStaffPassword(password, account.passwordHash)) {
-      throw new Error("بيانات الدخول غير صحيحة أو الحساب معطل");
+    if (!account.isActive) {
+      throw new Error("حسابك بانتظار موافقة وتفعيل الإدارة أو معطل حالياً");
     }
 
     let shopName: string | undefined;
+    let subscription: ShopSubscriptionStatus | undefined;
     if (account.role !== "mall_owner") {
       if (!account.shopId) {
-        throw new Error("هذا المحل موقوف حالياً من طرف إدارة المول");
+        throw new Error("هذا المحل بانتظار موافقة وتفعيل الإدارة أو موقوف حالياً");
       }
       const shop = await this.getShop(account.shopId);
       if (!shop || !shop.isActive) {
-        throw new Error("هذا المحل موقوف حالياً من طرف إدارة المول");
+        throw new Error("هذا المحل بانتظار موافقة وتفعيل الإدارة أو موقوف حالياً");
       }
       shopName = shop.name;
+      subscription = this.toSubscriptionStatus(shop);
     }
 
     const token = randomBytes(32).toString("hex");
@@ -1642,6 +2293,7 @@ class HybridCommerceRepository implements CommerceRepository {
       role: session.role,
       shopId: session.shopId,
       ...(shopName ? { shopName } : {}),
+      ...(subscription ? { subscription } : {}),
     };
   }
 
@@ -1700,13 +2352,122 @@ class HybridCommerceRepository implements CommerceRepository {
       this.sessions.delete(token);
       return null;
     }
-    if (session.role !== "mall_owner") {
-      if (!session.shopId || !(await this.isShopActive(session.shopId))) {
-        this.sessions.delete(token);
-        return null;
+    if (session.role === "mall_owner") {
+      if (hasSupabaseAdminEnv() && session.userId !== "mall-owner-master") {
+        const mallOwner = await supabaseShopsDal.findMallOwnerForAuth();
+        if (!mallOwner || mallOwner.id !== session.userId || !mallOwner.is_active) {
+          this.sessions.delete(token);
+          return null;
+        }
       }
+      return session;
+    }
+    if (!session.shopId || !(await this.isShopActive(session.shopId))) {
+      this.sessions.delete(token);
+      return null;
     }
     return session;
+  }
+
+  getSessionUserId(token: string): string | null {
+    return this.sessions.get(token)?.userId ?? null;
+  }
+
+  async restoreSessionFromPayload(payload: {
+    u: string;
+    n: string;
+    d: string;
+    r: StaffRole;
+    s: string | null;
+    exp: number;
+  }): Promise<PublicSessionInfo | null> {
+    if (Date.now() > payload.exp) return null;
+
+    if (payload.r === "mall_owner") {
+      if (payload.s !== null) return null;
+      if (hasSupabaseAdminEnv()) {
+        if (payload.u === "mall-owner-master") return null;
+        const mallOwner = await supabaseShopsDal.findMallOwnerForAuth();
+        if (!mallOwner || mallOwner.id !== payload.u || !mallOwner.is_active) return null;
+        return this.createMallOwnerSession(
+          mallOwner.display_name,
+          mallOwner.id,
+          mallOwner.username,
+        );
+      }
+      return this.createMallOwnerSession(payload.d, payload.u, payload.n);
+    }
+
+    if (!payload.s) return null;
+    if (hasSupabaseAdminEnv()) {
+      const account = await supabaseShopsDal.findStaffForAuth(payload.n);
+      if (
+        !account ||
+        account.id !== payload.u ||
+        !account.is_active ||
+        account.role !== payload.r ||
+        account.shop_id !== payload.s
+      ) {
+        return null;
+      }
+      const shop = await this.getShop(account.shop_id);
+      if (!shop || !shop.isActive) return null;
+      const token = randomBytes(32).toString("hex");
+      const session: AuthSession = {
+        token,
+        userId: account.id,
+        username: account.username,
+        displayName: account.display_name,
+        role: account.role,
+        shopId: account.shop_id,
+        shopName: shop.name,
+        expiresAt: Math.min(payload.exp, Date.now() + SESSION_TTL_MS),
+      };
+      this.sessions.set(token, session);
+      return {
+        token,
+        username: session.username,
+        displayName: session.displayName,
+        role: session.role,
+        shopId: session.shopId,
+        shopName: shop.name,
+        subscription: this.toSubscriptionStatus(shop),
+      };
+    }
+
+    const fallbackAccount = this.fallbackStaff.get(payload.u);
+    if (
+      !fallbackAccount ||
+      !fallbackAccount.isActive ||
+      fallbackAccount.username !== payload.n ||
+      fallbackAccount.role !== payload.r ||
+      fallbackAccount.shopId !== payload.s
+    ) {
+      return null;
+    }
+    const shop = await this.getShop(fallbackAccount.shopId);
+    if (!shop || !shop.isActive) return null;
+    const token = randomBytes(32).toString("hex");
+    const session: AuthSession = {
+      token,
+      userId: fallbackAccount.id,
+      username: fallbackAccount.username,
+      displayName: fallbackAccount.displayName,
+      role: fallbackAccount.role,
+      shopId: fallbackAccount.shopId,
+      shopName: shop.name,
+      expiresAt: Math.min(payload.exp, Date.now() + SESSION_TTL_MS),
+    };
+    this.sessions.set(token, session);
+    return {
+      token,
+      username: session.username,
+      displayName: session.displayName,
+      role: session.role,
+      shopId: session.shopId,
+      shopName: shop.name,
+      subscription: this.toSubscriptionStatus(shop),
+    };
   }
 
   revokeSession(token: string): void {
@@ -1861,4 +2622,15 @@ export async function assertShopSession(
     throw new Error("هذا المحل موقوف حالياً من طرف إدارة المول");
   }
   return { session, shopId: session.shopId };
+}
+
+export async function assertShopTrialNotExpired(shopId: string): Promise<ShopRecord> {
+  const shop = await commerceRepo.getShop(shopId);
+  if (!shop || !shop.isActive) {
+    throw new Error("هذا المحل موقوف حالياً من طرف إدارة المول");
+  }
+  if (isShopTrialExpired(shop)) {
+    throw new Error("انتهت الفترة التجريبية المجانية، يرجى الترقية إلى باقة مدفوعة للاستمرار");
+  }
+  return shop;
 }

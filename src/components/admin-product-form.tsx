@@ -962,7 +962,7 @@ export function AdminProductForm({
     <>
       <Dialog open={open} onOpenChange={onOpenChange}>
         <DialogContent
-          className="max-h-[94svh] w-[calc(100%-1rem)] max-w-3xl overflow-y-auto rounded-3xl p-5 sm:p-7"
+          className="max-h-[94svh] w-[95vw] max-w-md mx-auto overflow-y-auto overflow-x-hidden rounded-3xl p-5 sm:max-w-3xl sm:p-7"
           dir={dir}
         >
           <DialogHeader className="text-start">

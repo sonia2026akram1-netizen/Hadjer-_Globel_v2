@@ -1,5 +1,10 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import type { CommissionType, StaffAccountPublic, StaffRole } from "./commerce-shared";
+import type {
+  CommissionType,
+  ShopDataJsonb,
+  StaffAccountPublic,
+  StaffRole,
+} from "./commerce-shared";
 import type { MallPavilionKey } from "./mall";
 
 export type DbShopRow = {
@@ -12,6 +17,7 @@ export type DbShopRow = {
   commission_type: CommissionType;
   commission_value: number;
   commission_currency: string;
+  data?: ShopDataJsonb | null;
   created_at: string;
   updated_at: string;
 };
@@ -26,6 +32,7 @@ export type DbShopInsert = {
   commission_type?: CommissionType;
   commission_value?: number;
   commission_currency?: string;
+  data?: ShopDataJsonb | null;
 };
 
 // Note: updated_at is intentionally omitted on UPDATE so the Supabase trigger updates it automatically.
@@ -38,6 +45,7 @@ export type DbShopUpdate = Partial<{
   commission_type: CommissionType;
   commission_value: number;
   commission_currency: string;
+  data: ShopDataJsonb | null;
 }>;
 
 export type DbStaffRow = {
@@ -97,7 +105,7 @@ const STAFF_PUBLIC_COLUMNS =
   "id, shop_id, username, display_name, role, is_active, created_at, updated_at" as const;
 
 const SHOP_COLUMNS =
-  "id, name, phone, pavilion, city, is_active, commission_type, commission_value, commission_currency, created_at, updated_at" as const;
+  "id, name, phone, pavilion, city, is_active, commission_type, commission_value, commission_currency, data, created_at, updated_at" as const;
 
 function isNewSupabaseApiKey(value: string): boolean {
   return value.startsWith("sb_publishable_") || value.startsWith("sb_secret_");
@@ -225,6 +233,15 @@ export const supabaseShopsDal = {
       throw new Error("المحل غير موجود");
     }
     return data as DbShopRow;
+  },
+
+  async deleteShop(shopId: string): Promise<void> {
+    const client = getSupabaseShopsClient();
+    const { error } = await client.from("shops").delete().eq("id", shopId);
+    if (error) {
+      console.error("[Supabase DAL] deleteShop failed:", error.message);
+      throw new Error("تعذر التراجع عن إنشاء المحل");
+    }
   },
 
   async listAllPublicStaff(): Promise<StaffAccountPublic[]> {
@@ -367,5 +384,22 @@ export const supabaseShopsDal = {
       throw new Error("الموظف غير موجود ضمن هذا المحل");
     }
     return toPublicStaff(data as Omit<DbStaffRow, "password_hash">);
+  },
+
+  async setShopStaffActive(
+    shopId: string,
+    isActive: boolean,
+    roleFilter?: StaffRole,
+  ): Promise<void> {
+    const client = getSupabaseShopsClient();
+    let query = client.from("staff_accounts").update({ is_active: isActive }).eq("shop_id", shopId);
+    if (roleFilter) {
+      query = query.eq("role", roleFilter);
+    }
+    const { error } = await query;
+    if (error) {
+      console.error("[Supabase DAL] setShopStaffActive failed:", error.message);
+      throw new Error("تعذر تحديث حالة حساب صاحب المحل");
+    }
   },
 };

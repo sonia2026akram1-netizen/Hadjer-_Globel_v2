@@ -1,15 +1,8 @@
-import {
-  Boxes,
-  ClipboardCheck,
-  Crown,
-  Globe2,
-  MessageCircleMore,
-  Store,
-  Truck,
-} from "lucide-react";
+import { Boxes, ClipboardCheck, Globe2, MessageCircleMore, Store, Truck } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Brand } from "./brand";
 import { Link } from "@tanstack/react-router";
+import { ADMIN_WHATSAPP_DISPLAY, ADMIN_WHATSAPP_NUMBER } from "@/lib/commerce-shared";
 import { useLanguage } from "./language-provider";
 import { PWAInstallButton } from "./pwa-install-button";
 import { Button } from "./ui/button";
@@ -190,7 +183,7 @@ export function SiteFooter() {
               {t("rentForMerchants")}
             </a>
             <a
-              href="https://wa.me/213656950534"
+              href={`https://wa.me/${ADMIN_WHATSAPP_NUMBER}`}
               target="_blank"
               rel="noreferrer"
               className="hover:text-gold"
@@ -202,7 +195,7 @@ export function SiteFooter() {
         <div>
           <h3 className="text-sm font-semibold">{t("footerHelpTitle")}</h3>
           <p dir="ltr" className="mt-4 w-fit text-sm font-medium">
-            +213 656 95 05 34
+            {ADMIN_WHATSAPP_DISPLAY}
           </p>
           <p className="mt-2 text-sm leading-7 text-muted-foreground">{t("footerDeliveryNote")}</p>
         </div>
@@ -210,14 +203,16 @@ export function SiteFooter() {
       <div className="border-t">
         <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-3 px-5 py-5 text-xs text-muted-foreground sm:flex-row sm:px-8">
           <p>{t("rights")}</p>
-          <Link
-            to="/admin"
-            data-testid="footer-admin-link"
-            className="admin-mall-btn-luxury px-5 py-2.5 text-sm font-extrabold tracking-wide whitespace-nowrap opacity-100 sm:text-[15px]"
-          >
-            <Crown className="relative z-10 size-4 shrink-0 text-[#14110d]" strokeWidth={2.2} />
-            <span className="relative z-10">{t("admin")}</span>
-          </Link>
+          <div className="flex flex-wrap items-center justify-center gap-2.5">
+            <Link
+              to="/merchant"
+              data-testid="footer-merchant-login-link"
+              className="inline-flex items-center gap-2 rounded-full border border-gold/55 bg-background px-5 py-2.5 text-sm font-extrabold text-ink shadow-xs transition-colors hover:border-gold hover:bg-champagne/25 whitespace-nowrap"
+            >
+              <Store className="size-4 shrink-0 text-gold" />
+              <span>{t("merchantLoginBtn")}</span>
+            </Link>
+          </div>
         </div>
       </div>
     </footer>

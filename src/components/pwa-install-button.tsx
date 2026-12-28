@@ -6,7 +6,7 @@ import { Button } from "./ui/button";
 
 export function PWAInstallButton() {
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
-  const { t } = useLanguage();
+  const { dir, t } = useLanguage();
   const [showIOSGuide, setShowIOSGuide] = useState(false);
 
   if (isInstalled) return null;
@@ -47,23 +47,27 @@ export function PWAInstallButton() {
             role="dialog"
             aria-modal="true"
             aria-labelledby="ios-install-title"
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/55 p-4"
+            dir={dir}
+            className="fixed inset-0 z-[100] flex items-center justify-center bg-black/55 p-4"
             onClick={() => setShowIOSGuide(false)}
           >
             <div
-              className="w-full max-w-sm rounded-2xl border border-gold/40 bg-background p-6 text-start shadow-2xl"
+              className="w-[95vw] max-w-md mx-auto rounded-2xl border border-gold/40 bg-background p-6 text-start shadow-2xl"
               onClick={(event) => event.stopPropagation()}
             >
-              <h3 id="ios-install-title" className="text-base font-bold text-foreground">
+              <h3
+                id="ios-install-title"
+                className="whitespace-normal break-words text-base font-bold text-foreground"
+              >
                 {t("installIosTitle")}
               </h3>
               <ol className="mt-3 list-decimal space-y-2 ps-5 text-sm leading-6 text-muted-foreground">
-                <li>{t("installIosStep1")}</li>
-                <li>{t("installIosStep2")}</li>
+                <li className="break-words">{t("installIosStep1")}</li>
+                <li className="break-words">{t("installIosStep2")}</li>
               </ol>
               <Button
                 type="button"
-                className="mt-5 w-full rounded-full bg-ink text-champagne hover:bg-ink/90"
+                className="mt-5 min-h-10 h-auto w-full rounded-full bg-ink px-4 py-2 text-champagne whitespace-normal break-words hover:bg-ink/90"
                 onClick={() => setShowIOSGuide(false)}
               >
                 {t("closeBtn")}

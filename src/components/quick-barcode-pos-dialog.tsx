@@ -647,7 +647,7 @@ export function QuickBarcodePosDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         dir={dir}
-        className="max-h-[92dvh] w-[calc(100%-1rem)] max-w-lg overflow-y-auto rounded-3xl border-gold/50 bg-background p-4 sm:p-6"
+        className="max-h-[92dvh] w-[95vw] max-w-md mx-auto overflow-y-auto overflow-x-hidden rounded-3xl border-gold/50 bg-background p-4 sm:max-w-lg sm:p-6"
       >
         <DialogHeader className="text-start">
           <DialogTitle className="flex items-center gap-2 text-lg font-extrabold text-ink">

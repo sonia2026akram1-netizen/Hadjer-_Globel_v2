@@ -13,6 +13,8 @@ import { getProductShop, type MallShop } from "@/lib/mall";
 import { formatMarketPrice } from "@/lib/pricing";
 import {
   localizeCategory,
+  localizeColor,
+  localizeFabric,
   localizeProductName,
   localizeShop,
   type AppLocale,
@@ -55,7 +57,7 @@ export function SmartMallSearchBar({
   onSelectProduct: (product: Product) => void;
   className?: string;
 }) {
-  const { locale, t } = useLanguage();
+  const { locale, dir, t } = useLanguage();
   const { marketCurrency } = useMarket();
   const { getProductCurrencyPrice } = useShippingConfig();
 
@@ -351,16 +353,20 @@ export function SmartMallSearchBar({
         localizeProductName(product, locale),
         product.code,
         product.fabric,
+        localizeFabric(product.fabric, locale),
         product.subcategory,
         getSubcategoryLabelAr(product.subcategory),
         getCategoryLabel(product.category),
         localizeCategory(product.category, locale),
         ...product.colors,
+        ...product.colors.map((c) => localizeColor(c, locale)),
         ...product.tags,
         rawShop?.name ?? "",
+        rawShop?.owner ?? "",
         rawShop?.specialty ?? "",
         rawShop?.city ?? "",
         localizedShop?.name ?? "",
+        localizedShop?.owner ?? "",
         localizedShop?.specialty ?? "",
         localizedShop?.city ?? "",
       ];
@@ -399,6 +405,8 @@ export function SmartMallSearchBar({
       return [
         rawShop.name,
         shop.name,
+        rawShop.owner,
+        shop.owner,
         rawShop.specialty,
         shop.specialty,
         rawShop.city,
@@ -436,7 +444,7 @@ export function SmartMallSearchBar({
   const showDropdown = dropdownOpen;
 
   return (
-    <div ref={containerRef} className={cn("relative", className)}>
+    <div ref={containerRef} dir={dir} className={cn("relative", className)}>
       <div className="mx-auto flex max-w-3xl flex-col gap-2">
         <div className="relative flex items-center">
           <button

@@ -282,7 +282,7 @@ export function RealtimeNotifications() {
     <aside
       dir={dir}
       aria-label={copy.bannerAria}
-      className="fixed bottom-4 start-4 z-50 max-w-sm rounded-2xl border border-gold/60 bg-ink p-4 text-champagne shadow-2xl animate-in slide-in-from-bottom-5"
+      className="fixed bottom-4 start-4 z-40 max-w-[92vw] sm:max-w-sm rounded-2xl border border-gold/60 bg-ink p-4 text-champagne shadow-2xl animate-in slide-in-from-bottom-5"
     >
       <div className="flex items-start gap-3">
         <div className="grid size-10 shrink-0 place-items-center rounded-full bg-gold/20 text-gold">

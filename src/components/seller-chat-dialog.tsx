@@ -613,7 +613,7 @@ export function SellerChatDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         dir={dir}
-        className="flex h-[min(86dvh,700px)] max-h-[86dvh] w-[calc(100%-1rem)] max-w-md flex-col gap-0 overflow-hidden rounded-3xl border-gold/45 bg-background p-0 shadow-2xl sm:h-[min(88dvh,720px)] sm:max-h-[90dvh]"
+        className="flex h-[min(86dvh,700px)] max-h-[86dvh] w-[95vw] max-w-md mx-auto flex-col gap-0 overflow-hidden rounded-3xl border-gold/45 bg-background p-0 shadow-2xl sm:h-[min(88dvh,720px)] sm:max-h-[90dvh]"
       >
         {/* Header */}
         <DialogHeader className="shrink-0 border-b border-gold/30 bg-ink px-4 py-3.5 text-start text-champagne">
@@ -636,7 +636,7 @@ export function SellerChatDialog({
               )}
             </div>
             <div className="min-w-0 flex-1">
-              <DialogTitle className="truncate text-sm font-extrabold text-champagne">
+              <DialogTitle className="whitespace-normal break-words text-sm font-extrabold leading-snug text-champagne">
                 {shopName}
               </DialogTitle>
               <DialogDescription className="mt-0.5 flex items-center gap-1.5 text-[11px] text-champagne/80">
@@ -1013,7 +1013,7 @@ export function SellerChatDialog({
                 role="dialog"
                 aria-label={chatCopy.zoomAria}
                 onClick={() => setZoomImageUrl(null)}
-                className="absolute inset-0 z-50 flex items-center justify-center bg-black/85 p-4"
+                className="absolute inset-0 z-[110] flex items-center justify-center bg-black/85 p-4"
               >
                 <button
                   type="button"

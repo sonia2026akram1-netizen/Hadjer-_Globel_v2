@@ -1,5 +1,9 @@
 import { jsPDF } from "jspdf";
-import type { InvoiceRecord } from "./commerce-shared";
+import {
+  ADMIN_WHATSAPP_DISPLAY,
+  ADMIN_WHATSAPP_NUMBER,
+  type InvoiceRecord,
+} from "./commerce-shared";
 
 export type BonStoreMeta = {
   name: string;
@@ -10,7 +14,7 @@ export type BonStoreMeta = {
 export const DEFAULT_BON_STORE_META: BonStoreMeta = {
   name: "Hadjer Global Mall",
   wilaya: "Alger - 69 Wilayas",
-  phone: "+213 656 95 05 34",
+  phone: ADMIN_WHATSAPP_DISPLAY,
 };
 
 const ARABIC_RE = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]/;
@@ -479,7 +483,7 @@ export function buildBonDeVenteWhatsappUrl(
   const digits = invoice.customerPhone.replace(/\D/g, "");
   const intlDigits = digits.startsWith("0") ? `213${digits.slice(1)}` : digits;
   const shopDigits = storeMeta.phone.replace(/\D/g, "");
-  const fallbackWa = shopDigits.length >= 8 ? shopDigits : "213656950534";
+  const fallbackWa = shopDigits.length >= 8 ? shopDigits : ADMIN_WHATSAPP_NUMBER;
   const text = encodeURIComponent(
     `Bonjour ${invoice.customerName},\n${storeMeta.name}\nVoici votre Bon de Vente N° ${invoice.factureNumber}\nAncien Solde: ${formatMoney(invoice.ancienSolde, invoice.currency)}\nTotal: ${formatMoney(invoice.totalAmount, invoice.currency)}\nVersement: ${formatMoney(invoice.versement, invoice.currency)}\nNouveau Solde: ${formatMoney(invoice.nouveauSolde, invoice.currency)}\nMerci pour votre confiance !`,
   );

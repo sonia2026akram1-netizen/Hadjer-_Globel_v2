@@ -170,7 +170,7 @@ export function BarcodeLabelDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         dir={dir}
-        className="w-[calc(100%-1rem)] max-w-md rounded-3xl border-gold/50 bg-background p-4 sm:p-6"
+        className="w-[95vw] max-w-md mx-auto overflow-x-hidden rounded-3xl border-gold/50 bg-background p-4 sm:p-6"
       >
         <DialogHeader className="no-print text-start">
           <DialogTitle className="flex items-center gap-2 text-lg font-extrabold text-ink">

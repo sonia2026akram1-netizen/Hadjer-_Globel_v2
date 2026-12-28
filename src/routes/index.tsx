@@ -100,6 +100,7 @@ function StorefrontNotFound() {
 }
 
 function StorefrontPage() {
+  const { locale, dir } = useLanguage();
   const { data: products } = useSuspenseQuery(catalogQueryOptions);
   const navigate = useNavigate({ from: "/" });
   const rawSearch = Route.useSearch();
@@ -244,7 +245,7 @@ function StorefrontPage() {
   };
 
   return (
-    <div className="storefront min-h-screen overflow-x-clip">
+    <div dir={dir} lang={locale} className="storefront min-h-screen overflow-x-clip">
       <SiteHeader
         activePavilion={search.pavilion}
         onSelectPavilion={selectPavilion}

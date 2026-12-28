@@ -1436,7 +1436,7 @@ export function AdminChatInbox({
           role="dialog"
           aria-label={ui.previewDialogAria}
           onClick={() => setZoomImageUrl(null)}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 p-4"
+          className="fixed inset-0 z-[110] flex items-center justify-center bg-black/85 p-4"
         >
           <button
             type="button"

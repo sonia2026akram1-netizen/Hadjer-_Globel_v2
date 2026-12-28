@@ -43,8 +43,11 @@ import { trackStoreEvent } from "@/lib/analytics";
 import { formatMarketPrice } from "@/lib/pricing";
 import {
   localizeAlgerianDelivery,
+  localizeColor,
   localizeCountryName,
+  localizeFabric,
   localizePavilion,
+  localizeSeriesSizes,
   localizeShop,
   localizeStatus,
 } from "@/lib/translations";
@@ -304,7 +307,7 @@ export function QuickView({ product, onClose }: { product: Product | null; onClo
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent
-        className="flex max-h-[92svh] w-[calc(100%-1rem)] max-w-4xl flex-col gap-0 overflow-hidden rounded-3xl p-0"
+        className="flex max-h-[92svh] w-[95vw] max-w-md mx-auto flex-col gap-0 overflow-hidden rounded-3xl p-0 md:max-w-4xl"
         dir={dir}
       >
         <DialogTitle className="sr-only">
@@ -450,7 +453,9 @@ export function QuickView({ product, onClose }: { product: Product | null; onClo
               <div className="mt-4 grid grid-cols-2 gap-2.5">
                 <div className="rounded-xl bg-muted/70 p-2.5">
                   <p className="text-[10px] text-muted-foreground">{t("fabricTypeLabel")}</p>
-                  <p className="mt-0.5 text-xs font-semibold">{product.fabric}</p>
+                  <p className="mt-0.5 text-xs font-semibold">
+                    {localizeFabric(product.fabric, locale)}
+                  </p>
                 </div>
                 <div className="rounded-xl bg-muted/70 p-2.5">
                   <p className="text-[10px] text-muted-foreground">{t("seriesPiecesLabel")}</p>
@@ -473,7 +478,7 @@ export function QuickView({ product, onClose }: { product: Product | null; onClo
                         style={{ backgroundColor: product.color_values[index] ?? "#d4c5aa" }}
                         aria-hidden
                       />
-                      {color}
+                      {localizeColor(color, locale)}
                     </div>
                   ))}
                 </div>
@@ -483,7 +488,7 @@ export function QuickView({ product, onClose }: { product: Product | null; onClo
                 <p className="text-xs font-semibold">{t("seriesSizesLabel")}</p>
                 <div className="mt-1.5 flex items-start gap-2 rounded-xl border border-gold/25 bg-champagne/20 p-2.5 text-[11px] leading-5 text-muted-foreground">
                   <Layers3 className="mt-0.5 size-4 shrink-0 text-gold" />
-                  <span>{product.series_sizes}</span>
+                  <span>{localizeSeriesSizes(product.series_sizes, locale)}</span>
                 </div>
               </div>
 
@@ -719,12 +724,12 @@ export function QuickView({ product, onClose }: { product: Product | null; onClo
                 </div>
               </div>
 
-              <div className="mt-2.5 flex items-center gap-2">
+              <div className="mt-2.5 flex flex-wrap items-stretch gap-2">
                 <Button
                   type="button"
                   size="lg"
                   disabled={unavailable || routeBlocked}
-                  className="h-11 flex-1 rounded-full bg-ink text-sm font-bold text-ink-foreground shadow-sm hover:bg-ink/90"
+                  className="min-h-11 h-auto flex-1 rounded-full bg-ink px-4 py-2 text-center text-sm font-bold leading-snug whitespace-normal break-words text-ink-foreground shadow-sm hover:bg-ink/90"
                   onClick={() => {
                     if (typeof window !== "undefined") {
                       if (destinationCountry) {
@@ -763,7 +768,8 @@ export function QuickView({ product, onClose }: { product: Product | null; onClo
                     t("shippingUnavailableNow")
                   ) : (
                     <>
-                      <ShoppingBag className="size-4 text-gold" /> {t("addToOrderCart")}
+                      <ShoppingBag className="size-4 shrink-0 text-gold" />{" "}
+                      <span className="whitespace-normal break-words">{t("addToOrderCart")}</span>
                     </>
                   )}
                 </Button>
@@ -773,10 +779,10 @@ export function QuickView({ product, onClose }: { product: Product | null; onClo
                   variant="outline"
                   data-testid="quickview-chat-seller-btn"
                   onClick={() => setChatOpen(true)}
-                  className="h-11 shrink-0 rounded-full border-gold/60 bg-champagne/25 px-3.5 text-xs font-bold text-ink hover:bg-champagne/55"
+                  className="min-h-11 h-auto shrink-0 rounded-full border-gold/60 bg-champagne/25 px-3.5 py-2 text-xs font-bold leading-snug whitespace-normal break-words text-ink hover:bg-champagne/55"
                 >
-                  <MessageCircle className="size-4 text-gold" />
-                  <span>{t("contactSeller")}</span>
+                  <MessageCircle className="size-4 shrink-0 text-gold" />
+                  <span className="whitespace-normal break-words">{t("contactSeller")}</span>
                 </Button>
               </div>
             </div>

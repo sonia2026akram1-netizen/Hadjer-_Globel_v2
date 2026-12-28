@@ -18,12 +18,13 @@ import {
   loginOwnerSession,
   loginStaffAccount,
   logoutCommerceSession,
+  restoreCommerceSession,
 } from "@/lib/commerce.functions";
 import type { AdminAuthStatus, PublicSessionInfo } from "@/lib/commerce-shared";
 import type { Product } from "@/lib/catalog";
+import { consumePendingMallOwnerSession } from "@/lib/session-handoff";
 import { AdminDashboard } from "@/components/admin-dashboard";
 import { MallOwnerDashboard } from "@/components/mall-owner-dashboard";
-import { Brand } from "@/components/brand";
 import { LanguageMenuButton } from "@/components/language-menu-button";
 import { useLanguage } from "@/components/language-provider";
 import { Button } from "@/components/ui/button";
@@ -55,16 +56,48 @@ function AdminPage() {
 
   const statusFn = useServerFn(getAdminAuthStatus);
   const previewEnterFn = useServerFn(enterPreviewMallOwnerSession);
+  const restoreFn = useServerFn(restoreCommerceSession);
   const ownerLoginFn = useServerFn(loginOwnerSession);
   const staffLoginFn = useServerFn(loginStaffAccount);
   const logoutFn = useServerFn(logoutCommerceSession);
 
   useEffect(() => {
     let active = true;
-    void statusFn()
-      .then(async (res) => {
+    const handedOff = consumePendingMallOwnerSession();
+    if (handedOff) {
+      setSession(handedOff);
+      setProducts([]);
+      setCheckingPreview(false);
+      return () => {
+        active = false;
+      };
+    }
+    void Promise.allSettled([statusFn(), restoreFn()])
+      .then(async ([statusRes, restoreRes]) => {
         if (!active) return;
+        const res =
+          statusRes.status === "fulfilled"
+            ? statusRes.value
+            : {
+                demoMode: true,
+                previewBypassEnabled: false,
+                envPasswordConfigured: false,
+                passwordClaimed: false,
+                optionalServices: {
+                  supabase: false,
+                  telegram: false,
+                  resend: false,
+                  sheets: false,
+                },
+              };
         setAuthStatus(res);
+
+        if (restoreRes.status === "fulfilled" && restoreRes.value.session && !manualLogout) {
+          setSession(restoreRes.value.session);
+          setProducts(restoreRes.value.products);
+          return;
+        }
+
         // Preview-only auto-entry (strictly gated on server by NODE_ENV !== "production").
         if (res.previewBypassEnabled && !manualLogout) {
           try {
@@ -171,7 +204,17 @@ function AdminPage() {
           <LanguageMenuButton />
         </div>
         <div className="text-center">
-          <Brand />
+          <Link
+            to="/"
+            aria-label={t("brandHomeAria")}
+            className="inline-flex items-center justify-center rounded-xl transition-opacity hover:opacity-90"
+          >
+            <img
+              src="/assets/aistudio/hadjer-mall-header_e44629df.png"
+              alt={t("brandHomeAria")}
+              className="block h-16 w-auto max-w-full object-contain sm:h-20"
+            />
+          </Link>
           <div className="mt-6 flex items-center justify-center gap-2 text-sm text-muted-foreground">
             <LoaderCircle className="size-4 animate-spin text-gold" />
             <span>{t("openingDashboardLoader")}</span>
@@ -183,15 +226,33 @@ function AdminPage() {
 
   return (
     <main
-      className="paper-texture relative flex min-h-screen items-center justify-center px-4 py-10"
+      className="paper-texture relative flex min-h-screen items-center justify-center px-4 pt-16 pb-10 sm:py-10"
       dir={dir}
     >
+      <Link
+        to="/"
+        aria-label={t("backToStore")}
+        className="absolute start-4 top-4 inline-flex h-9 items-center gap-1.5 rounded-full border border-border/70 bg-background/90 px-3 text-xs font-semibold text-foreground shadow-xs transition-colors hover:border-gold/60 hover:bg-muted/60"
+      >
+        <BackIcon className="size-4 shrink-0" aria-hidden="true" />
+        <span>{t("backToStore")}</span>
+      </Link>
       <div className="absolute end-4 top-4">
         <LanguageMenuButton />
       </div>
       <div className="w-full max-w-md">
         <div className="text-center">
-          <Brand />
+          <Link
+            to="/"
+            aria-label={t("brandHomeAria")}
+            className="inline-flex items-center justify-center rounded-xl transition-opacity hover:opacity-90"
+          >
+            <img
+              src="/assets/aistudio/hadjer-mall-header_e44629df.png"
+              alt={t("brandHomeAria")}
+              className="block h-16 w-auto max-w-full object-contain sm:h-20"
+            />
+          </Link>
         </div>
         <div className="mt-8 rounded-3xl border border-gold/30 bg-card p-6 shadow-xl shadow-black/5 sm:p-8">
           <span className="mx-auto grid size-12 place-items-center rounded-full bg-champagne/40 text-gold">
@@ -310,7 +371,7 @@ function AdminPage() {
                       dir="ltr"
                       value={password}
                       onChange={(event) => setPassword(event.target.value)}
-                      className="h-12 ps-10 text-start"
+                      className={cn("h-12 text-start", dir === "rtl" ? "pr-10 pl-3" : "pl-10 pr-3")}
                       placeholder="••••••••"
                     />
                   </div>
@@ -357,7 +418,7 @@ function AdminPage() {
                     dir="ltr"
                     value={username}
                     onChange={(e) => setUsername(e.target.value)}
-                    className="h-12 ps-10 text-start"
+                    className={cn("h-12 text-start", dir === "rtl" ? "pr-10 pl-3" : "pl-10 pr-3")}
                     placeholder="shop_manager"
                   />
                 </div>
@@ -365,7 +426,7 @@ function AdminPage() {
               <div className="space-y-2">
                 <Label htmlFor="staff-password">{t("passwordLabel")}</Label>
                 <div className="relative">
-                  <KeyRound className="absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                  <KeyRound className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
                   <Input
                     id="staff-password"
                     type="password"
@@ -375,7 +436,7 @@ function AdminPage() {
                     dir="ltr"
                     value={staffPassword}
                     onChange={(e) => setStaffPassword(e.target.value)}
-                    className="h-12 ps-10 text-start"
+                    className={cn("h-12 text-start", dir === "rtl" ? "pr-10 pl-3" : "pl-10 pr-3")}
                     placeholder="••••••••"
                   />
                 </div>

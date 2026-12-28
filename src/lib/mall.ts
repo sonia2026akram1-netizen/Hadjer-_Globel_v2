@@ -1,3 +1,10 @@
+import {
+  ADMIN_WHATSAPP_DISPLAY,
+  DEFAULT_MALL_COMMISSION_RATE,
+  FREE_TRIAL_DAYS,
+  FREE_TRIAL_MAX_PRODUCTS,
+} from "./commerce-shared";
+
 export type PavilionId = "all" | "dz" | "cn" | "tr" | "fr" | "tn";
 export type MallPavilionKey = Exclude<PavilionId, "all">;
 
@@ -69,14 +76,33 @@ export const MALL_PAVILIONS: PavilionInfo[] = [
 ];
 
 export type RentalPlan = {
-  id: "monthly" | "quarterly" | "annual" | "lifetime";
+  id: "free_trial" | "monthly" | "quarterly" | "annual" | "lifetime";
   name: string;
   price: number;
   period: string;
   features: string[];
+  note?: string;
+  maxProducts?: number | null;
+  trialDays?: number;
 };
 
 export const RENTAL_PLANS: RentalPlan[] = [
+  {
+    id: "free_trial",
+    name: `الباقة المجانية — هدية الترحيب (${FREE_TRIAL_DAYS} يوماً)`,
+    price: 0,
+    period: `مجانية لمدة ${FREE_TRIAL_DAYS} يوماً`,
+    maxProducts: FREE_TRIAL_MAX_PRODUCTS,
+    trialDays: FREE_TRIAL_DAYS,
+    note: `إيجار المحل مجاني لمدة ${FREE_TRIAL_DAYS} يوماً، وتُطبق عمولة المول المعتادة (${DEFAULT_MALL_COMMISSION_RATE}%) على المبيعات المسلَّمة فقط. بعد انتهاء المدة يتوقف استقبال الطلبات حتى الترقية إلى باقة مدفوعة.`,
+    features: [
+      `منتجات حتى ${FREE_TRIAL_MAX_PRODUCTS} منتجاً كحد أقصى`,
+      "إدارة الطلبات",
+      "محادثة مع الزبون",
+      "إدارة المخزون",
+      "فواتير أساسية",
+    ],
+  },
   {
     id: "monthly",
     name: "الباقة الشهرية",
@@ -91,13 +117,13 @@ export const RENTAL_PLANS: RentalPlan[] = [
   },
   {
     id: "lifetime",
-    name: "الباقة التأسيسية (ترخيص مدى الحياة - عرض محدود)",
+    name: "الباقة التأسيسية (ترخيص مدى الحياة)",
     price: 49000,
     period: "دفع لمرة واحدة فقط",
     features: [
       "بدون رسوم شهرية مستقبلية",
       "أولوية الظهور في الصفحة الرئيسية",
-      "شارة تاجر موثق مجاناً ✓",
+      "شارة تاجر موثق مجاناً",
       "عدد سلع غير محدود",
     ],
   },
@@ -187,7 +213,7 @@ export const INITIAL_MALL_SHOPS: MallShop[] = [
     specialty: "فساتين سهرة وإطلالات رسمية",
     category: "clothing",
     description: "تشكيلة نسائية منتقاة بعناية من الساتان والكريب الفاخر جاهزة للمحلات والزبائن.",
-    phone: "+213 656 95 05 34",
+    phone: ADMIN_WHATSAPP_DISPLAY,
     image:
       "https://images.unsplash.com/photo-1567401893414-76b7b1e5a7a5?auto=format&fit=crop&w=1000&q=80",
     productCodes: ["HH-01", "HH-02", "HH-03", "HH-04"],

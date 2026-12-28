@@ -405,7 +405,7 @@ export function CheckoutDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
-        className="max-h-[92svh] w-[calc(100%-1.5rem)] max-w-lg overflow-y-auto rounded-3xl p-5 sm:p-7"
+        className="max-h-[92svh] w-[95vw] max-w-md mx-auto sm:max-w-lg overflow-y-auto overflow-x-hidden rounded-3xl p-4 sm:p-7"
         dir={dir}
       >
         <DialogHeader className="text-start">
@@ -882,11 +882,11 @@ export function CheckoutDialog({
               Boolean(phoneValidation && !phoneValidation.valid) ||
               cart.length === 0
             }
-            className="h-12 w-full rounded-full bg-ink text-ink-foreground hover:bg-ink/90"
+            className="min-h-12 h-auto w-full rounded-full bg-ink px-4 py-2.5 text-center text-ink-foreground whitespace-normal break-words hover:bg-ink/90"
           >
             {mutation.isPending ? (
               <>
-                <LoaderCircle className="animate-spin" /> {t("submittingOrder")}
+                <LoaderCircle className="shrink-0 animate-spin" /> {t("submittingOrder")}
               </>
             ) : shipping?.hasCrossBorder ? (
               t("submitManualConfirmOrder")

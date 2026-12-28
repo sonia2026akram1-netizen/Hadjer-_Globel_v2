@@ -2,7 +2,10 @@ import { useMutation } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Link } from "@tanstack/react-router";
 import {
+  AlertTriangle,
+  ArrowUpCircle,
   CheckCircle2,
+  Clock,
   Coins,
   Crown,
   Gift,
@@ -17,27 +20,34 @@ import {
   RefreshCw,
   ShieldCheck,
   Store,
+  UserCheck,
   Wallet,
+  XCircle,
 } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 import {
+  approvePendingMallShop,
   assignMallShopManager,
   createMallShop,
+  extendMallShopTrial,
   getMallOwnerOverview,
   listMallCommissionPayments,
   recordMallCommissionPayment,
+  rejectPendingMallShop,
   setMallShopActive,
   setMallShopSubscriptionPaid,
   setMallShopVip,
   updateMallShopCommission,
+  upgradeMallShopPackage,
 } from "@/lib/commerce.functions";
-import type {
-  CommissionPaymentRecord,
-  CommissionType,
-  MallOwnerOverview,
-  MallOwnerShopSummary,
-  PublicSessionInfo,
+import {
+  FREE_TRIAL_DAYS,
+  type CommissionPaymentRecord,
+  type CommissionType,
+  type MallOwnerOverview,
+  type MallOwnerShopSummary,
+  type PublicSessionInfo,
 } from "@/lib/commerce-shared";
 import { MALL_PAVILIONS, type MallPavilionKey } from "@/lib/mall";
 import { localizeCommissionSummary, localizePavilion, type AppLocale } from "@/lib/translations";
@@ -75,6 +85,10 @@ export function MallOwnerDashboard({
   const loadOverviewFn = useServerFn(getMallOwnerOverview);
   const createShopFn = useServerFn(createMallShop);
   const toggleActiveFn = useServerFn(setMallShopActive);
+  const approvePendingFn = useServerFn(approvePendingMallShop);
+  const rejectPendingFn = useServerFn(rejectPendingMallShop);
+  const extendTrialFn = useServerFn(extendMallShopTrial);
+  const upgradePackageFn = useServerFn(upgradeMallShopPackage);
   const toggleVipFn = useServerFn(setMallShopVip);
   const togglePaidMonthFn = useServerFn(setMallShopSubscriptionPaid);
   const updateCommissionFn = useServerFn(updateMallShopCommission);
@@ -177,6 +191,42 @@ export function MallOwnerDashboard({
     onError: (err) => toast.error(err instanceof Error ? err.message : "Error"),
   });
 
+  const approveMutation = useMutation({
+    mutationFn: approvePendingFn,
+    onSuccess: (res) => {
+      setOverview(res.overview);
+      toast.success(`${res.shop.name} — ${t("activeStatus")}`);
+    },
+    onError: (err) => toast.error(err instanceof Error ? err.message : "Error"),
+  });
+
+  const rejectMutation = useMutation({
+    mutationFn: rejectPendingFn,
+    onSuccess: (res) => {
+      setOverview(res.overview);
+      toast.success(`${res.shop.name} — ${t("suspendedStatus")}`);
+    },
+    onError: (err) => toast.error(err instanceof Error ? err.message : "Error"),
+  });
+
+  const extendTrialMutation = useMutation({
+    mutationFn: extendTrialFn,
+    onSuccess: (res) => {
+      setOverview(res.overview);
+      toast.success(`${res.shop.name} — ${t("extendTrialBtn")}`);
+    },
+    onError: (err) => toast.error(err instanceof Error ? err.message : "Error"),
+  });
+
+  const upgradePackageMutation = useMutation({
+    mutationFn: upgradePackageFn,
+    onSuccess: (res) => {
+      setOverview(res.overview);
+      toast.success(`${res.shop.name} — ${res.shop.planName ?? t("upgradePaidPlanBtn")}`);
+    },
+    onError: (err) => toast.error(err instanceof Error ? err.message : "Error"),
+  });
+
   const vipMutation = useMutation({
     mutationFn: toggleVipFn,
     onSuccess: (res) => {
@@ -272,6 +322,12 @@ export function MallOwnerDashboard({
     (p): p is (typeof MALL_PAVILIONS)[number] & { id: MallPavilionKey } => p.id !== "all",
   );
 
+  const pendingShops = overview?.shops.filter((shop) => !shop.isActive) ?? [];
+  const activeShops = overview?.shops.filter((shop) => shop.isActive) ?? [];
+  const expiredTrialShops = activeShops.filter(
+    (shop) => shop.packageType === "free_trial" && shop.isTrialExpired,
+  );
+
   return (
     <div className="min-h-screen bg-muted/30" dir={dir}>
       <header className="sticky top-0 z-30 border-b bg-background/95 backdrop-blur">
@@ -327,6 +383,28 @@ export function MallOwnerDashboard({
             </Button>
           </div>
         </div>
+
+        {overview?.supabaseConfigured === false && (
+          <div
+            role="alert"
+            data-testid="supabase-demo-warning"
+            className="mt-5 flex items-start gap-3 rounded-2xl border border-amber-400/70 bg-amber-50 px-4 py-3 text-xs leading-6 text-amber-950"
+          >
+            <AlertTriangle className="mt-0.5 size-4 shrink-0 text-amber-600" />
+            <p>
+              <strong>وضع تجريبي مؤقت:</strong> مفاتيح Supabase غير محمّلة في هذه البيئة (
+              <span dir="ltr" className="font-mono">
+                SUPABASE_URL
+              </span>{" "}
+              /{" "}
+              <span dir="ltr" className="font-mono">
+                SUPABASE_SERVICE_ROLE_KEY
+              </span>
+              ). الأرقام والتعديلات الظاهرة مؤقتة في الذاكرة ولن تُحفظ بعد إعادة التشغيل أو النشر حتى
+              تُفعّل المفاتيح.
+            </p>
+          </div>
+        )}
 
         <section
           aria-label={t("totalDueCommissions")}
@@ -388,6 +466,206 @@ export function MallOwnerDashboard({
           </div>
         </section>
 
+        <section
+          className="mt-7 space-y-3"
+          data-testid="pending-shop-requests-section"
+          aria-label={t("pendingRequestsTitle")}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="flex items-center gap-2 text-base font-bold">
+              <Clock className="size-4 text-amber-600" />
+              <span>{t("pendingRequestsTitle")}</span>
+              {pendingShops.length > 0 && (
+                <span className="grid h-5 min-w-5 place-items-center rounded-full bg-amber-500/20 px-1.5 text-[11px] font-extrabold text-amber-800 tabular-nums">
+                  {pendingShops.length}
+                </span>
+              )}
+            </h2>
+          </div>
+
+          {!loading && pendingShops.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-gold/35 bg-card/70 px-5 py-4 text-xs text-muted-foreground">
+              {t("pendingRequestsEmpty")}
+            </div>
+          ) : loading ? null : (
+            <div className="grid gap-3 md:grid-cols-2">
+              {pendingShops.map((shop) => {
+                const pav = localizePavilion(shop.pavilion, locale);
+                return (
+                  <article
+                    key={shop.id}
+                    data-testid={`pending-shop-card-${shop.id}`}
+                    className="flex flex-col justify-between rounded-2xl border-2 border-amber-400/50 bg-card p-5 shadow-xs"
+                  >
+                    <div>
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <h3 className="truncate text-base font-extrabold text-ink">
+                            {shop.name}
+                          </h3>
+                          <p className="mt-1 text-xs font-semibold text-muted-foreground">
+                            {pav.flag} {pav.label}
+                            {shop.city ? ` — ${shop.city}` : ""}
+                          </p>
+                        </div>
+                        <span className="shrink-0 rounded-full bg-amber-500/15 px-3 py-1 text-[11px] font-extrabold text-amber-800">
+                          {t("pendingBadge")}
+                        </span>
+                      </div>
+
+                      <div className="mt-3 space-y-1.5 rounded-xl bg-muted/45 px-3 py-2.5 text-xs">
+                        <p>
+                          <span className="text-muted-foreground">{t("managerLabel")}</span>{" "}
+                          <strong className="text-foreground">
+                            {shop.managerDisplayName || t("noManagerYet")}
+                          </strong>
+                          {shop.managerUsername ? (
+                            <span dir="ltr" className="ms-1.5 font-mono text-[11px] text-gold">
+                              @{shop.managerUsername}
+                            </span>
+                          ) : null}
+                        </p>
+                        <p className="flex items-center gap-1.5">
+                          <Phone className="size-3.5 text-gold" />
+                          <span dir="ltr" className="tabular-nums">
+                            {shop.phone}
+                          </span>
+                        </p>
+                        <p className="text-[11px] text-muted-foreground">
+                          {t("registeredAtLabel")}{" "}
+                          <span dir="ltr" className="font-mono">
+                            {shop.createdAt.slice(0, 10)}
+                          </span>
+                        </p>
+                        {(shop.planName || shop.packageType) && (
+                          <p className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                            <span className="inline-flex items-center gap-1 rounded-full border border-gold/40 bg-background px-2.5 py-0.5 font-bold text-ink">
+                              {shop.packageType === "free_trial" && (
+                                <Gift className="size-3 text-emerald-600" />
+                              )}
+                              <span>{shop.planName || shop.packageType}</span>
+                            </span>
+                          </p>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="mt-4 flex flex-wrap gap-2 border-t pt-3.5">
+                      <Button
+                        type="button"
+                        size="sm"
+                        data-testid={`approve-pending-shop-${shop.id}`}
+                        disabled={approveMutation.isPending || rejectMutation.isPending}
+                        onClick={() =>
+                          approveMutation.mutate({
+                            data: { token: session.token, shopId: shop.id },
+                          })
+                        }
+                        className="h-9 flex-1 rounded-full bg-emerald-600 px-4 text-xs font-extrabold text-white hover:bg-emerald-700"
+                      >
+                        <UserCheck className="size-3.5" />
+                        {t("approveShopBtn")}
+                      </Button>
+
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        data-testid={`reject-pending-shop-${shop.id}`}
+                        disabled={approveMutation.isPending || rejectMutation.isPending}
+                        onClick={() =>
+                          rejectMutation.mutate({
+                            data: { token: session.token, shopId: shop.id },
+                          })
+                        }
+                        className="h-9 rounded-full border-destructive/40 px-4 text-xs font-bold text-destructive hover:bg-destructive/5"
+                      >
+                        <XCircle className="size-3.5" />
+                        {t("rejectShopBtn")}
+                      </Button>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
+        </section>
+
+        {expiredTrialShops.length > 0 && (
+          <section
+            className="mt-7 space-y-3"
+            data-testid="expired-trial-shops-section"
+            aria-label={t("expiredTrialsTitle")}
+          >
+            <h2 className="flex items-center gap-2 text-base font-bold text-destructive">
+              <AlertTriangle className="size-4" />
+              <span>{t("expiredTrialsTitle")}</span>
+              <span className="grid h-5 min-w-5 place-items-center rounded-full bg-destructive/15 px-1.5 text-[11px] font-extrabold text-destructive tabular-nums">
+                {expiredTrialShops.length}
+              </span>
+            </h2>
+            <div className="grid gap-3 md:grid-cols-2">
+              {expiredTrialShops.map((shop) => (
+                <article
+                  key={`expired-${shop.id}`}
+                  data-testid={`expired-trial-card-${shop.id}`}
+                  className="flex flex-col justify-between rounded-2xl border-2 border-destructive/40 bg-card p-4 shadow-xs"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <h3 className="truncate text-base font-extrabold text-ink">{shop.name}</h3>
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        {shop.planName || shop.packageType}
+                        {shop.trialEndsAt ? ` · ${shop.trialEndsAt.slice(0, 10)}` : ""}
+                      </p>
+                    </div>
+                    <span className="shrink-0 rounded-full bg-destructive/15 px-2.5 py-0.5 text-[11px] font-extrabold text-destructive">
+                      {t("trialExpiredBadge")}
+                    </span>
+                  </div>
+                  <div className="mt-3.5 flex flex-wrap gap-2 border-t pt-3">
+                    <Button
+                      type="button"
+                      size="sm"
+                      data-testid={`extend-trial-${shop.id}`}
+                      disabled={extendTrialMutation.isPending || upgradePackageMutation.isPending}
+                      onClick={() =>
+                        extendTrialMutation.mutate({
+                          data: {
+                            token: session.token,
+                            shopId: shop.id,
+                            extraDays: FREE_TRIAL_DAYS,
+                          },
+                        })
+                      }
+                      variant="outline"
+                      className="h-8 rounded-full border-emerald-600/50 px-3 text-[11px] font-bold text-emerald-700 hover:bg-emerald-50"
+                    >
+                      <Clock className="size-3.5" />
+                      {t("extendTrialBtn")}
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      data-testid={`upgrade-monthly-${shop.id}`}
+                      disabled={extendTrialMutation.isPending || upgradePackageMutation.isPending}
+                      onClick={() =>
+                        upgradePackageMutation.mutate({
+                          data: { token: session.token, shopId: shop.id, packageType: "monthly" },
+                        })
+                      }
+                      className="h-8 rounded-full bg-ink px-3 text-[11px] font-bold text-champagne hover:bg-ink/90"
+                    >
+                      <ArrowUpCircle className="size-3.5 text-gold" />
+                      {t("upgradePaidPlanBtn")}
+                    </Button>
+                  </div>
+                </article>
+              ))}
+            </div>
+          </section>
+        )}
+
         <section className="mt-7 space-y-3" aria-label={t("shopsListTitle")}>
           <h2 className="text-base font-bold">{t("shopsListTitle")}</h2>
 
@@ -396,15 +674,16 @@ export function MallOwnerDashboard({
               <LoaderCircle className="mx-auto mb-2 size-5 animate-spin text-gold" />
               {t("loadingShops")}
             </div>
-          ) : !overview || overview.shops.length === 0 ? (
+          ) : !overview || activeShops.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-gold/45 bg-card p-10 text-center text-xs text-muted-foreground">
               {t("noShopsYet")}
             </div>
           ) : (
             <div className="grid gap-4 md:grid-cols-2">
-              {overview.shops.map((shop) => (
+              {activeShops.map((shop) => (
                 <article
                   key={shop.id}
+                  data-testid={`active-shop-card-${shop.id}`}
                   className={cn(
                     "flex flex-col justify-between rounded-2xl border bg-card p-5 transition-colors",
                     shop.isActive ? "border-border" : "border-destructive/30 opacity-75",
@@ -413,11 +692,27 @@ export function MallOwnerDashboard({
                   <div>
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                           <h3 className="truncate text-base font-extrabold">{shop.name}</h3>
                           {shop.isVip && (
                             <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-gold px-2 py-0.5 text-[10px] font-extrabold text-ink">
                               <Crown className="size-3" /> {t("vipBadge")}
+                            </span>
+                          )}
+                          {shop.packageType === "free_trial" && (
+                            <span
+                              data-testid={`shop-trial-badge-${shop.id}`}
+                              className={cn(
+                                "inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-extrabold",
+                                shop.isTrialExpired
+                                  ? "bg-destructive/15 text-destructive"
+                                  : "bg-emerald-500/15 text-emerald-800",
+                              )}
+                            >
+                              <Gift className="size-3" />
+                              {shop.isTrialExpired
+                                ? t("trialExpiredBadge")
+                                : `${t("trialEndsPrefix")} ${shop.trialEndsAt ? shop.trialEndsAt.slice(0, 10) : `${shop.trialDays ?? FREE_TRIAL_DAYS}d`}`}
                             </span>
                           )}
                         </div>
@@ -490,10 +785,30 @@ export function MallOwnerDashboard({
                       </span>
                     </div>
 
-                    <div className="mt-3 grid grid-cols-3 gap-2 text-center">
+                    <div className="mt-3 grid grid-cols-2 gap-2 text-center sm:grid-cols-4">
+                      <div className="rounded-xl border border-gold/25 bg-champagne/15 p-2.5">
+                        <p className="text-[10px] text-muted-foreground">
+                          {t("deliveredSalesLabel")}
+                        </p>
+                        <p
+                          dir="ltr"
+                          data-testid={`shop-delivered-sales-${shop.id}`}
+                          className="mt-1 text-xs font-extrabold text-ink tabular-nums"
+                        >
+                          {fmtAmount(
+                            shop.deliveredSalesTotal ?? 0,
+                            shop.commissionCurrency,
+                            locale,
+                          )}
+                        </p>
+                      </div>
                       <div className="rounded-xl border bg-background p-2.5">
                         <p className="text-[10px] text-muted-foreground">{t("dueLabel")}</p>
-                        <p dir="ltr" className="mt-1 text-xs font-extrabold tabular-nums">
+                        <p
+                          dir="ltr"
+                          data-testid={`shop-due-commission-${shop.id}`}
+                          className="mt-1 text-xs font-extrabold tabular-nums"
+                        >
                           {fmtAmount(shop.dueCommission, shop.commissionCurrency, locale)}
                         </p>
                       </div>
@@ -516,6 +831,54 @@ export function MallOwnerDashboard({
                   </div>
 
                   <div className="mt-4 flex flex-wrap gap-2 border-t pt-3.5">
+                    {shop.packageType === "free_trial" && (
+                      <>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          data-testid={`active-extend-trial-${shop.id}`}
+                          disabled={
+                            extendTrialMutation.isPending || upgradePackageMutation.isPending
+                          }
+                          onClick={() =>
+                            extendTrialMutation.mutate({
+                              data: {
+                                token: session.token,
+                                shopId: shop.id,
+                                extraDays: FREE_TRIAL_DAYS,
+                              },
+                            })
+                          }
+                          className="h-8 rounded-full border-emerald-600/45 text-[11px] font-bold text-emerald-700 hover:bg-emerald-50"
+                        >
+                          <Clock className="size-3.5" />
+                          {t("extendTrialBtn")}
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          data-testid={`active-upgrade-paid-${shop.id}`}
+                          disabled={
+                            extendTrialMutation.isPending || upgradePackageMutation.isPending
+                          }
+                          onClick={() =>
+                            upgradePackageMutation.mutate({
+                              data: {
+                                token: session.token,
+                                shopId: shop.id,
+                                packageType: "monthly",
+                              },
+                            })
+                          }
+                          className="h-8 rounded-full border-gold bg-gold/15 text-[11px] font-extrabold text-ink hover:bg-gold/25"
+                        >
+                          <ArrowUpCircle className="size-3.5 text-gold" />
+                          {t("upgradePaidPlanBtn")}
+                        </Button>
+                      </>
+                    )}
                     <Button
                       type="button"
                       size="sm"
@@ -651,7 +1014,10 @@ export function MallOwnerDashboard({
 
       {/* Dialog: Add New Shop + Manager Account */}
       <Dialog open={addOpen} onOpenChange={setAddOpen}>
-        <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-lg" dir={dir}>
+        <DialogContent
+          className="max-h-[92vh] w-[95vw] max-w-md mx-auto overflow-y-auto overflow-x-hidden sm:max-w-lg"
+          dir={dir}
+        >
           <DialogHeader>
             <DialogTitle>{t("addShopDialogTitle")}</DialogTitle>
             <DialogDescription>{t("addShopDialogDesc")}</DialogDescription>
@@ -828,7 +1194,7 @@ export function MallOwnerDashboard({
 
       {/* Dialog: Update Shop Commission */}
       <Dialog open={Boolean(commissionShop)} onOpenChange={(o) => !o && setCommissionShop(null)}>
-        <DialogContent className="sm:max-w-md" dir={dir}>
+        <DialogContent className="w-[95vw] max-w-md mx-auto overflow-x-hidden" dir={dir}>
           <DialogHeader>
             <DialogTitle>
               {t("editCommissionTitle")} — {commissionShop?.name}
@@ -915,7 +1281,7 @@ export function MallOwnerDashboard({
 
       {/* Dialog: Create / Update Shop Manager Account */}
       <Dialog open={Boolean(managerShop)} onOpenChange={(o) => !o && setManagerShop(null)}>
-        <DialogContent className="sm:max-w-md" dir={dir}>
+        <DialogContent className="w-[95vw] max-w-md mx-auto overflow-x-hidden" dir={dir}>
           <DialogHeader>
             <DialogTitle>
               {t("managerAccountTitle")} — {managerShop?.name}
@@ -988,7 +1354,7 @@ export function MallOwnerDashboard({
 
       {/* Dialog: Record Commission Payment */}
       <Dialog open={Boolean(paymentShop)} onOpenChange={(o) => !o && setPaymentShop(null)}>
-        <DialogContent className="sm:max-w-md" dir={dir}>
+        <DialogContent className="w-[95vw] max-w-md mx-auto overflow-x-hidden" dir={dir}>
           <DialogHeader>
             <DialogTitle>
               {t("recordCommissionPaymentTitle")} — {paymentShop?.name}
@@ -1060,7 +1426,7 @@ export function MallOwnerDashboard({
 
       {/* Dialog: Commission Payment History */}
       <Dialog open={Boolean(historyShop)} onOpenChange={(o) => !o && setHistoryShop(null)}>
-        <DialogContent className="sm:max-w-md" dir={dir}>
+        <DialogContent className="w-[95vw] max-w-md mx-auto overflow-x-hidden" dir={dir}>
           <DialogHeader>
             <DialogTitle>
               {t("paymentHistoryTitle")} — {historyShop?.name}

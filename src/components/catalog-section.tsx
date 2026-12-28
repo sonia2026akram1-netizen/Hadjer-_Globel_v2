@@ -5,6 +5,7 @@ import { getCategoryLabel, type Product } from "@/lib/catalog-core";
 import { getProductShop, type MallShop, type PavilionId } from "@/lib/mall";
 import {
   localizeCategory,
+  localizeFabric,
   localizePavilion,
   localizeProductName,
   localizeShop,
@@ -33,7 +34,7 @@ export function CatalogSection({
   activeShopId?: string;
   onSelectProduct?: (product: Product) => void;
 }) {
-  const { locale, t } = useLanguage();
+  const { locale, dir, t } = useLanguage();
   const rawSearch = useSearch({ from: "/" });
   const search = {
     q: rawSearch.q ?? "",
@@ -87,6 +88,7 @@ export function CatalogSection({
         localizeProductName(product, locale).toLocaleLowerCase(locale).includes(query) ||
         product.code.toLocaleLowerCase().includes(query) ||
         product.fabric.toLocaleLowerCase("ar").includes(query) ||
+        localizeFabric(product.fabric, locale).toLocaleLowerCase(locale).includes(query) ||
         getCategoryLabel(product.category).toLocaleLowerCase("ar").includes(query) ||
         localizeCategory(product.category, locale).toLocaleLowerCase(locale).includes(query) ||
         (rawShop?.name.toLocaleLowerCase("ar").includes(query) ?? false) ||
@@ -120,7 +122,7 @@ export function CatalogSection({
   const [chatProduct, setChatProduct] = useState<Product | null>(null);
 
   return (
-    <section id="catalog" className="mx-auto max-w-7xl px-4 py-8 sm:px-8 sm:py-12">
+    <section id="catalog" dir={dir} className="mx-auto max-w-7xl px-4 py-8 sm:px-8 sm:py-12">
       <SmartMallSearchBar
         shops={shops}
         products={products}

@@ -1,7 +1,7 @@
 import { Printer } from "lucide-react";
 import QRCode from "qrcode";
 import { useEffect, useState } from "react";
-import type { TrackingRecord } from "@/lib/commerce-shared";
+import { ADMIN_WHATSAPP_DISPLAY, type TrackingRecord } from "@/lib/commerce-shared";
 import { useLanguage } from "./language-provider";
 import { Button } from "./ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "./ui/dialog";
@@ -57,7 +57,7 @@ export function BordereauDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
-        className="max-h-[94svh] w-[calc(100%-1rem)] max-w-2xl overflow-y-auto rounded-3xl p-4 sm:p-6"
+        className="max-h-[94svh] w-[95vw] max-w-md mx-auto overflow-y-auto overflow-x-hidden rounded-3xl p-4 sm:max-w-2xl sm:p-6"
         dir={dir}
       >
         <DialogHeader className="no-print text-start">
@@ -106,7 +106,7 @@ export function BordereauDialog({
                       {order.sender_city ? ` — ${order.sender_city}` : ""}
                     </p>
                     <p dir="ltr" className="text-start text-[11px] font-medium tabular-nums">
-                      {order.sender_phone || "+213 656 95 05 34"}
+                      {order.sender_phone || ADMIN_WHATSAPP_DISPLAY}
                     </p>
                     <p className="mt-1 text-[10px] font-semibold">{order.carrier}</p>
                   </div>

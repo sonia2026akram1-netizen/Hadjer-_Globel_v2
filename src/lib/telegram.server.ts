@@ -104,3 +104,64 @@ export async function sendTelegramOrderNotification(receipt: OrderReceipt): Prom
     );
   }
 }
+
+export type PendingShopTelegramPayload = {
+  shopName: string;
+  ownerName: string;
+  phone: string;
+  pavilionLabel: string;
+  specialty: string;
+  planLabel: string;
+};
+
+export function buildTelegramPendingShopMessage(payload: PendingShopTelegramPayload): string {
+  return [
+    "🏪 طلب فتح محل جديد — بانتظار موافقة الإدارة",
+    "━━━━━━━━━━━━━━",
+    `الاسم: ${payload.ownerName}`,
+    `اسم المحل: ${payload.shopName}`,
+    `الهاتف: ${payload.phone}`,
+    `الجناح / الدولة: ${payload.pavilionLabel}`,
+    `التخصص: ${payload.specialty}`,
+    `الباقة المختارة: ${payload.planLabel}`,
+    "━━━━━━━━━━━━━━",
+    "⚠️ الحالة: بانتظار التفعيل من لوحة صاحب المول (/admin).",
+  ].join("\n");
+}
+
+export async function sendTelegramPendingShopNotification(
+  payload: PendingShopTelegramPayload,
+): Promise<void> {
+  const token = process.env["TELEGRAM_BOT_TOKEN"];
+  const chatId = process.env["TELEGRAM_CHAT_ID"];
+
+  if (!token || !chatId) {
+    return;
+  }
+
+  try {
+    const response = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        chat_id: chatId,
+        text: buildTelegramPendingShopMessage(payload),
+      }),
+      signal: AbortSignal.timeout(6000),
+    });
+
+    if (!response.ok) {
+      const body = await response.text().catch(() => "");
+      console.error(
+        "[Telegram] Pending shop notification failed",
+        response.status,
+        body.slice(0, 300),
+      );
+    }
+  } catch (error) {
+    console.error(
+      "[Telegram] Pending shop notification request error",
+      error instanceof Error ? error.message : String(error),
+    );
+  }
+}

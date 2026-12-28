@@ -2,10 +2,12 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Link } from "@tanstack/react-router";
 import {
+  AlertTriangle,
   BarChart3,
   Copy,
   Eye,
   EyeOff,
+  Gift,
   Globe,
   ImagePlus,
   LogOut,
@@ -33,7 +35,13 @@ import { catalogQueryOptions } from "@/lib/catalog-query";
 import { formatPrice, type Product } from "@/lib/catalog";
 import { subscribeChatUpdated } from "@/lib/chat";
 import { getAdminChatUnreadCount } from "@/lib/chat.functions";
-import type { PublicSessionInfo } from "@/lib/commerce-shared";
+import { getShopSubscriptionStatus } from "@/lib/commerce.functions";
+import {
+  FREE_TRIAL_MAX_PRODUCTS,
+  isShopTrialExpired,
+  type PublicSessionInfo,
+  type ShopSubscriptionStatus,
+} from "@/lib/commerce-shared";
 import {
   getShopInitial,
   normalizeShopLogoKey,
@@ -65,7 +73,6 @@ import { AdminProductForm } from "./admin-product-form";
 import { AdminShippingPanel } from "./admin-shipping-panel";
 import { BarcodeLabelDialog } from "./barcode-label-dialog";
 import { BonDeVenteDialog } from "./bon-de-vente-dialog";
-import { Brand } from "./brand";
 import { DailyCashRegisterCard } from "./daily-cash-register-card";
 import { DirectSaleDialog } from "./direct-sale-dialog";
 import { LanguageMenuButton } from "./language-menu-button";
@@ -219,7 +226,29 @@ export function AdminDashboard({
   const queryClient = useQueryClient();
   const visibilityFn = useServerFn(setAdminProductVisibility);
   const unreadCountFn = useServerFn(getAdminChatUnreadCount);
+  const subscriptionFn = useServerFn(getShopSubscriptionStatus);
   const [unreadMessagesCount, setUnreadMessagesCount] = useState(0);
+
+  const subscriptionQuery = useQuery({
+    queryKey: ["shop-subscription-status", session.shopId ?? "default"],
+    queryFn: () => subscriptionFn({ data: { token: session.token } }),
+    initialData: session.subscription,
+    staleTime: 15_000,
+  });
+  const subscription: ShopSubscriptionStatus | undefined =
+    subscriptionQuery.data ?? session.subscription;
+  const isFreeTrial = subscription?.packageType === "free_trial";
+  const isTrialExpired = Boolean(
+    subscription?.isTrialExpired ??
+    (subscription
+      ? isShopTrialExpired({
+          packageType: subscription.packageType,
+          trialEndsAt: subscription.trialEndsAt,
+        })
+      : false),
+  );
+  const maxFreeProducts = subscription?.maxProducts ?? FREE_TRIAL_MAX_PRODUCTS;
+  const hasReachedProductLimit = isFreeTrial && products.length >= maxFreeProducts;
 
   const unreadQuery = useQuery({
     queryKey: ["admin-chat-unread", session.shopId ?? "default"],
@@ -303,7 +332,21 @@ export function AdminDashboard({
     <div className="min-h-screen bg-muted/30" dir={dir}>
       <header className="no-print sticky top-0 z-30 border-b bg-background/95 backdrop-blur">
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-2 px-4 sm:h-20 sm:px-8">
-          <Brand compact />
+          <Link
+            to="/"
+            data-testid="merchant-dashboard-logo-home-link"
+            aria-label={t("brandHomeAria")}
+            className="flex min-w-0 shrink items-center rounded-lg transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-ring"
+          >
+            <span className="logo-wave-wrap max-w-full">
+              <img
+                src="/assets/aistudio/hadjer-mall-header_e44629df.png"
+                alt={t("brandHomeAria")}
+                className="block h-12 w-auto max-w-full object-contain sm:h-14"
+              />
+              <span aria-hidden="true" className="logo-gleam-overlay" />
+            </span>
+          </Link>
           <div className="flex items-center gap-1.5 sm:gap-2">
             <span className="hidden text-[11px] font-semibold text-muted-foreground sm:inline">
               {session.shopName ? (
@@ -408,6 +451,7 @@ export function AdminDashboard({
                 <Button
                   type="button"
                   size="lg"
+                  disabled={isTrialExpired}
                   data-testid="quick-barcode-pos-btn"
                   onClick={() => setQuickPosOpen(true)}
                   className="h-11 flex-1 rounded-full border-2 border-gold bg-ink px-5 text-sm font-extrabold text-champagne shadow-md transition-transform hover:bg-ink/90 active:scale-[0.99] sm:flex-none"
@@ -417,6 +461,7 @@ export function AdminDashboard({
                 <Button
                   type="button"
                   size="lg"
+                  disabled={isTrialExpired}
                   onClick={() => setPosOpen(true)}
                   className="h-11 flex-1 rounded-full border border-gold/80 bg-gold px-6 text-sm font-extrabold text-ink shadow-md transition-transform hover:bg-champagne active:scale-[0.99] sm:flex-none"
                 >
@@ -427,8 +472,18 @@ export function AdminDashboard({
             {canManageOperations && activeTab === "products" && (
               <Button
                 size="lg"
+                disabled={isTrialExpired}
+                data-testid="add-model-btn"
                 className="h-11 flex-1 rounded-full border border-ink bg-ink px-6 text-sm font-bold text-champagne shadow-md transition-transform hover:bg-ink/90 active:scale-[0.99] sm:flex-none"
                 onClick={() => {
+                  if (isTrialExpired) {
+                    toast.error(t("trialExpiredBanner"));
+                    return;
+                  }
+                  if (hasReachedProductLimit) {
+                    toast.error(t("freePlanLimitReached"));
+                    return;
+                  }
                   setEditing(null);
                   setFormOpen(true);
                 }}
@@ -438,6 +493,56 @@ export function AdminDashboard({
             )}
           </div>
         </div>
+
+        {isTrialExpired && (
+          <div
+            role="alert"
+            data-testid="trial-expired-readonly-banner"
+            className="no-print mt-4 flex items-start gap-3 rounded-2xl border-2 border-destructive/45 bg-destructive/10 p-4 text-destructive"
+          >
+            <AlertTriangle className="mt-0.5 size-5 shrink-0" />
+            <div className="min-w-0 space-y-1 text-xs leading-5">
+              <p className="text-sm font-extrabold">{t("trialExpiredBanner")}</p>
+              <p className="text-foreground/80">{t("trialReadOnlyNote")}</p>
+            </div>
+          </div>
+        )}
+
+        {isFreeTrial && !isTrialExpired && (
+          <div
+            data-testid="free-trial-status-banner"
+            className="no-print mt-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-emerald-500/40 bg-emerald-50/70 px-4 py-3 text-xs text-emerald-950"
+          >
+            <div className="flex flex-wrap items-center gap-2 font-bold">
+              <Gift className="size-4 shrink-0 text-emerald-700" />
+              <span>{subscription?.planName || t("welcomeGiftBadge")}</span>
+              {subscription?.trialEndsAt && (
+                <span className="rounded-full bg-white/80 px-2.5 py-0.5 text-[11px] font-semibold">
+                  {t("trialEndsPrefix")}{" "}
+                  <span dir="ltr" className="font-mono">
+                    {subscription.trialEndsAt.slice(0, 10)}
+                  </span>
+                </span>
+              )}
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <span
+                data-testid="free-trial-product-counter"
+                className="rounded-full border border-emerald-600/30 bg-white px-3 py-0.5 font-extrabold tabular-nums"
+              >
+                {t("planLimitCounterPrefix")}: {products.length} / {maxFreeProducts}
+              </span>
+              {hasReachedProductLimit && (
+                <span
+                  data-testid="free-trial-limit-warning"
+                  className="rounded-full bg-amber-500/20 px-3 py-0.5 font-extrabold text-amber-900"
+                >
+                  {t("freePlanLimitReached")}
+                </span>
+              )}
+            </div>
+          </div>
+        )}
 
         {canManageOperations && (
           <MerchantVerificationCard
@@ -526,7 +631,9 @@ export function AdminDashboard({
             <div className="mt-7 grid grid-cols-3 gap-3">
               <div className="rounded-2xl border bg-card p-4 sm:p-5">
                 <Package className="size-5 text-gold" />
-                <p className="mt-3 text-xl font-bold tabular-nums sm:text-2xl">{products.length}</p>
+                <p className="mt-3 text-xl font-bold tabular-nums sm:text-2xl">
+                  {isFreeTrial ? `${products.length} / ${maxFreeProducts}` : products.length}
+                </p>
                 <p className="mt-1 text-[10px] text-muted-foreground sm:text-xs">
                   {t("kpiShopModels")}
                 </p>
@@ -627,17 +734,18 @@ export function AdminDashboard({
                   <div className="grid grid-cols-2 border-t">
                     <button
                       type="button"
+                      disabled={isTrialExpired}
                       onClick={() => {
                         setEditing(product);
                         setFormOpen(true);
                       }}
-                      className="flex h-11 items-center justify-center gap-2 border-e text-xs hover:bg-muted"
+                      className="flex h-11 items-center justify-center gap-2 border-e text-xs hover:bg-muted disabled:opacity-50"
                     >
                       <Pencil className="size-3.5" /> {t("editBtn")}
                     </button>
                     <button
                       type="button"
-                      disabled={visibility.isPending}
+                      disabled={visibility.isPending || isTrialExpired}
                       onClick={() =>
                         visibility.mutate({
                           data: {

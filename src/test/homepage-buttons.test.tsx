@@ -18,6 +18,7 @@ import { MarketProvider } from "@/components/market-provider";
 import { PavilionShopsSection } from "@/components/pavilion-shops-section";
 import { ShippingConfigProvider } from "@/components/shipping-config-provider";
 import { StoreProvider } from "@/components/store-provider";
+import { ADMIN_WHATSAPP_NUMBER } from "@/lib/commerce-shared";
 import { INITIAL_MALL_SHOPS, RENTAL_PLANS } from "@/lib/mall";
 import { hasSupabaseAdminEnv, hasSupabasePublicEnv, mockProducts } from "@/lib/mock-store.server";
 import { getRentShopWhatsAppUrl, getWhatsAppUrl } from "@/lib/whatsapp";
@@ -160,7 +161,7 @@ describe("Homepage Storefront buttons (دخول المحل & المحادثة ا
     expect(waOrderUrl.startsWith("https://wa.me/?text=")).toBe(true);
 
     const waRentUrl = getRentShopWhatsAppUrl(INITIAL_MALL_SHOPS[0]!, RENTAL_PLANS[0]!);
-    expect(waRentUrl.startsWith("https://wa.me/213656950535?text=")).toBe(true);
+    expect(waRentUrl.startsWith(`https://wa.me/${ADMIN_WHATSAPP_NUMBER}?text=`)).toBe(true);
 
     vi.unstubAllEnvs();
   });

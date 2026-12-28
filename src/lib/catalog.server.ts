@@ -46,7 +46,13 @@ import {
   recordOrderInSalesLedger,
   recordOrderPhonePlaced,
 } from "./operations-store.server";
-import { commerceRepo, resolveOrderShopId } from "./commerce-repository.server";
+import { resolveProductOwnerShopId } from "./admin.server";
+import {
+  DEFAULT_SHOP_ID,
+  commerceRepo,
+  isShopTrialExpired,
+  resolveOrderShopId,
+} from "./commerce-repository.server";
 import { attachProductDescriptions } from "./product-descriptions.server";
 import { buildSheetsPayloadFromReceipt, postOrderToGoogleSheets } from "./sheets.server";
 
@@ -145,6 +151,26 @@ export async function placeOrder(input: z.infer<typeof orderInputSchema>): Promi
     }
     return { product, quantity: item.quantity, sale_mode: item.sale_mode };
   });
+
+  const orderShopIds = new Set(
+    lines.map(
+      ({ product }) =>
+        resolveProductOwnerShopId(product.code) ??
+        getProductShop(product.code)?.id ??
+        DEFAULT_SHOP_ID,
+    ),
+  );
+  for (const shopId of orderShopIds) {
+    const shop = await commerceRepo.getShop(shopId);
+    if (shop) {
+      if (!shop.isActive) {
+        throw new Error("هذا المحل موقوف حالياً ولا يستقبل طلبات جديدة");
+      }
+      if (isShopTrialExpired(shop)) {
+        throw new Error("انتهت الفترة التجريبية المجانية، يرجى الترقية إلى باقة مدفوعة للاستمرار");
+      }
+    }
+  }
 
   const { routes, productMeta } = getShippingConfigSnapshot();
   const weightByPavilion: Partial<Record<ReturnType<typeof getProductPavilion>, number>> = {};

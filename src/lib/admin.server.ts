@@ -2,6 +2,7 @@ import bcrypt from "bcryptjs";
 import { productSchema, type Product } from "./catalog";
 import type { z } from "zod";
 import type { productInputSchema } from "./catalog";
+import { FREE_TRIAL_MAX_PRODUCTS } from "./commerce-shared";
 import { hasSupabaseAdminEnv, mockImages, mockProducts, sortProducts } from "./mock-store.server";
 import { getProductShop, normalizeProductImages } from "./mall";
 import { attachProductDescriptions, saveProductDescriptions } from "./product-descriptions.server";
@@ -137,6 +138,18 @@ export async function saveAdminProduct(input: z.infer<typeof productInputSchema>
   };
   const now = new Date().toISOString();
 
+  if (shopId) {
+    const { assertShopTrialNotExpired } = await import("./commerce-repository.server");
+    const shop = await assertShopTrialNotExpired(shopId);
+    if (!id && shop.packageType === "free_trial") {
+      const maxProducts = shop.maxProducts ?? FREE_TRIAL_MAX_PRODUCTS;
+      const existingProducts = await fetchAdminProducts(shopId);
+      if (existingProducts.length >= maxProducts) {
+        throw new Error("وصلت للحد الأقصى للباقة المجانية، قم بالترقية لإضافة المزيد");
+      }
+    }
+  }
+
   if (!hasSupabaseAdminEnv()) {
     if (mockProducts.some((item) => item.code === values.code && item.id !== id)) {
       throw new Error("كود الموديل مستعمل بالفعل");
@@ -204,6 +217,10 @@ export async function saveAdminProduct(input: z.infer<typeof productInputSchema>
 }
 
 export async function changeProductVisibility(id: string, isActive: boolean, shopId?: string) {
+  if (shopId) {
+    const { assertShopTrialNotExpired } = await import("./commerce-repository.server");
+    await assertShopTrialNotExpired(shopId);
+  }
   if (!hasSupabaseAdminEnv()) {
     const product = mockProducts.find((item) => item.id === id);
     if (!product) throw new Error("تعذر تغيير ظهور المنتج");

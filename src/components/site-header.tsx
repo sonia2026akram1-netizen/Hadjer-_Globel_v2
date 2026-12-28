@@ -4,6 +4,7 @@ import {
   Heart,
   HelpCircle,
   Info,
+  Lock,
   Menu,
   PackageSearch,
   Pause,
@@ -256,7 +257,7 @@ export function SiteHeader({
               searchProps ? "hidden sm:block" : "block",
             )}
           >
-            <div className="mx-auto grid max-w-7xl place-items-center px-4">
+            <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-center gap-3 px-4">
               <button
                 type="button"
                 onClick={onOpenRentShop}
@@ -265,6 +266,14 @@ export function SiteHeader({
                 <Store className="relative z-10 size-4 shrink-0 text-gold" aria-hidden="true" />
                 <span className="relative z-10">{t("openShopInMall")}</span>
               </button>
+              <a
+                href="/merchant"
+                data-testid="header-merchant-login-btn"
+                className="inline-flex h-9 items-center justify-center gap-2 rounded-full border border-gold/55 bg-background px-5 text-sm font-extrabold text-ink shadow-xs transition-colors hover:border-gold hover:bg-champagne/25 whitespace-nowrap"
+              >
+                <UserRound className="size-4 shrink-0 text-gold" aria-hidden="true" />
+                <span>{t("merchantLoginBtn")}</span>
+              </a>
             </div>
           </div>
         )}
@@ -350,6 +359,19 @@ export function SiteHeader({
                 <span className="size-2 shrink-0 rounded-full bg-emerald-500" aria-hidden="true" />
               )}
             </button>
+
+            {/* دخول التجار */}
+            <a
+              href="/merchant"
+              data-testid="menu-merchant-login"
+              onClick={() => setMenuOpen(false)}
+              className={menuItemClass(currentPath === "/merchant")}
+            >
+              <span className="flex min-w-0 items-center gap-3">
+                <Store className="size-4.5 shrink-0 text-gold" aria-hidden="true" />
+                <span className="truncate">{t("merchantLoginBtn")}</span>
+              </span>
+            </a>
 
             {/* 2. المحلات والمنتجات (قسم شجري يُفتح ويُغلق) */}
             <div className="flex flex-col">
@@ -565,6 +587,27 @@ export function SiteHeader({
                   aria-label={t("menuCurrentBadge")}
                 />
               )}
+            </a>
+
+            <div className="my-1 border-t border-border/60" />
+
+            {/* إدارة المول */}
+            <a
+              href="/admin"
+              data-testid="menu-mall-admin"
+              aria-current={currentPath === "/admin" ? "page" : undefined}
+              onClick={() => setMenuOpen(false)}
+              className={cn(
+                "flex items-center justify-between gap-2 rounded-xl px-3.5 py-2.5 text-xs font-medium transition-colors",
+                currentPath === "/admin"
+                  ? "bg-muted font-semibold text-ink"
+                  : "text-muted-foreground hover:bg-muted/60 hover:text-foreground",
+              )}
+            >
+              <span className="flex min-w-0 items-center gap-2.5">
+                <Lock className="size-3.5 shrink-0 opacity-75" aria-hidden="true" />
+                <span className="truncate">{t("admin")}</span>
+              </span>
             </a>
           </nav>
         </SheetContent>

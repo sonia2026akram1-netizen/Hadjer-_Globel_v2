@@ -291,8 +291,41 @@ export const TRANSLATIONS: Record<AppLocale, Record<string, string>> = {
     cancel: "إلغاء",
     sendRentalWhatsapp: "إرسال تأكيد الإيجار عبر واتساب",
     viewShopInMall: "استعراض المحل في المول",
+    openShopPendingSuccessTitle: "تم استلام طلبك بنجاح، سيتم تفعيل محلك بعد موافقة الإدارة",
+    openShopUsernameLabel: "اسم المستخدم للدخول",
+    openShopUsernamePlaceholder: "مثال: boutique_noor",
+    openShopPasswordLabel: "كلمة السر (8 أحرف على الأقل)",
+    openShopPasswordHint: "ستُستخدم هذه البيانات لتسجيل الدخول من «دخول التجار» بعد تفعيل محلك.",
+    showPasswordAria: "إظهار كلمة السر",
+    hidePasswordAria: "إخفاء كلمة السر",
+    openShopSubmittingLabel: "جارٍ إرسال الطلب وتسجيل الحساب...",
+    merchantLoginBtn: "دخول التجار",
+    merchantPortalTitle: "بوابة التجار — هاجر مول العالمي",
+    merchantPortalSub: "سجّل الدخول بحساب محلك لإدارة المنتجات والطلبيات والفواتير.",
+    pendingRequestsTitle: "طلبات المحلات المعلقة",
+    pendingRequestsEmpty: "لا توجد طلبات محلات معلقة حالياً.",
+    pendingBadge: "بانتظار الموافقة",
+    approveShopBtn: "تفعيل",
+    rejectShopBtn: "رفض / تعطيل",
+    registeredAtLabel: "تاريخ الطلب:",
     planWord: "الباقة:",
     locationWord: "الموقع:",
+    freePriceLabel: "مجانية (0 دج)",
+    welcomeGiftBadge: "هدية ترحيبية",
+    freeBadge: "مجانية",
+    openShopSubmitBtn: "إرسال طلب فتح المحل",
+    trialEndsPrefix: "تجريبي — ينتهي في",
+    trialExpiredBadge: "منتهية التجربة",
+    expiredTrialsTitle: "المحلات المنتهية تجربتها",
+    extendTrialBtn: "تمديد",
+    upgradePaidPlanBtn: "ترقية إلى باقة مدفوعة",
+    upgradeToMonthlyBtn: "ترقية إلى الباقة الشهرية",
+    upgradeToLifetimeBtn: "ترقية إلى الباقة التأسيسية",
+    deliveredSalesLabel: "إجمالي المبيعات المسلَّمة",
+    trialExpiredBanner: "انتهت الفترة التجريبية المجانية، يرجى الترقية إلى باقة مدفوعة للاستمرار",
+    trialReadOnlyNote: "لوحة التحكم في وضع قراءة فقط — لا تُحذف بياناتك أو منتجاتك أو صورك.",
+    freePlanLimitReached: "وصلت للحد الأقصى للباقة المجانية، قم بالترقية لإضافة المزيد",
+    planLimitCounterPrefix: "حد الباقة:",
 
     // Admin Portal & Login
     adminPortalTitle: "بوابة الإدارة — هاجر مول العالمي",
@@ -1151,8 +1184,46 @@ export const TRANSLATIONS: Record<AppLocale, Record<string, string>> = {
     cancel: "Annuler",
     sendRentalWhatsapp: "Confirmer via WhatsApp",
     viewShopInMall: "Voir la boutique dans le mall",
+    openShopPendingSuccessTitle:
+      "Votre demande a bien été reçue ; votre boutique sera activée après validation de l'administration",
+    openShopUsernameLabel: "Nom d'utilisateur",
+    openShopUsernamePlaceholder: "ex. boutique_noor",
+    openShopPasswordLabel: "Mot de passe (8 caractères min.)",
+    openShopPasswordHint:
+      "Ces identifiants serviront à vous connecter via « Espace Marchand » après validation.",
+    showPasswordAria: "Afficher le mot de passe",
+    hidePasswordAria: "Masquer le mot de passe",
+    openShopSubmittingLabel: "Enregistrement de la demande...",
+    merchantLoginBtn: "Espace Marchand",
+    merchantPortalTitle: "Portail Marchand — Hadjer Global Mall",
+    merchantPortalSub:
+      "Connectez-vous à l'espace de votre boutique pour gérer produits, commandes et factures.",
+    pendingRequestsTitle: "Demandes de boutiques en attente",
+    pendingRequestsEmpty: "Aucune demande de boutique en attente pour le moment.",
+    pendingBadge: "En attente",
+    approveShopBtn: "Activer",
+    rejectShopBtn: "Refuser / Désactiver",
+    registeredAtLabel: "Demandé le :",
     planWord: "Formule :",
     locationWord: "Lieu :",
+    freePriceLabel: "Gratuit (0 DA)",
+    welcomeGiftBadge: "Cadeau de bienvenue",
+    freeBadge: "Gratuit",
+    openShopSubmitBtn: "Envoyer la demande d'ouverture",
+    trialEndsPrefix: "Essai — expire le",
+    trialExpiredBadge: "Essai expiré",
+    expiredTrialsTitle: "Boutiques à essai expiré",
+    extendTrialBtn: "Prolonger",
+    upgradePaidPlanBtn: "Passer à une formule payante",
+    upgradeToMonthlyBtn: "Passer au mensuel",
+    upgradeToLifetimeBtn: "Passer à l'offre fondatrice",
+    deliveredSalesLabel: "Ventes livrées totales",
+    trialExpiredBanner:
+      "La période d'essai gratuite est terminée. Veuillez passer à une formule payante pour continuer.",
+    trialReadOnlyNote: "Mode lecture seule — vos produits, images et données restent intactes.",
+    freePlanLimitReached:
+      "Vous avez atteint la limite de la formule gratuite. Passez à une formule supérieure pour ajouter plus de produits.",
+    planLimitCounterPrefix: "Limite formule :",
 
     adminPortalTitle: "Portail d'administration — Hadjer Global Mall",
     adminPortalSub:
@@ -2010,8 +2081,46 @@ export const TRANSLATIONS: Record<AppLocale, Record<string, string>> = {
     cancel: "Cancel",
     sendRentalWhatsapp: "Confirm rental via WhatsApp",
     viewShopInMall: "Browse shop in mall",
+    openShopPendingSuccessTitle:
+      "Your request has been received; your shop will be activated after admin approval",
+    openShopUsernameLabel: "Login username",
+    openShopUsernamePlaceholder: "e.g. boutique_noor",
+    openShopPasswordLabel: "Password (8+ characters)",
+    openShopPasswordHint:
+      "You will use these credentials in Merchant Login once your shop is approved.",
+    showPasswordAria: "Show password",
+    hidePasswordAria: "Hide password",
+    openShopSubmittingLabel: "Submitting shop request...",
+    merchantLoginBtn: "Merchant Login",
+    merchantPortalTitle: "Merchant Portal — Hadjer Global Mall",
+    merchantPortalSub: "Sign in with your shop account to manage products, orders, and invoices.",
+    pendingRequestsTitle: "Pending Shop Requests",
+    pendingRequestsEmpty: "There are no pending shop requests right now.",
+    pendingBadge: "Pending Approval",
+    approveShopBtn: "Approve & Activate",
+    rejectShopBtn: "Reject / Disable",
+    registeredAtLabel: "Requested on:",
     planWord: "Plan:",
     locationWord: "Location:",
+    freePriceLabel: "Free (0 DZD)",
+    welcomeGiftBadge: "Welcome Gift",
+    freeBadge: "Free",
+    openShopSubmitBtn: "Submit Shop Request",
+    trialEndsPrefix: "Trial — ends",
+    trialExpiredBadge: "Trial Expired",
+    expiredTrialsTitle: "Expired Free-Trial Shops",
+    extendTrialBtn: "Extend",
+    upgradePaidPlanBtn: "Upgrade to Paid Plan",
+    upgradeToMonthlyBtn: "Upgrade to Monthly",
+    upgradeToLifetimeBtn: "Upgrade to Founding Plan",
+    deliveredSalesLabel: "Total Delivered Sales",
+    trialExpiredBanner:
+      "Your free trial period has ended. Please upgrade to a paid plan to continue.",
+    trialReadOnlyNote:
+      "Dashboard is in read-only mode — your shop, products, and images remain preserved.",
+    freePlanLimitReached:
+      "You reached the free plan limit. Upgrade your plan to add more products.",
+    planLimitCounterPrefix: "Plan limit:",
 
     adminPortalTitle: "Management Portal — Hadjer Global Mall",
     adminPortalSub:
@@ -2872,8 +2981,47 @@ export const TRANSLATIONS: Record<AppLocale, Record<string, string>> = {
     cancel: "İptal",
     sendRentalWhatsapp: "Kiralama onayı WhatsApp'tan gönder",
     viewShopInMall: "Mağazayı AVM'de Görüntüle",
+    openShopPendingSuccessTitle:
+      "Başvurunuz başarıyla alındı; mağazanız yönetim onayından sonra aktif edilecektir",
+    openShopUsernameLabel: "Giriş kullanıcı adı",
+    openShopUsernamePlaceholder: "örn. nur_butik",
+    openShopPasswordLabel: "Şifre (en az 8 karakter)",
+    openShopPasswordHint:
+      "Mağazanız onaylandıktan sonra Satıcı Girişi bölümünden bu bilgilerle giriş yapacaksınız.",
+    showPasswordAria: "Şifreyi göster",
+    hidePasswordAria: "Şifreyi gizle",
+    openShopSubmittingLabel: "Başvuru kaydediliyor...",
+    merchantLoginBtn: "Satıcı Girişi",
+    merchantPortalTitle: "Satıcı Portalı — Hadjer Global Mall",
+    merchantPortalSub:
+      "Ürünlerinizi, siparişlerinizi ve faturalarınızı yönetmek için mağaza hesabınızla giriş yapın.",
+    pendingRequestsTitle: "Bekleyen Mağaza Başvuruları",
+    pendingRequestsEmpty: "Şu anda bekleyen mağaza başvurusu yok.",
+    pendingBadge: "Onay Bekliyor",
+    approveShopBtn: "Onayla ve Aktif Et",
+    rejectShopBtn: "Reddet / Devre Dışı",
+    registeredAtLabel: "Başvuru tarihi:",
     planWord: "Plan:",
     locationWord: "Konum:",
+    freePriceLabel: "Ücretsiz (0 DZD)",
+    welcomeGiftBadge: "Hoş Geldiniz Hediyesi",
+    freeBadge: "Ücretsiz",
+    openShopSubmitBtn: "Mağaza Açılış Talebini Gönder",
+    trialEndsPrefix: "Deneme — bitiş",
+    trialExpiredBadge: "Deneme Süresi Doldu",
+    expiredTrialsTitle: "Deneme Süresi Biten Mağazalar",
+    extendTrialBtn: "Uzat",
+    upgradePaidPlanBtn: "Ücretli Plana Yükselt",
+    upgradeToMonthlyBtn: "Aylık Plana Yükselt",
+    upgradeToLifetimeBtn: "Kurucu Plana Yükselt",
+    deliveredSalesLabel: "Teslim Edilen Satış",
+    trialExpiredBanner:
+      "Ücretsiz deneme süreniz sona erdi. Devam etmek için lütfen ücretli bir plana geçin.",
+    trialReadOnlyNote:
+      "Panel salt okunur moddadır — mağazanız, ürünleriniz ve görselleriniz korunur.",
+    freePlanLimitReached:
+      "Ücretsiz plan sınırına ulaştınız, daha fazla ürün eklemek için planınızı yükseltin.",
+    planLimitCounterPrefix: "Plan limiti:",
 
     adminPortalTitle: "Yönetim Portalı — Hadjer Global Mall",
     adminPortalSub:
@@ -3714,8 +3862,41 @@ export const TRANSLATIONS: Record<AppLocale, Record<string, string>> = {
     cancel: "取消",
     sendRentalWhatsapp: "通过 WhatsApp 发送租店确认",
     viewShopInMall: "在商城查看商铺",
+    openShopPendingSuccessTitle: "您的开店申请已收到，经管理员审核批准后即可激活使用",
+    openShopUsernameLabel: "登录用户名",
+    openShopUsernamePlaceholder: "例如：boutique_noor",
+    openShopPasswordLabel: "登录密码（至少8位字符）",
+    openShopPasswordHint: "审核通过后，您可使用此账号在「商家登录」入口登录管理店铺。",
+    showPasswordAria: "显示密码",
+    hidePasswordAria: "隐藏密码",
+    openShopSubmittingLabel: "正在提交开店申请...",
+    merchantLoginBtn: "商家登录",
+    merchantPortalTitle: "商家登录中心 — 哈杰尔全球商城",
+    merchantPortalSub: "请使用您的店铺账号登录，管理商品、订单与账单。",
+    pendingRequestsTitle: "待审核商铺申请",
+    pendingRequestsEmpty: "目前暂无待审核的商铺申请。",
+    pendingBadge: "待审核",
+    approveShopBtn: "批准激活",
+    rejectShopBtn: "拒绝 / 停用",
+    registeredAtLabel: "申请时间：",
     planWord: "方案：",
     locationWord: "地点：",
+    freePriceLabel: "免费（0 DZD）",
+    welcomeGiftBadge: "新人礼遇",
+    freeBadge: "免费",
+    openShopSubmitBtn: "提交开店申请",
+    trialEndsPrefix: "试用 — 到期日",
+    trialExpiredBadge: "试用已到期",
+    expiredTrialsTitle: "试用到期店铺",
+    extendTrialBtn: "延长",
+    upgradePaidPlanBtn: "升级为付费套餐",
+    upgradeToMonthlyBtn: "升级至月度套餐",
+    upgradeToLifetimeBtn: "升级至终身套餐",
+    deliveredSalesLabel: "已交付销售总额",
+    trialExpiredBanner: "免费试用期已结束，请升级至付费套餐以继续使用。",
+    trialReadOnlyNote: "控制台处于只读模式 — 您的店铺、商品与图片均完整保留。",
+    freePlanLimitReached: "已达到免费套餐商品数量上限，请升级套餐以添加更多商品。",
+    planLimitCounterPrefix: "套餐上限：",
 
     adminPortalTitle: "管理后台 — 哈杰尔全球商城",
     adminPortalSub: "商城总管理后台与各入驻商铺数据、客户及订单完全隔离。",
@@ -4522,11 +4703,15 @@ export function localizePavilion(id: PavilionId, locale: AppLocale, flagFallback
 
 const SHOP_TRANSLATIONS: Record<
   Exclude<AppLocale, "ar">,
-  Record<string, { name: string; city: string; specialty: string; description: string }>
+  Record<
+    string,
+    { name: string; owner: string; city: string; specialty: string; description: string }
+  >
 > = {
   fr: {
     "dar-hadjer-dz": {
       name: "Maison Hadjer Couture",
+      owner: "Hadjer Benali",
       city: "Oran — Algérie",
       specialty: "Robes de soirée & tenues habillées",
       description:
@@ -4534,6 +4719,7 @@ const SHOP_TRANSLATIONS: Record<
     },
     "atelier-djurdjura-dz": {
       name: "Atelier Djurdjura Pro",
+      owner: "Karim Aït Ahmed",
       city: "Alger — Algérie",
       specialty: "Tabliers coton pour cafés & ateliers",
       description:
@@ -4541,18 +4727,21 @@ const SHOP_TRANSLATIONS: Record<
     },
     "guangzhou-kids-cn": {
       name: "Guangzhou Kids Market",
+      owner: "Li Chen Import SARL",
       city: "Guangzhou — Chine",
       specialty: "Ensembles enfants modernes en gros",
       description: "Séries enfants complètes directement d'usine à prix grossiste compétitifs.",
     },
     "yiwu-workwear-cn": {
       name: "Maison Yiwu Textile & Pro",
+      owner: "Yiwu Distribution Co.",
       city: "Yiwu — Chine",
       specialty: "Tabliers barista & toile résistante",
       description: "Équipements professionnels et tabliers épais disponibles en gros volumes.",
     },
     "istanbul-couture-tr": {
       name: "Boutique Istanbul Prestige",
+      owner: "Yusuf Demir",
       city: "Istanbul — Turquie",
       specialty: "Ensembles blazer & maille turque",
       description:
@@ -4560,24 +4749,28 @@ const SHOP_TRANSLATIONS: Record<
     },
     "bursa-sleepwear-tr": {
       name: "Maison Bursa Nuit & Satin",
+      owner: "Emine Arslan",
       city: "Bursa — Turquie",
       specialty: "Pyjamas satin & 100% coton",
       description: "Tissus d'intérieur doux aux tons apaisants, toutes tailles disponibles.",
     },
     "maison-lumiere-fr": {
       name: "Maison Lumière Paris",
+      owner: "Nadia Mansouri",
       city: "Paris — France",
       specialty: "Pyjamas velours & coton de luxe",
       description: "Créations délicates à l'allure parisienne et matières soigneusement choisies.",
     },
     "atelier-lyon-fr": {
       name: "Atelier Lyon Tissus Doux",
+      owner: "Claire Benoît",
       city: "Lyon — France",
       specialty: "Satin & coton gaufré classique",
       description: "Savoir-faire textile lyonnais de qualité européenne avec emballage soigné.",
     },
     "carthage-kids-tn": {
       name: "Maison Carthage Enfants",
+      owner: "Salma Ben Salem",
       city: "Sousse — Tunisie",
       specialty: "Robes fillette & coton imprimé",
       description:
@@ -4585,6 +4778,7 @@ const SHOP_TRANSLATIONS: Record<
     },
     "el-jem-coton-tn": {
       name: "Atelier El Jem Coton",
+      owner: "Mehdi Ayari",
       city: "Monastir — Tunisie",
       specialty: "Maille douce & denim enfants",
       description:
@@ -4594,6 +4788,7 @@ const SHOP_TRANSLATIONS: Record<
   en: {
     "dar-hadjer-dz": {
       name: "Dar Hadjer Fashion House",
+      owner: "Hadjer Benali",
       city: "Oran — Algeria",
       specialty: "Evening gowns & formal wear",
       description:
@@ -4601,6 +4796,7 @@ const SHOP_TRANSLATIONS: Record<
     },
     "atelier-djurdjura-dz": {
       name: "Djurdjura Workwear Atelier",
+      owner: "Karim Ait Ahmed",
       city: "Algiers — Algeria",
       specialty: "Cotton aprons for cafes & studios",
       description:
@@ -4608,6 +4804,7 @@ const SHOP_TRANSLATIONS: Record<
     },
     "guangzhou-kids-cn": {
       name: "Guangzhou Kids Wholesale",
+      owner: "Li Chen Import Co.",
       city: "Guangzhou — China",
       specialty: "Modern kids sets in wholesale",
       description:
@@ -4615,12 +4812,14 @@ const SHOP_TRANSLATIONS: Record<
     },
     "yiwu-workwear-cn": {
       name: "Yiwu Fabrics & Workwear",
+      owner: "Yiwu Distribution Co.",
       city: "Yiwu — China",
       specialty: "Barista aprons & heavy canvas",
       description: "Professional heavy-duty aprons and workwear available in bulk quantities.",
     },
     "istanbul-couture-tr": {
       name: "Istanbul Prestige Boutique",
+      owner: "Yusuf Demir",
       city: "Istanbul — Turkey",
       specialty: "Blazer sets & Turkish knitwear",
       description:
@@ -4628,12 +4827,14 @@ const SHOP_TRANSLATIONS: Record<
     },
     "bursa-sleepwear-tr": {
       name: "Bursa Satin & Sleepwear",
+      owner: "Emine Arslan",
       city: "Bursa — Turkey",
       specialty: "Satin & 100% cotton pajamas",
       description: "Soft loungewear fabrics in serene tones across complete size ranges.",
     },
     "maison-lumiere-fr": {
       name: "Maison Lumière Paris",
+      owner: "Nadia Mansouri",
       city: "Paris — France",
       specialty: "Velvet & luxury cotton sleepwear",
       description:
@@ -4641,18 +4842,21 @@ const SHOP_TRANSLATIONS: Record<
     },
     "atelier-lyon-fr": {
       name: "Atelier Lyon Fine Fabrics",
+      owner: "Claire Benoit",
       city: "Lyon — France",
       specialty: "Classic satin & waffle cotton",
       description: "European-grade textile craftsmanship from Lyon with boutique-ready packaging.",
     },
     "carthage-kids-tn": {
       name: "Carthage Kids House",
+      owner: "Salma Ben Salem",
       city: "Sousse — Tunisia",
       specialty: "Girls dresses & printed cotton",
       description: "Breathable Tunisian cotton garments tailored for children's everyday comfort.",
     },
     "el-jem-coton-tn": {
       name: "El Jem Cotton Workshop",
+      owner: "Mehdi Ayari",
       city: "Monastir — Tunisia",
       specialty: "Soft knitwear & kids denim",
       description: "Practical, finely finished children's apparel from Tunisia's coastal ateliers.",
@@ -4661,6 +4865,7 @@ const SHOP_TRANSLATIONS: Record<
   tr: {
     "dar-hadjer-dz": {
       name: "Dar Hadjer Moda Evi",
+      owner: "Hadjer Benali",
       city: "Oran — Cezayir",
       specialty: "Abiye elbiseler ve şık takımlar",
       description:
@@ -4668,12 +4873,14 @@ const SHOP_TRANSLATIONS: Record<
     },
     "atelier-djurdjura-dz": {
       name: "Djurdjura Atölye & İş Giyimi",
+      owner: "Karim Ait Ahmed",
       city: "Cezayir — Cezayir",
       specialty: "Kafe ve atölyeler için pamuk önlükler",
       description: "Restoran ve atölyeler için kalın pamuk ve kanvastan dayanıklı yerel üretim.",
     },
     "guangzhou-kids-cn": {
       name: "Guangzhou Çocuk Toptan",
+      owner: "Li Chen İthalat Şti.",
       city: "Guangzhou — Çin",
       specialty: "Toptan modern çocuk takımları",
       description:
@@ -4681,18 +4888,21 @@ const SHOP_TRANSLATIONS: Record<
     },
     "yiwu-workwear-cn": {
       name: "Yiwu Kumaş & İş Giyimi",
+      owner: "Yiwu Dağıtım Şti.",
       city: "Yiwu — Çin",
       specialty: "Barista önlükleri ve ağır kanvas",
       description: "Tüccarlar için yüksek stoklu profesyonel önlük ve dayanıklı iş kıyafetleri.",
     },
     "istanbul-couture-tr": {
       name: "İstanbul Prestij Butik",
+      owner: "Yusuf Demir",
       city: "İstanbul — Türkiye",
       specialty: "Blazer takımlar ve Türk trikosu",
       description: "Laleli'nin önde gelen atölyelerinden ince işçilikli, şık Türk kesimleri.",
     },
     "bursa-sleepwear-tr": {
       name: "Bursa Saten & Pijama Evi",
+      owner: "Emine Arslan",
       city: "Bursa — Türkiye",
       specialty: "Saten ve %100 pamuk pijamalar",
       description:
@@ -4700,24 +4910,28 @@ const SHOP_TRANSLATIONS: Record<
     },
     "maison-lumiere-fr": {
       name: "Maison Lumière Paris",
+      owner: "Nadia Mansouri",
       city: "Paris — Fransa",
       specialty: "Kadife ve lüks pamuk ev giyimi",
       description: "Seçkin malzemelerle tasarlanmış Paris zarafetinde konforlu ev giyim modelleri.",
     },
     "atelier-lyon-fr": {
       name: "Atelier Lyon İnce Kumaşlar",
+      owner: "Claire Benoit",
       city: "Lyon — Fransa",
       specialty: "Klasik saten ve waffle pamuk",
       description: "Lyon'dan Avrupa kalitesinde özenli paketlenmiş tekstil ürünleri.",
     },
     "carthage-kids-tn": {
       name: "Kartaca Çocuk Evi",
+      owner: "Salma Ben Salem",
       city: "Sousse — Tunus",
       specialty: "Kız çocuk elbiseleri ve baskılı pamuk",
       description: "Çocukların günlük konforu için nefes alan Tunus pamuğundan özenli tasarımlar.",
     },
     "el-jem-coton-tn": {
       name: "El Jem Pamuk Atölyesi",
+      owner: "Mehdi Ayari",
       city: "Monastir — Tunus",
       specialty: "Yumuşak triko ve çocuk kotu",
       description: "Tunus sahil atölyelerinden pratik ve temiz işçilikli çocuk giyim modelleri.",
@@ -4726,60 +4940,70 @@ const SHOP_TRANSLATIONS: Record<
   zh: {
     "dar-hadjer-dz": {
       name: "哈杰尔高级女装店",
+      owner: "哈杰尔·本阿里",
       city: "奥兰 — 阿尔及利亚",
       specialty: "礼服裙与正装优雅系列",
       description: "精选奢华缎面与绉纱女装，专为精品门店与个人买家打造。",
     },
     "atelier-djurdjura-dz": {
       name: "朱尔朱拉工装工坊",
+      owner: "卡里姆·艾特·艾哈迈德",
       city: "阿尔及尔 — 阿尔及利亚",
       specialty: "咖啡馆与工坊纯棉围裙",
       description: "采用厚实纯棉与帆布本地精工制作，专为餐厅、咖啡馆与工作室设计。",
     },
     "guangzhou-kids-cn": {
       name: "广州童装批发馆",
+      owner: "李晨进出口公司",
       city: "广州 — 中国",
       specialty: "时尚儿童套装整手批发",
       description: "工厂直供整手齐全尺码童装系列，紧跟当季色系，批发价格更具优势。",
     },
     "yiwu-workwear-cn": {
       name: "义乌面料与工装之家",
+      owner: "义乌经销有限公司",
       city: "义乌 — 中国",
       specialty: "咖啡师围裙与耐磨厚帆布",
       description: "专业级厚实围裙与工作服，现货充足，支持商户大批量采购。",
     },
     "istanbul-couture-tr": {
       name: "伊斯坦布尔奢雅精品店",
+      owner: "优素福·德米尔",
       city: "伊斯坦布尔 — 土耳其",
       specialty: "西装套装与土耳其针织",
       description: "源自伊斯坦布尔拉莱利知名工坊，剪裁利落、车工细腻。",
     },
     "bursa-sleepwear-tr": {
       name: "布尔萨真丝与纯棉家居馆",
+      owner: "艾米内·阿尔斯兰",
       city: "布尔萨 — 土耳其",
       specialty: "缎面与100%纯棉睡衣",
       description: "柔软亲肤的家居面料，柔和色调搭配齐全尺码，适合四季穿着。",
     },
     "maison-lumiere-fr": {
       name: "巴黎光影时尚屋",
+      owner: "娜迪亚·曼苏里",
       city: "巴黎 — 法国",
       specialty: "丝绒与奢华纯棉睡衣",
       description: "秉承巴黎轻奢格调，精选高品质舒适面料打造的居家优雅款式。",
     },
     "atelier-lyon-fr": {
       name: "里昂细腻织物工坊",
+      owner: "克莱尔·贝努瓦",
       city: "里昂 — 法国",
       specialty: "经典缎面与华夫格纯棉",
       description: "来自里昂的欧标品质纺织精品，包装工整适合门店直接陈列销售。",
     },
     "carthage-kids-tn": {
       name: "迦太基童装之家",
+      owner: "萨尔玛·本·萨勒姆",
       city: "苏塞 — 突尼斯",
       specialty: "女童连衣裙与印花纯棉",
       description: "采用透气舒适的突尼斯纯棉精制，兼顾儿童日常活动与优雅细节。",
     },
     "el-jem-coton-tn": {
       name: "埃尔杰姆纯棉工坊",
+      owner: "迈赫迪·阿亚里",
       city: "莫纳斯提尔 — 突尼斯",
       specialty: "柔软针织与儿童牛仔",
       description: "源自突尼斯沿海知名制衣工坊，款式实用耐穿、做工精致。",
@@ -5066,28 +5290,24 @@ export function localizeCountryName(
 
 const RENTAL_PLANS_I18N: Record<
   AppLocale,
-  Record<RentalPlan["id"], { name: string; period: string; features: string[] }>
+  Record<RentalPlan["id"], { name: string; period: string; features: string[]; note?: string }>
 > = {
   ar: {
+    free_trial: {
+      name: "الباقة المجانية",
+      period: "30 يوماً",
+      note: "إيجار مجاني لمدة 30 يوماً، وتُطبق عمولة المول المعتادة (5%) على المبيعات المسلَّمة فقط. بعد انتهاء المدة يتوقف استقبال الطلبات حتى الترقية إلى باقة مدفوعة.",
+      features: ["حتى 30 منتجاً", "إدارة الطلبات والمخزون", "محادثة وفواتير أساسية"],
+    },
     monthly: {
       name: "الباقة الشهرية",
       period: "شهرياً",
-      features: [
-        "اشتراك شهري مرن",
-        "عدد سلع غير محدود",
-        "محادثة ذكية مدمجة مع الزبائن",
-        "نظام طلبات فورية",
-      ],
+      features: ["منتجات غير محدودة", "إدارة الطلبات والمخزون", "محادثة ذكية مع الزبائن"],
     },
     lifetime: {
-      name: "الباقة التأسيسية (ترخيص مدى الحياة - عرض محدود)",
-      period: "دفع لمرة واحدة فقط",
-      features: [
-        "بدون رسوم شهرية مستقبلية",
-        "أولوية الظهور في الصفحة الرئيسية",
-        "شارة تاجر موثق مجاناً ✓",
-        "عدد سلع غير محدود",
-      ],
+      name: "الباقة التأسيسية",
+      period: "مدى الحياة",
+      features: ["منتجات غير محدودة", "بدون رسوم شهرية", "أولوية ظهور وشارة موثق"],
     },
     quarterly: {
       name: "الباقة الفصلية",
@@ -5105,25 +5325,21 @@ const RENTAL_PLANS_I18N: Record<
     },
   },
   fr: {
+    free_trial: {
+      name: "Formule Gratuite",
+      period: "30 jours",
+      note: "Loyer gratuit pendant 30 jours ; commission standard du mall (5 %) sur les ventes livrées uniquement. Après expiration, les nouvelles commandes sont suspendues jusqu'à la mise à niveau.",
+      features: ["Jusqu'à 30 produits", "Commandes et stock", "Chat et factures de base"],
+    },
     monthly: {
       name: "Formule Mensuelle",
       period: "par mois",
-      features: [
-        "Abonnement mensuel flexible",
-        "Nombre de produits illimité",
-        "Chat intelligent intégré",
-        "Système de commandes direct",
-      ],
+      features: ["Produits illimités", "Commandes et stock", "Chat intelligent intégré"],
     },
     lifetime: {
-      name: "Formule Fondatrice (Licence à vie - Offre limitée)",
-      period: "Paiement unique",
-      features: [
-        "Sans frais mensuels futurs",
-        "Priorité d'affichage à l'accueil",
-        "Badge marchand vérifié gratuit ✓",
-        "Produits illimités",
-      ],
+      name: "Formule Fondatrice",
+      period: "à vie",
+      features: ["Produits illimités", "Sans frais mensuels", "Priorité & badge vérifié"],
     },
     quarterly: {
       name: "Formule Trimestrielle",
@@ -5145,25 +5361,21 @@ const RENTAL_PLANS_I18N: Record<
     },
   },
   en: {
+    free_trial: {
+      name: "Free Plan",
+      period: "30 days",
+      note: "Free rent for 30 days; standard 5% mall commission applies only to delivered sales. After expiration, new orders pause until you upgrade to a paid plan.",
+      features: ["Up to 30 products", "Orders & inventory", "Chat & basic invoices"],
+    },
     monthly: {
       name: "Monthly Plan",
       period: "per month",
-      features: [
-        "Flexible monthly subscription",
-        "Unlimited products",
-        "Built-in smart chat",
-        "Instant order system",
-      ],
+      features: ["Unlimited products", "Orders & inventory", "Built-in smart chat"],
     },
     lifetime: {
-      name: "Founding Plan (Lifetime License - Limited Offer)",
-      period: "Lifetime (One-time payment)",
-      features: [
-        "No future monthly fees",
-        "Homepage priority display",
-        "Free verified merchant badge ✓",
-        "Unlimited products",
-      ],
+      name: "Founding Plan",
+      period: "lifetime",
+      features: ["Unlimited products", "No monthly fees", "Priority & verified badge"],
     },
     quarterly: {
       name: "Quarterly Plan",
@@ -5181,25 +5393,21 @@ const RENTAL_PLANS_I18N: Record<
     },
   },
   tr: {
+    free_trial: {
+      name: "Ücretsiz Plan",
+      period: "30 gün",
+      note: "30 gün boyunca ücretsiz kira; yalnızca teslim edilen satışlarda standart %5 AVM komisyonu uygulanır. Süre bitiminde ücretli plana geçene kadar yeni siparişler durdurulur.",
+      features: ["30 ürüne kadar", "Sipariş ve stok", "Sohbet ve temel fatura"],
+    },
     monthly: {
       name: "Aylık Plan",
       period: "aylık",
-      features: [
-        "Esnek aylık abonelik",
-        "Sınırsız ürün listeleme",
-        "Dahili akıllı müşteri sohbeti",
-        "Anlık sipariş sistemi",
-      ],
+      features: ["Sınırsız ürün", "Sipariş ve stok", "Dahili akıllı sohbet"],
     },
     lifetime: {
-      name: "Kurucu Plan (Ömür Boyu Lisans - Sınırlı Teklif)",
-      period: "Tek seferlik ödeme",
-      features: [
-        "Gelecekte aylık ücret yok",
-        "Ana sayfada öncelikli gösterim",
-        "Ücretsiz doğrulanmış satıcı rozeti ✓",
-        "Sınırsız ürün",
-      ],
+      name: "Kurucu Plan",
+      period: "ömür boyu",
+      features: ["Sınırsız ürün", "Aylık ücret yok", "Öncelik ve onaylı rozet"],
     },
     quarterly: {
       name: "3 Aylık Plan",
@@ -5221,15 +5429,21 @@ const RENTAL_PLANS_I18N: Record<
     },
   },
   zh: {
+    free_trial: {
+      name: "免费套餐",
+      period: "30 天",
+      note: "前 30 天免租金，仅对已送达订单收取标准 5% 商城佣金。到期后将暂停接单，需升级至付费套餐继续营业。",
+      features: ["最多 30 款商品", "订单与库存管理", "沟通与基础发票"],
+    },
     monthly: {
       name: "月度套餐",
       period: "每月",
-      features: ["灵活按月订阅", "不限上架商品数量", "内置智能客服聊天", "即时接单系统"],
+      features: ["不限商品数量", "订单与库存管理", "内置智能客服聊天"],
     },
     lifetime: {
-      name: "创始终身套餐（限时特惠）",
-      period: "仅需一次付费",
-      features: ["免除后续月租费用", "首页优先展示权", "免费赠送认证商家徽章 ✓", "不限商品数量"],
+      name: "创始套餐",
+      period: "终身",
+      features: ["不限商品数量", "无后续月租", "优先展示与认证徽章"],
     },
     quarterly: {
       name: "季度套餐",
@@ -5607,4 +5821,268 @@ export function localizeProductDescription(
     return product.description_en.trim();
   }
   return product.description?.trim() ?? "";
+}
+
+const FABRIC_TRANSLATIONS: Record<string, Record<Exclude<AppLocale, "ar">, string>> = {
+  "ساتان فاخر": {
+    fr: "Satin de luxe",
+    en: "Luxury Satin",
+    tr: "Lüks Saten",
+    zh: "奢华缎面",
+  },
+  "كريب بليسيه": {
+    fr: "Crêpe plissé",
+    en: "Pleated Crepe",
+    tr: "Pileli Krep",
+    zh: "百褶绉纱",
+  },
+  "كريب مستورد": {
+    fr: "Crêpe importé",
+    en: "Imported Crepe",
+    tr: "İthal Krep",
+    zh: "进口绉纱",
+  },
+  "جيرسيه حريري": {
+    fr: "Jersey soyeux",
+    en: "Silky Jersey",
+    tr: "İpeksi Jarse",
+    zh: "丝滑针织",
+  },
+  "ساتان وقطن": {
+    fr: "Satin & Coton",
+    en: "Satin & Cotton",
+    tr: "Saten ve Pamuk",
+    zh: "缎面与纯棉",
+  },
+  "قطن مخلوط": {
+    fr: "Coton mélangé",
+    en: "Cotton Blend",
+    tr: "Pamuk Karışımlı",
+    zh: "棉混纺",
+  },
+  "تريكو ناعم": {
+    fr: "Maille douce",
+    en: "Soft Knit",
+    tr: "Yumuşak Triko",
+    zh: "柔软针织",
+  },
+  "كريب وكتان": {
+    fr: "Crêpe & Lin",
+    en: "Crepe & Linen",
+    tr: "Krep ve Keten",
+    zh: "绉纱与亚麻",
+  },
+  "قطن مريح": {
+    fr: "Coton confort",
+    en: "Comfort Cotton",
+    tr: "Konfor Pamuk",
+    zh: "舒适纯棉",
+  },
+  "قطن مولتون": {
+    fr: "Coton molletonné",
+    en: "Fleece Cotton",
+    tr: "Şardonlu Pamuk",
+    zh: "抓绒纯棉",
+  },
+  "دنيم وقطن": {
+    fr: "Denim & Coton",
+    en: "Denim & Cotton",
+    tr: "Kot ve Pamuk",
+    zh: "牛仔与纯棉",
+  },
+  "تريكو قطني": {
+    fr: "Maille de coton",
+    en: "Cotton Knit",
+    tr: "Pamuklu Triko",
+    zh: "纯棉针织",
+  },
+  "كتان قطني": {
+    fr: "Lin & Coton",
+    en: "Cotton Linen",
+    tr: "Pamuklu Keten",
+    zh: "棉麻面料",
+  },
+  "قطن منقوش": {
+    fr: "Coton imprimé",
+    en: "Printed Cotton",
+    tr: "Baskılı Pamuk",
+    zh: "印花纯棉",
+  },
+  "ساتان ناعم": {
+    fr: "Satin doux",
+    en: "Soft Satin",
+    tr: "Yumuşak Saten",
+    zh: "柔滑缎面",
+  },
+  "قطن 100%": {
+    fr: "100% Coton",
+    en: "100% Cotton",
+    tr: "%100 Pamuk",
+    zh: "100%纯棉",
+  },
+  مودال: {
+    fr: "Modal",
+    en: "Modal",
+    tr: "Modal",
+    zh: "莫代尔",
+  },
+  "قطن مضلع": {
+    fr: "Coton côtelé",
+    en: "Ribbed Cotton",
+    tr: "Fitilli Pamuk",
+    zh: "罗纹纯棉",
+  },
+  "قطن خفيف": {
+    fr: "Coton léger",
+    en: "Lightweight Cotton",
+    tr: "İnce Pamuk",
+    zh: "轻薄纯棉",
+  },
+  "قطيفة شتوية": {
+    fr: "Velours d'hiver",
+    en: "Winter Velvet",
+    tr: "Kışlık Kadife",
+    zh: "冬季丝绒",
+  },
+  "قطن وافل": {
+    fr: "Coton gaufré",
+    en: "Waffle Cotton",
+    tr: "Waffle Pamuk",
+    zh: "华夫格纯棉",
+  },
+  "قطن ثقيل": {
+    fr: "Coton épais",
+    en: "Heavy Cotton",
+    tr: "Kalın Pamuk",
+    zh: "厚实纯棉",
+  },
+  كانفاس: {
+    fr: "Toile canvas",
+    en: "Canvas",
+    tr: "Kanvas",
+    zh: "帆布",
+  },
+  "دنيم ثقيل": {
+    fr: "Denim épais",
+    en: "Heavy Denim",
+    tr: "Kalın Kot",
+    zh: "厚牛仔布",
+  },
+  "قطن متين": {
+    fr: "Coton résistant",
+    en: "Durable Cotton",
+    tr: "Dayanıklı Pamuk",
+    zh: "耐磨纯棉",
+  },
+  "كتان مخلوط": {
+    fr: "Lin mélangé",
+    en: "Linen Blend",
+    tr: "Keten Karışımlı",
+    zh: "亚麻混纺",
+  },
+  "كانفاس مشمع": {
+    fr: "Toile cirée",
+    en: "Waxed Canvas",
+    tr: "Mumlanmış Kanvas",
+    zh: "打蜡帆布",
+  },
+};
+
+export function localizeFabric(fabric: string, locale: AppLocale): string {
+  const key = fabric.trim();
+  if (!key || locale === "ar") return fabric;
+  return FABRIC_TRANSLATIONS[key]?.[locale] ?? fabric;
+}
+
+const COLOR_TRANSLATIONS: Record<string, Record<Exclude<AppLocale, "ar">, string>> = {
+  أسود: { fr: "Noir", en: "Black", tr: "Siyah", zh: "黑色" },
+  ذهبي: { fr: "Doré", en: "Gold", tr: "Altın", zh: "金色" },
+  عنابي: { fr: "Bordeaux", en: "Burgundy", tr: "Bordo", zh: "酒红色" },
+  بيج: { fr: "Beige", en: "Beige", tr: "Bej", zh: "米色" },
+  زمردي: { fr: "Émeraude", en: "Emerald", tr: "Zümrüt Yeşili", zh: "祖母绿" },
+  شامبين: { fr: "Champagne", en: "Champagne", tr: "Şampanya", zh: "香槟色" },
+  كحلي: { fr: "Bleu marine", en: "Navy", tr: "Lacivert", zh: "藏青色" },
+  رمادي: { fr: "Gris", en: "Grey", tr: "Gri", zh: "灰色" },
+  جملي: { fr: "Camel", en: "Camel", tr: "Deve Tüyü", zh: "驼色" },
+  كريمي: { fr: "Crème", en: "Cream", tr: "Krem", zh: "奶油色" },
+  "أخضر مريمي": {
+    fr: "Vert sauge",
+    en: "Sage Green",
+    tr: "Adaçayı Yeşili",
+    zh: "鼠尾草绿",
+  },
+  فحمي: { fr: "Anthracite", en: "Charcoal", tr: "Antrasit", zh: "炭灰色" },
+  "وردي ترابي": {
+    fr: "Rose poudré",
+    en: "Dusty Rose",
+    tr: "Gül Kurusu",
+    zh: "干枯玫瑰粉",
+  },
+  ليلكي: { fr: "Lilas", en: "Lilac", tr: "Lila", zh: "丁香紫" },
+  "أزرق دنيم": {
+    fr: "Bleu denim",
+    en: "Denim Blue",
+    tr: "Kot Mavisi",
+    zh: "牛仔蓝",
+  },
+  وردي: { fr: "Rose", en: "Pink", tr: "Pembe", zh: "粉色" },
+  زيتي: { fr: "Vert olive", en: "Olive", tr: "Zeytin Yeşili", zh: "橄榄绿" },
+  "أزرق سماوي": {
+    fr: "Bleu ciel",
+    en: "Sky Blue",
+    tr: "Gökyüzü Mavisi",
+    zh: "天蓝色",
+  },
+  "رمادي فاتح": {
+    fr: "Gris clair",
+    en: "Light Grey",
+    tr: "Açık Gri",
+    zh: "浅灰色",
+  },
+  بني: { fr: "Marron", en: "Brown", tr: "Kahverengi", zh: "棕色" },
+};
+
+export function localizeColor(color: string, locale: AppLocale): string {
+  const key = color.trim();
+  if (!key || locale === "ar") return color;
+  return COLOR_TRANSLATIONS[key]?.[locale] ?? color;
+}
+
+const ONE_SIZE_12_LABELS: Record<Exclude<AppLocale, "ar">, string> = {
+  fr: "Taille unique × 12 pièces",
+  en: "One size × 12 pcs",
+  tr: "Tek beden × 12 adet",
+  zh: "均码 × 12件",
+};
+
+const YEARS_UNIT: Record<Exclude<AppLocale, "ar">, string> = {
+  fr: "ans",
+  en: "years",
+  tr: "yaş",
+  zh: "岁",
+};
+
+const PIECES_UNIT: Record<Exclude<AppLocale, "ar">, string> = {
+  fr: "pièces",
+  en: "pcs",
+  tr: "adet",
+  zh: "件",
+};
+
+export function localizeSeriesSizes(seriesSizes: string, locale: AppLocale): string {
+  const trimmed = seriesSizes.trim();
+  if (!trimmed || locale === "ar") return seriesSizes;
+  if (trimmed === "مقاس موحد × 12 قطعة") {
+    return ONE_SIZE_12_LABELS[locale];
+  }
+  const oneSizePrefix: Record<Exclude<AppLocale, "ar">, string> = {
+    fr: "Taille unique",
+    en: "One size",
+    tr: "Tek beden",
+    zh: "均码",
+  };
+  return trimmed
+    .replace(/مقاس موحد/g, oneSizePrefix[locale])
+    .replace(/سنوات|سنة/g, YEARS_UNIT[locale])
+    .replace(/قطعة|قطع/g, PIECES_UNIT[locale]);
 }

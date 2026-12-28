@@ -128,16 +128,23 @@ export function StoreHero({
         {onOpenRentShop && (
           <div
             data-testid="hero-mobile-open-shop"
-            className="mb-4 grid place-items-center sm:hidden"
+            className="mb-4 flex flex-wrap items-center justify-center gap-2.5 sm:hidden"
           >
             <button
               type="button"
               onClick={onOpenRentShop}
-              className="open-shop-luxury-btn h-9 w-fit min-w-[220px] px-6 text-sm font-extrabold tracking-wide whitespace-nowrap"
+              className="open-shop-luxury-btn h-9 w-fit min-w-[200px] px-5 text-sm font-extrabold tracking-wide whitespace-nowrap"
             >
               <Store className="relative z-10 size-4 shrink-0 text-gold" aria-hidden="true" />
               <span className="relative z-10">{t("openShopInMall")}</span>
             </button>
+            <a
+              href="/merchant"
+              data-testid="hero-merchant-login-btn"
+              className="inline-flex h-9 items-center justify-center gap-1.5 rounded-full border border-gold/55 bg-background px-4 text-xs font-extrabold text-ink shadow-xs transition-colors hover:border-gold hover:bg-champagne/25 whitespace-nowrap"
+            >
+              <span>{t("merchantLoginBtn")}</span>
+            </a>
           </div>
         )}
         {onQueryChange && onSelectShop && onSelectProduct && (

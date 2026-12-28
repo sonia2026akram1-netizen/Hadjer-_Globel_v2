@@ -1,7 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { MessageCircle, Store, FileText } from "lucide-react";
 import { useState } from "react";
-import { toast } from "sonner";
 import { useLanguage } from "@/components/language-provider";
 import { OpenShopDialog } from "@/components/open-shop-dialog";
 import { PublicInfoLayout } from "@/components/public-info-layout";
@@ -88,13 +87,7 @@ function ServicesPage() {
         </div>
       </section>
 
-      <OpenShopDialog
-        open={openShop}
-        onOpenChange={setOpenShop}
-        onShopCreated={() => {
-          toast.success(t("openShopSuccessTitle"));
-        }}
-      />
+      <OpenShopDialog open={openShop} onOpenChange={setOpenShop} />
     </PublicInfoLayout>
   );
 }
