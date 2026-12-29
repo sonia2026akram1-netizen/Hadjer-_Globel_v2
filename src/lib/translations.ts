@@ -874,9 +874,21 @@ export const TRANSLATIONS: Record<AppLocale, Record<string, string>> = {
     helpEyebrow: "الأسئلة الشائعة",
     helpTitle: "المساعدة",
     helpIntro: "إجابات واضحة ومختصرة عن خطوات الشراء والتوصيل والتسجيل في المول.",
+    helpCenterBadge: "مركز المساعدة",
+    helpHeaderTitle: "كيف يمكننا مساعدتك؟",
+    helpHeaderDesc: "إجابات فورية ودليل شامل للتسوق، الشحن، الدفع، وتأجير المحلات في هاجر مول.",
+    helpSearchPlaceholder: "ابحث عن سؤال أو مشكلة...",
+    helpClearSearch: "مسح",
+    helpFilterAll: "الكل",
     helpCatBuying: "الشراء والطلبات",
     helpCatDelivery: "التوصيل والشحن",
+    helpCatPayment: "الدفع والسداد",
+    helpCatMerchant: "حساب التاجر والمحلات",
     helpCatAccount: "التسجيل والحساب",
+    helpNoResults: "لم نجد أي أسئلة تطابق بحثك",
+    helpNoResultsDesc: "جرّب كتابة كلمات مختلفة أو اختر أحد التصنيفات أعلاه.",
+    helpResetSearch: "عرض جميع الأسئلة",
+    helpQuestionsCount: "أسئلة",
     helpQ1: "هل أحتاج إلى إنشاء حساب للتصفح أو الشراء؟",
     helpA1:
       "لا. يمكنك تصفح المحلات والمنتجات وإضافة اختياراتك إلى السلة وإتمام الطلب دون الحاجة إلى تسجيل الدخول.",
@@ -891,7 +903,19 @@ export const TRANSLATIONS: Record<AppLocale, Record<string, string>> = {
       "افتح القائمة الجانبية ☰ واختر «تتبع الطلب»، ثم أدخل رقم الطلب أو رقم التتبع للاطلاع على حالته.",
     helpQ5: "ما هي تكلفة التوصيل ومدته؟",
     helpA5:
-      "تُحتسب تفاصيل التوصيل المتاحة بحسب الوجهة والمنتجات داخل السلة. للسياسة الرسمية والمدد المعتمدة: [لم يُضف بعد — املأه هنا].",
+      "تُحتسب تفاصيل التوصيل المتاحة بحسب الوجهة والمنتجات داخل السلة بالتنسيق المنظم مع شركات الشحن والنقل المعتمدة.",
+    helpQ_Pay1: "ما هي طرق الدفع المتاحة داخل المول؟",
+    helpA_Pay1:
+      "يدعم هاجر مول العالمي الدفع عند الاستلام (COD) في معظم ولايات الجزائر، بالإضافة إلى خيارات التحويل عبر بريدي موب (BaridiMob) والبطاقة الذهبية، والتحويل البنكي بالتنسيق المباشر مع صاحب المحل.",
+    helpQ_Pay2: "هل يمكنني الدفع بالعملة المحلية لبلدي؟",
+    helpA_Pay2:
+      "نعم، يمكنك اختيار عملتك المفضلة (الدينار الجزائري DZD، الليرة التركية TRY، اليورو EUR، أو الدينار التونسي TND) من شريط العملات العلوي لعرض الأسعار بدقة.",
+    helpQ_Merch1: "كيف يمكنني فتح محل جديد وعرض منتجاتي في المول؟",
+    helpA_Merch1:
+      "اضغط على زر «افتح محلك في المول» في أعلى الصفحة، اختر الباقة المناسبة (الشهرية، السنوية، أو ترخيص مدى الحياة VIP)، وأدخل بيانات محلك ووسائل التواصل ليبدأ محلك بالعمل فوراً.",
+    helpQ_Merch2: "كيف يتواصل الزبائن مع محلي بعد استئجاره؟",
+    helpA_Merch2:
+      "يحصل كل محل على صفحة خاصة ورمز QR ورابط مباشر، ويمكن للزبائن مراسلتك فوراً عبر المحادثة الذكية المدمجة داخل المول أو عبر واتساب مباشرة.",
     helpQ6: "كيف أستعيد كلمة السر إذا نسيتها؟",
     helpA6:
       "من نافذة تسجيل الدخول اضغط على «نسيت كلمة السر؟»، أدخل بريدك الإلكتروني وسيصلك رابط لإعادة التعيين.",
@@ -1770,9 +1794,22 @@ export const TRANSLATIONS: Record<AppLocale, Record<string, string>> = {
     helpEyebrow: "Questions fréquentes",
     helpTitle: "Aide",
     helpIntro: "Réponses simples sur l'achat, la livraison et l'inscription.",
+    helpCenterBadge: "Centre d'aide",
+    helpHeaderTitle: "Comment pouvons-nous vous aider ?",
+    helpHeaderDesc:
+      "Réponses instantanées et guide complet pour vos achats, livraisons, paiements et locations.",
+    helpSearchPlaceholder: "Rechercher une question ou un problème...",
+    helpClearSearch: "Effacer",
+    helpFilterAll: "Tous",
     helpCatBuying: "Achat et commandes",
     helpCatDelivery: "Livraison et expédition",
+    helpCatPayment: "Paiements",
+    helpCatMerchant: "Boutiques & Marchands",
     helpCatAccount: "Inscription et compte",
+    helpNoResults: "Aucune question ne correspond à votre recherche",
+    helpNoResultsDesc: "Essayez d'autres mots-clés ou sélectionnez une catégorie ci-dessus.",
+    helpResetSearch: "Afficher toutes les questions",
+    helpQuestionsCount: "questions",
     helpQ1: "Faut-il créer un compte pour parcourir ou acheter ?",
     helpA1:
       "Non. Vous pouvez parcourir les boutiques, ajouter au panier et commander sans créer de compte.",
@@ -1787,7 +1824,19 @@ export const TRANSLATIONS: Record<AppLocale, Record<string, string>> = {
       "Ouvrez le menu ☰, sélectionnez « Suivre la commande » puis saisissez votre numéro de commande ou de suivi.",
     helpQ5: "Quels sont les frais et délais de livraison ?",
     helpA5:
-      "Les options disponibles s'affichent selon la destination et le panier. Politique officielle et délais : [À compléter].",
+      "Les options disponibles s'affichent selon la destination et le panier avec nos partenaires de transport certifiés.",
+    helpQ_Pay1: "Quels sont les modes de paiement disponibles ?",
+    helpA_Pay1:
+      "Hadjer Global Mall prend en charge le paiement à la livraison (COD) en Algérie, ainsi que BaridiMob, la carte Edahabia et le virement bancaire selon la boutique.",
+    helpQ_Pay2: "Puis-je payer dans la devise de mon pays ?",
+    helpA_Pay2:
+      "Oui, vous pouvez choisir votre devise (DZD, TRY, EUR, TND) depuis la barre supérieure pour afficher les prix correspondants.",
+    helpQ_Merch1: "Comment louer une boutique et exposer mes produits ?",
+    helpA_Merch1:
+      "Cliquez sur « Ouvrir votre boutique » en haut de page, choisissez votre forfait (mensuel, annuel ou VIP à vie) et enregistrez votre commerce.",
+    helpQ_Merch2: "Comment les clients contactent-ils ma boutique ?",
+    helpA_Merch2:
+      "Chaque boutique dispose d'une page dédiée, d'un code QR et de la messagerie instantanée intégrée ou WhatsApp.",
     helpQ6: "Comment réinitialiser mon mot de passe ?",
     helpA6:
       "Dans la fenêtre de connexion, cliquez sur « Mot de passe oublié ? » et saisissez votre e-mail pour recevoir un lien.",
@@ -2671,9 +2720,22 @@ export const TRANSLATIONS: Record<AppLocale, Record<string, string>> = {
     helpEyebrow: "FAQ",
     helpTitle: "Help",
     helpIntro: "Clear answers about buying, delivery, and registering an account.",
+    helpCenterBadge: "Help Center",
+    helpHeaderTitle: "How can we help you?",
+    helpHeaderDesc:
+      "Instant answers and complete guide for shopping, shipping, payments, and shop rentals.",
+    helpSearchPlaceholder: "Search for a question or issue...",
+    helpClearSearch: "Clear",
+    helpFilterAll: "All",
     helpCatBuying: "Buying & Orders",
     helpCatDelivery: "Delivery & Shipping",
+    helpCatPayment: "Payments",
+    helpCatMerchant: "Merchant & Rentals",
     helpCatAccount: "Registration & Account",
+    helpNoResults: "No questions match your search",
+    helpNoResultsDesc: "Try searching with different keywords or choose a category above.",
+    helpResetSearch: "Show all questions",
+    helpQuestionsCount: "questions",
     helpQ1: "Do I need an account to browse or buy?",
     helpA1:
       "No. You can browse shops, add items to your cart, and place orders without signing in.",
@@ -2686,7 +2748,19 @@ export const TRANSLATIONS: Record<AppLocale, Record<string, string>> = {
     helpA4: "Open the ☰ side menu, select 'Track Order', and enter your order or tracking number.",
     helpQ5: "What are the delivery fees and times?",
     helpA5:
-      "Available shipping details appear based on destination and cart contents. Official policy and lead times: [To be filled].",
+      "Available shipping details appear based on destination and cart contents with our certified logistics partners.",
+    helpQ_Pay1: "What payment methods are supported?",
+    helpA_Pay1:
+      "Hadjer Global Mall supports Cash on Delivery (COD) across Algeria, along with BaridiMob, Edahabia card, and bank transfers arranged directly with shop owners.",
+    helpQ_Pay2: "Can I pay in my local currency?",
+    helpA_Pay2:
+      "Yes, you can select your preferred currency (DZD, TRY, EUR, TND) from the top market switcher to see exact pricing.",
+    helpQ_Merch1: "How do I rent a shop and list my products?",
+    helpA_Merch1:
+      "Click 'Open shop in mall' in the header, choose your rental plan (Monthly, Annual, or Lifetime VIP license), and complete your shop profile.",
+    helpQ_Merch2: "How do customers reach my rented shop?",
+    helpA_Merch2:
+      "Every shop gets a dedicated storefront, QR code, and direct link. Shoppers can message you via the built-in live chat or WhatsApp directly.",
     helpQ6: "How do I reset my password?",
     helpA6:
       "In the sign-in form, tap 'Forgot password?', enter your email, and follow the reset link sent to you.",
@@ -3564,9 +3638,22 @@ export const TRANSLATIONS: Record<AppLocale, Record<string, string>> = {
     helpEyebrow: "SSS",
     helpTitle: "Yardım",
     helpIntro: "Satın alma, teslimat ve kayıt adımları hakkında net yanıtlar.",
+    helpCenterBadge: "Yardım Merkezi",
+    helpHeaderTitle: "Size nasıl yardımcı olabiliriz?",
+    helpHeaderDesc: "Alışveriş, kargo, ödeme ve mağaza kiralama için anında yanıtlar ve rehber.",
+    helpSearchPlaceholder: "Bir soru veya sorun arayın...",
+    helpClearSearch: "Temizle",
+    helpFilterAll: "Tümü",
     helpCatBuying: "Satın Alma & Siparişler",
     helpCatDelivery: "Teslimat & Kargo",
+    helpCatPayment: "Ödemeler",
+    helpCatMerchant: "Satıcı & Kiralama",
     helpCatAccount: "Kayıt & Hesap",
+    helpNoResults: "Aramanızla eşleşen soru bulunamadı",
+    helpNoResultsDesc:
+      "Farklı anahtar kelimeler deneyin veya yukarıdaki kategorilerden birini seçin.",
+    helpResetSearch: "Tüm soruları göster",
+    helpQuestionsCount: "soru",
     helpQ1: "Gezmek veya satın almak için hesap oluşturmam gerekiyor mu?",
     helpA1:
       "Hayır. Giriş yapmadan mağazaları gezebilir, sepete ürün ekleyebilir ve sipariş verebilirsiniz.",
@@ -3580,6 +3667,18 @@ export const TRANSLATIONS: Record<AppLocale, Record<string, string>> = {
       "☰ yan menüsünü açın, «Sipariş Takibi»ni seçin ve sipariş veya takip numaranızı girin.",
     helpQ5: "Teslimat ücretleri ve süreleri nedir?",
     helpA5: "Mevcut kargo detayları teslimat ülkesine ve sepet içeriğine göre gösterilir.",
+    helpQ_Pay1: "Hangi ödeme yöntemleri destekleniyor?",
+    helpA_Pay1:
+      "Hadjer Global Mall, kapıda nakit ödeme (COD), BaridiMob, Edahabia kartı ve mağaza sahibiyle doğrudan banka havalesini destekler.",
+    helpQ_Pay2: "Kendi yerel para birimimde ödeme yapabilir miyim?",
+    helpA_Pay2:
+      "Evet, fiyatları doğru görüntülemek için üst menüden DZD, TRY, EUR veya TND para biriminizi seçebilirsiniz.",
+    helpQ_Merch1: "Nasıl mağaza açıp ürünlerimi sergileyebilirim?",
+    helpA_Merch1:
+      "Üstteki «Mağazanızı Açın» butonuna tıklayın, paketinizi seçin ve mağazanızı hemen başlatın.",
+    helpQ_Merch2: "Müşteriler mağazama nasıl ulaşır?",
+    helpA_Merch2:
+      "Her mağazanın özel bir sayfası, QR kodu ve dahili akıllı sohbet veya WhatsApp bağlantısı vardır.",
     helpQ6: "Şifremi unutursam nasıl sıfırlarım?",
     helpA6:
       "Giriş ekranında «Şifremi unuttum»a dokunun, e-postanızı girin ve gelen bağlantıyı izleyin.",
@@ -4412,9 +4511,21 @@ export const TRANSLATIONS: Record<AppLocale, Record<string, string>> = {
     helpEyebrow: "常见问题",
     helpTitle: "帮助中心",
     helpIntro: "关于在哈杰尔全球商城购物、物流配送及账号登录的清晰解答。",
+    helpCenterBadge: "帮助中心",
+    helpHeaderTitle: "我们如何能帮助您？",
+    helpHeaderDesc: "购物、物流、支付与店铺入驻的即时解答与完整指南。",
+    helpSearchPlaceholder: "搜索问题或关键词...",
+    helpClearSearch: "清除",
+    helpFilterAll: "全部",
     helpCatBuying: "购买与下单",
     helpCatDelivery: "配送与物流",
+    helpCatPayment: "支付方式",
+    helpCatMerchant: "商家与入驻",
     helpCatAccount: "注册与账号",
+    helpNoResults: "未找到与搜索匹配的常见问题",
+    helpNoResultsDesc: "请尝试输入其他关键词，或在上方选择不同的分类。",
+    helpResetSearch: "显示所有问题",
+    helpQuestionsCount: "个问题",
     helpQ1: "浏览商品或下单必须先注册账号吗？",
     helpA1: "不需要。无需登录即可浏览各馆商铺、加入购物车并直接提交订单。",
     helpQ2: "如何提交订单？",
@@ -4425,6 +4536,18 @@ export const TRANSLATIONS: Record<AppLocale, Record<string, string>> = {
     helpA4: "打开侧边菜单 ☰，选择「物流追踪」，输入您的订单号或运单号即可查看。",
     helpQ5: "运费与送达时间如何计算？",
     helpA5: "系统会根据收货国家与购物车商品重量自动显示可用方案与预估时间。",
+    helpQ_Pay1: "商城支持哪些支付方式？",
+    helpA_Pay1:
+      "商城支持阿尔及利亚大部分地区的货到付款（COD）、BaridiMob 转账、Edahabia 银行卡以及与店主直接协调的银行汇款。",
+    helpQ_Pay2: "我可以使用本地货币结算吗？",
+    helpA_Pay2:
+      "可以。您可在页面顶部货币栏自由切换阿尔及利亚第纳尔 (DZD)、土耳其里拉 (TRY)、欧元 (EUR) 或突尼斯第纳尔 (TND)。",
+    helpQ_Merch1: "如何在商城入驻开店并上架商品？",
+    helpA_Merch1:
+      "点击顶部「开店入驻」按钮，选择适合的入驻方案（月付、年付或终身 VIP 许可），填写商铺资料即可立即入驻开业。",
+    helpQ_Merch2: "客户如何联系我的商铺？",
+    helpA_Merch2:
+      "每个商铺均享有专属页面、独立二维码与分享链接，顾客可直接通过商城内置智能对话或 WhatsApp 与您联系。",
     helpQ6: "忘记密码怎么办？",
     helpA6: "在登录窗口点击「忘记密码？」，输入注册邮箱后按邮件链接重设密码。",
     helpQ7: "商家能看到我的邮箱吗？",
