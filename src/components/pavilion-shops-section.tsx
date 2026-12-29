@@ -12,6 +12,7 @@ import {
 import { Suspense, lazy, useState } from "react";
 import type { Product } from "@/lib/catalog";
 import {
+  isDemoShop,
   sortShopsVipFirst,
   type MallPavilionKey,
   type MallShop,
@@ -25,6 +26,7 @@ import {
   localizeShop,
 } from "@/lib/translations";
 import { cn } from "@/lib/utils";
+import { DemoBadge } from "./demo-badge";
 import { useLanguage } from "./language-provider";
 import { VerifiedMerchantBadge } from "./verified-merchant-badge";
 import { Button } from "./ui/button";
@@ -178,11 +180,7 @@ export function PavilionShopsSection({
                     className="size-full object-cover transition-transform duration-500 group-hover:scale-105"
                   />
                   <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[50%] bg-gradient-to-t from-[#0B132B]/84 via-[#0B132B]/34 to-transparent" />
-                  {shop.isDemo && (
-                    <span className="absolute start-3 top-3 inline-flex items-center gap-1 rounded-full border border-[#C8A24A]/60 bg-[#0B132B]/80 px-2.5 py-0.5 text-[10px] font-bold text-[#F5D77F] shadow-md backdrop-blur-xs">
-                      <span>{t("demoBadge")}</span>
-                    </span>
-                  )}
+                  {isDemoShop(rawShop) && <DemoBadge className="absolute start-3 top-3 z-10" />}
                   {shop.isVip && (
                     <span className="absolute end-3 top-3 inline-flex items-center gap-1 rounded-full border border-[#F5E2AC]/80 bg-[#C8A24A] px-2.5 py-0.5 text-[10px] font-extrabold text-[#0B132B] shadow-md">
                       <Crown className="size-3" /> {t("vipShopBadge")}

@@ -1,7 +1,13 @@
 import { Heart, MessageCircle, ShoppingBag, Truck, Users, Volume2 } from "lucide-react";
 import type { Product } from "@/lib/catalog";
 import { speak } from "@/lib/voice";
-import { getProductPavilion, normalizeProductImages, type MallShop } from "@/lib/mall";
+import {
+  getProductPavilion,
+  isDemoProduct,
+  isDemoShop,
+  normalizeProductImages,
+  type MallShop,
+} from "@/lib/mall";
 import { formatMarketPrice } from "@/lib/pricing";
 import {
   localizeAlgerianDelivery,
@@ -11,6 +17,7 @@ import {
   localizeStatus,
 } from "@/lib/translations";
 import { cn } from "@/lib/utils";
+import { DemoBadge } from "./demo-badge";
 import { useLanguage } from "./language-provider";
 import { useMarket } from "./market-provider";
 import { ProductGallery } from "./product-gallery";
@@ -48,6 +55,7 @@ export function ProductCard({
   const dzDeliveryType = shop?.deliveryType ?? "standard";
   const displayPrice = getProductCurrencyPrice(product, product.unit_price, marketCurrency);
   const productWeightKg = getProductMeta(product).weightKg;
+  const isDemo = shop ? isDemoShop(shop) : isDemoProduct(product.code);
 
   const rawLocalePrice = formatMarketPrice(displayPrice, marketCurrency, locale);
   const mobilePriceLabel =
@@ -145,7 +153,7 @@ export function ProductCard({
         <h3 className="mt-1.5 w-full text-[13px] font-semibold leading-snug line-clamp-2 sm:text-sm">
           {productTitle}
         </h3>
-        <div className="mt-1.5 flex items-center">
+        <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
           <button
             type="button"
             data-testid={`product-listen-btn-${product.code}`}
@@ -160,6 +168,7 @@ export function ProductCard({
             <Volume2 className="size-3 shrink-0 text-[#C8A24A]" aria-hidden="true" />
             <span>{listenLabel}</span>
           </button>
+          {isDemo && <DemoBadge compact />}
         </div>
         {dzDelivery && (
           <div className="mt-1.5 flex items-center gap-1.5 rounded-md border border-gold/55 bg-ink px-2 py-1 text-[10px] font-bold tracking-wide text-champagne shadow-sm sm:mt-2 sm:gap-2 sm:rounded-lg sm:px-3 sm:py-1.5 sm:text-xs">

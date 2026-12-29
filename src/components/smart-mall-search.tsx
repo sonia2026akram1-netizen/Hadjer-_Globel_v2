@@ -108,6 +108,8 @@ export function SmartMallSearchBar({
 
   const [imagePreview, setImagePreview] = useState<string | null>(null);
   const [imageFileName, setImageFileName] = useState("");
+  const [autoImageSearched, setAutoImageSearched] = useState(false);
+  const [debouncedQuery, setDebouncedQuery] = useState(queryValue);
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [aiLoading, setAiLoading] = useState(false);
   const [aiError, setAiError] = useState<string | null>(null);
@@ -119,20 +121,68 @@ export function SmartMallSearchBar({
   const [speechListening, setSpeechListening] = useState(false);
 
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const inputRef = useRef<HTMLInputElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const aiRequestIdRef = useRef(0);
   const voiceNormIdRef = useRef(0);
+  const debounceTimerRef = useRef<number | null>(null);
   const speechStopRef = useRef<(() => void) | null>(null);
+
+  const dismissKeyboard = () => {
+    inputRef.current?.blur();
+    const active = document.activeElement;
+    if (
+      active instanceof HTMLElement &&
+      containerRef.current?.contains(active) &&
+      active.tagName === "INPUT"
+    ) {
+      active.blur();
+    }
+  };
+
+  const flushDebouncedQuery = (next: string) => {
+    if (debounceTimerRef.current !== null) {
+      window.clearTimeout(debounceTimerRef.current);
+      debounceTimerRef.current = null;
+    }
+    setDebouncedQuery(next);
+  };
+
+  useEffect(() => {
+    if (debounceTimerRef.current !== null) {
+      window.clearTimeout(debounceTimerRef.current);
+      debounceTimerRef.current = null;
+    }
+    if (!queryValue.trim()) {
+      setDebouncedQuery(queryValue);
+      return;
+    }
+    debounceTimerRef.current = window.setTimeout(() => {
+      setDebouncedQuery(queryValue);
+      debounceTimerRef.current = null;
+    }, 300);
+    return () => {
+      if (debounceTimerRef.current !== null) {
+        window.clearTimeout(debounceTimerRef.current);
+        debounceTimerRef.current = null;
+      }
+    };
+  }, [queryValue]);
 
   useEffect(() => {
     return () => {
       speechStopRef.current?.();
       speechStopRef.current = null;
+      if (debounceTimerRef.current !== null) {
+        window.clearTimeout(debounceTimerRef.current);
+        debounceTimerRef.current = null;
+      }
     };
   }, []);
 
-  const normalizedQuery = queryValue.trim().toLocaleLowerCase(locale);
+  const normalizedQuery = debouncedQuery.trim().toLocaleLowerCase(locale);
   const normalizedImageHint = imageFileName.trim().toLocaleLowerCase(locale);
+  const isDebouncing = queryValue.trim() !== debouncedQuery.trim();
 
   const showAiError = (msg: string) => {
     setAiError(msg);
@@ -204,6 +254,7 @@ export function SmartMallSearchBar({
 
     // 1. Instant free local cleanup & synonym expansion (zero latency, works offline)
     const localResult = normalizeVoiceQueryLocally(cleaned, locale);
+    flushDebouncedQuery(cleaned);
     setVoiceNormalized(localResult);
     setDropdownOpen(true);
 
@@ -240,6 +291,7 @@ export function SmartMallSearchBar({
       if (result.transcript) {
         setVoiceTranscript(result.transcript);
         onQueryChange(result.transcript);
+        flushDebouncedQuery(result.transcript);
       }
       setAiResult({
         summary: result.summary,
@@ -306,6 +358,8 @@ export function SmartMallSearchBar({
           if (isFinal) {
             setSpeechListening(false);
             speechStopRef.current = null;
+            dismissKeyboard();
+            flushDebouncedQuery(transcript);
             void runSmartVoiceNormalize(transcript);
           }
         },
@@ -373,7 +427,9 @@ export function SmartMallSearchBar({
 
   const handleImageSelected = async (file: File | undefined) => {
     if (!file) return;
+    dismissKeyboard();
     setImageFileName(file.name.replace(/\.[^.]+$/, "").replace(/[-_]+/g, " "));
+    setAutoImageSearched(true);
     setDropdownOpen(true);
     setAiError(null);
     setAiResult(null);
@@ -383,11 +439,15 @@ export function SmartMallSearchBar({
     reader.onload = (e) => {
       const dataUrl = typeof e.target?.result === "string" ? e.target.result : null;
       if (dataUrl) {
+        const trimmedText = queryValue.trim();
+        flushDebouncedQuery(trimmedText);
         setImagePreview(dataUrl);
+        setAutoImageSearched(true);
         setDropdownOpen(true);
+        dismissKeyboard();
         void runGeminiSearch({
           imageDataUrl: dataUrl,
-          ...(queryValue.trim() ? { query: queryValue.trim() } : {}),
+          ...(trimmedText ? { query: trimmedText } : {}),
         });
       }
     };
@@ -395,7 +455,19 @@ export function SmartMallSearchBar({
   };
 
   const handleExecuteSearch = () => {
+    dismissKeyboard();
     const trimmed = queryValue.trim();
+    flushDebouncedQuery(trimmed);
+
+    if (imagePreview) {
+      setDropdownOpen(true);
+      void runGeminiSearch({
+        imageDataUrl: imagePreview,
+        ...(trimmed ? { query: trimmed } : {}),
+      });
+      return;
+    }
+
     if (trimmed.split(/\s+/).length >= 2 && dropdownResults.matchingProducts.length === 0) {
       const localNorm = normalizeVoiceQueryLocally(trimmed, locale);
       const localHasHits = products.some((product) => {
@@ -418,10 +490,7 @@ export function SmartMallSearchBar({
       });
       void runSmartVoiceNormalize(trimmed);
       if (!localHasHits) {
-        void runGeminiSearch({
-          query: trimmed,
-          ...(imagePreview ? { imageDataUrl: imagePreview } : {}),
-        });
+        void runGeminiSearch({ query: trimmed });
       }
       return;
     }
@@ -457,14 +526,44 @@ export function SmartMallSearchBar({
       };
     }
 
-    // Prioritize real Gemini visual/semantic matches when available
+    const normQuery = normalizeSearchText(debouncedQuery, locale);
+
+    // Prioritize real Gemini visual/semantic matches when available; if text is also present, refine with it
     if (aiResult) {
       const aiShopOrder = new Map(aiResult.matchedShopIds.map((id, idx) => [id, idx]));
       const aiProductOrder = new Map(aiResult.matchedProductCodes.map((code, idx) => [code, idx]));
 
-      const matchedAiProducts = products
+      const rawAiProducts = products
         .filter((p) => aiProductOrder.has(p.code))
         .sort((a, b) => (aiProductOrder.get(a.code) ?? 99) - (aiProductOrder.get(b.code) ?? 99));
+
+      const matchedAiProducts = normQuery
+        ? rawAiProducts.filter((product) => {
+            const rawShop = getProductShop(product.code, shops);
+            const localizedShop = rawShop ? localizeShop(rawShop, locale) : undefined;
+            const haystacks = [
+              product.name,
+              product.name_fr ?? "",
+              product.name_en ?? "",
+              localizeProductName(product, locale),
+              product.code,
+              product.fabric,
+              localizeFabric(product.fabric, locale),
+              product.subcategory,
+              getSubcategoryLabelAr(product.subcategory),
+              getCategoryLabel(product.category),
+              localizeCategory(product.category, locale),
+              ...product.colors,
+              ...product.colors.map((c) => localizeColor(c, locale)),
+              ...product.tags,
+              rawShop?.name ?? "",
+              localizedShop?.name ?? "",
+            ];
+            return haystacks.some((entry) =>
+              normalizeSearchText(entry, locale).includes(normQuery),
+            );
+          })
+        : rawAiProducts;
 
       const aiShopCounts = new Map<string, number>();
       for (const p of matchedAiProducts) {
@@ -475,7 +574,11 @@ export function SmartMallSearchBar({
       }
 
       const matchedAiShops = shops
-        .filter((s) => aiShopOrder.has(s.id) || (aiShopCounts.get(s.id) ?? 0) > 0)
+        .filter((s) =>
+          normQuery
+            ? (aiShopCounts.get(s.id) ?? 0) > 0
+            : aiShopOrder.has(s.id) || (aiShopCounts.get(s.id) ?? 0) > 0,
+        )
         .sort((a, b) => {
           const orderDiff = (aiShopOrder.get(a.id) ?? 999) - (aiShopOrder.get(b.id) ?? 999);
           if (orderDiff !== 0) return orderDiff;
@@ -493,8 +596,6 @@ export function SmartMallSearchBar({
         };
       }
     }
-
-    const normQuery = normalizeSearchText(queryValue, locale);
     const hintTokens = normalizedImageHint.split(/\s+/).filter((tok) => tok.length >= 2);
     const voiceScoreById = new Map<string, number>();
 
@@ -605,7 +706,7 @@ export function SmartMallSearchBar({
     return { matchingShops, matchingProducts, shopMatchCounts };
   }, [
     normalizedQuery,
-    queryValue,
+    debouncedQuery,
     imagePreview,
     normalizedImageHint,
     shops,
@@ -636,11 +737,17 @@ export function SmartMallSearchBar({
             />
           )}
           <Input
+            ref={inputRef}
             value={queryValue}
+            enterKeyHint="search"
+            inputMode="search"
             onFocus={() => setDropdownOpen(true)}
             onChange={(event) => {
-              onQueryChange(event.target.value);
-              if (aiResult || aiError) clearAiState();
+              const nextVal = event.target.value;
+              onQueryChange(nextVal);
+              if (!imagePreview && (aiResult || aiError)) {
+                clearAiState();
+              }
               setDropdownOpen(true);
             }}
             onKeyDown={(event) => {
@@ -660,10 +767,13 @@ export function SmartMallSearchBar({
               aria-label={t("searchClear")}
               onClick={() => {
                 onQueryChange("");
+                flushDebouncedQuery("");
                 setImagePreview(null);
                 setImageFileName("");
+                setAutoImageSearched(false);
                 clearAiState();
                 setDropdownOpen(false);
+                dismissKeyboard();
               }}
               className="grid size-8 shrink-0 place-items-center rounded-full text-[#0B132B]/65 transition-colors hover:bg-[#0B132B]/10 hover:text-[#0B132B]"
             >
@@ -674,7 +784,10 @@ export function SmartMallSearchBar({
             type="button"
             aria-label={t("searchCameraAria")}
             title={t("searchCameraTitle")}
-            onClick={() => fileInputRef.current?.click()}
+            onClick={() => {
+              dismissKeyboard();
+              fileInputRef.current?.click();
+            }}
             className="grid size-9 shrink-0 place-items-center rounded-xl border border-[#C8A24A]/60 bg-[#0B132B] text-[#F5D77F] shadow-sm transition-colors hover:bg-[#C8A24A] hover:text-[#0B132B] sm:size-10"
           >
             <Camera className="size-4" />
@@ -731,12 +844,44 @@ export function SmartMallSearchBar({
           </button>
           <button
             type="button"
+            data-testid="search-execute-btn"
             onClick={handleExecuteSearch}
-            aria-label={t("searchExecuteBtn") || "تنفيذ البحث"}
-            title={t("searchExecuteTitle") || "ابحث"}
-            className="grid size-9 shrink-0 place-items-center rounded-xl text-[#C8A24A] transition hover:bg-[#C8A24A]/15 sm:size-10"
+            aria-label={
+              locale === "fr"
+                ? "Rechercher"
+                : locale === "en"
+                  ? "Search"
+                  : locale === "tr"
+                    ? "Ara"
+                    : locale === "zh"
+                      ? "搜索"
+                      : "ابحث"
+            }
+            title={
+              locale === "fr"
+                ? "Rechercher"
+                : locale === "en"
+                  ? "Search"
+                  : locale === "tr"
+                    ? "Ara"
+                    : locale === "zh"
+                      ? "搜索"
+                      : "ابحث"
+            }
+            className="inline-flex h-9 shrink-0 items-center justify-center gap-1 rounded-xl border border-[#C8A24A]/70 bg-[#0B132B] px-2 text-[11px] font-extrabold text-[#F5D77F] shadow-sm transition hover:bg-[#C8A24A] hover:text-[#0B132B] sm:h-10 sm:px-3 sm:text-xs"
           >
-            <Search className="size-5" />
+            <Search className="size-3.5 shrink-0" aria-hidden="true" />
+            <span className="whitespace-nowrap">
+              {locale === "fr"
+                ? "OK"
+                : locale === "en"
+                  ? "Go"
+                  : locale === "tr"
+                    ? "Ara"
+                    : locale === "zh"
+                      ? "搜索"
+                      : "ابحث"}
+            </span>
           </button>
           <input
             ref={fileInputRef}
@@ -758,12 +903,12 @@ export function SmartMallSearchBar({
             role="region"
             aria-label={t("searchResultsAria")}
           >
-            {/* Unified fixed panel header with single Smart Search action + corner 44x44 close button */}
+            {/* Unified fixed panel header with balanced smart-search/VIP controls + corner 44x44 close button */}
             <div
               data-testid="search-dropdown-header"
               className="flex shrink-0 items-center justify-between gap-2 border-b border-[#C8A24A]/25 bg-[#FAF8F5] px-3 py-2"
             >
-              <div className="min-w-0 flex-1">
+              <div className="flex min-w-0 flex-1 items-center gap-1.5">
                 {!hasTyped ? (
                   <p className="truncate text-xs font-extrabold text-[#0B132B]">
                     {locale === "fr"
@@ -861,9 +1006,11 @@ export function SmartMallSearchBar({
               </button>
             </div>
 
-            {/* Smooth scrollable body with generous bottom padding */}
+            {/* Smooth scrollable body with generous bottom padding; dismisses soft keyboard on touch/scroll */}
             <div
               data-testid="search-results-scroll-body"
+              onTouchStart={dismissKeyboard}
+              onWheel={dismissKeyboard}
               className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pt-2.5 pb-4"
             >
               {isAnyVoiceActive && (
@@ -1014,8 +1161,10 @@ export function SmartMallSearchBar({
                         type="button"
                         onClick={() => {
                           onQueryChange(keyword);
+                          flushDebouncedQuery(keyword);
                           clearAiState();
                           setDropdownOpen(true);
+                          dismissKeyboard();
                         }}
                         className="rounded-full border border-gold/40 bg-champagne/25 px-3 py-1 text-xs font-bold text-ink transition hover:border-gold hover:bg-gold/25"
                       >
@@ -1066,10 +1215,13 @@ export function SmartMallSearchBar({
                         type="button"
                         onClick={() => {
                           onQueryChange("");
+                          flushDebouncedQuery("");
                           setImagePreview(null);
                           setImageFileName("");
+                          setAutoImageSearched(false);
                           clearAiState();
                           setDropdownOpen(false);
+                          dismissKeyboard();
                         }}
                         className="rounded-full border border-gold bg-ink px-4 py-1.5 text-xs font-bold text-champagne hover:bg-ink/90"
                       >
@@ -1119,11 +1271,45 @@ export function SmartMallSearchBar({
                       )}
                       <p
                         data-testid="search-results-count-summary"
-                        className="text-[11px] font-semibold text-[#0B132B]/70 tabular-nums"
+                        className="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold text-[#0B132B]/70 tabular-nums"
                       >
-                        {formatShopsCount(dropdownResults.matchingShops.length, locale)} •{" "}
-                        {formatPiecesCount(dropdownResults.matchingProducts.length, locale)}
+                        <span>
+                          {formatShopsCount(dropdownResults.matchingShops.length, locale)} •{" "}
+                          {formatPiecesCount(dropdownResults.matchingProducts.length, locale)}
+                        </span>
+                        {isDebouncing && (
+                          <LoaderCircle
+                            className="size-3 animate-spin text-[#C8A24A]"
+                            aria-hidden="true"
+                          />
+                        )}
                       </p>
+                      {imagePreview && autoImageSearched && (
+                        <p
+                          data-testid="search-auto-image-hint"
+                          className="text-[10.5px] font-medium text-[#8C6D1F]"
+                        >
+                          {debouncedQuery.trim()
+                            ? locale === "fr"
+                              ? `Recherche automatique par image • filtrée par « ${debouncedQuery.trim()} »`
+                              : locale === "en"
+                                ? `Auto-searched by image • filtered by "${debouncedQuery.trim()}"`
+                                : locale === "tr"
+                                  ? `Görselle otomatik arandı • "${debouncedQuery.trim()}" ile filtrelendi`
+                                  : locale === "zh"
+                                    ? `已自动按图搜索 • 已按“${debouncedQuery.trim()}”筛选`
+                                    : `تم البحث تلقائياً بالصورة • تصفية حسب «${debouncedQuery.trim()}»`
+                            : locale === "fr"
+                              ? "Recherche automatique par image"
+                              : locale === "en"
+                                ? "Auto-searched by image"
+                                : locale === "tr"
+                                  ? "Görselle otomatik arandı"
+                                  : locale === "zh"
+                                    ? "已自动按图搜索"
+                                    : "تم البحث تلقائياً بالصورة"}
+                        </p>
+                      )}
                     </div>
                   </div>
 

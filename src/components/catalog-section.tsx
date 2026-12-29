@@ -2,7 +2,7 @@ import { MessageCircle, Search, X } from "lucide-react";
 import { Suspense, lazy, useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { getCategoryLabel, type Product } from "@/lib/catalog-core";
-import { getProductShop, type MallShop, type PavilionId } from "@/lib/mall";
+import { getProductShop, isDemoShop, type MallShop, type PavilionId } from "@/lib/mall";
 import {
   localizeCategory,
   localizeFabric,
@@ -10,6 +10,7 @@ import {
   localizeProductName,
   localizeShop,
 } from "@/lib/translations";
+import { DemoBadge } from "./demo-badge";
 import { useLanguage } from "./language-provider";
 import { ProductCard } from "./product-card";
 import { SmartMallSearchBar } from "./smart-mall-search";
@@ -174,6 +175,38 @@ export function CatalogSection({
         </div>
       )}
 
+      {activeShop && activeShopRaw && (
+        <div
+          data-testid="active-shop-cover"
+          className="relative mb-6 aspect-[21/9] max-h-48 w-full overflow-hidden rounded-2xl border border-[#C8A24A]/40 bg-muted shadow-sm sm:rounded-3xl"
+        >
+          <img
+            src={activeShop.image}
+            alt={activeShop.name}
+            referrerPolicy="no-referrer"
+            className="size-full object-cover"
+          />
+          <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#0B132B]/85 via-[#0B132B]/30 to-transparent" />
+          {isDemoShop(activeShopRaw) && (
+            <DemoBadge className="absolute start-3 top-3 z-10 sm:start-4 sm:top-4" />
+          )}
+          <div className="absolute inset-x-4 bottom-3 flex flex-wrap items-end justify-between gap-2 text-[#FAF8F5] sm:inset-x-6 sm:bottom-4">
+            <div className="min-w-0">
+              {activeShopPavilion && (
+                <p className="text-[11px] font-semibold text-[#F5D77F]">
+                  <span aria-hidden="true">{activeShopPavilion.flag}</span>{" "}
+                  {activeShopPavilion.label}
+                </p>
+              )}
+              <p className="mt-0.5 text-lg font-extrabold leading-tight break-words sm:text-2xl">
+                {activeShop.name}
+              </p>
+              <p className="mt-0.5 text-[11px] text-[#FAF8F5]/85">{activeShop.specialty}</p>
+            </div>
+          </div>
+        </div>
+      )}
+
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
         <div>
           <span className="section-eyebrow-luxury inline-flex items-center gap-2 rounded-full px-3.5 py-1 text-xs font-bold text-ink-foreground">
@@ -196,6 +229,7 @@ export function CatalogSection({
               (activeShop.isVerified ||
                 activeShop.isLifetimeLicense ||
                 activeShop.planId === "lifetime") && <VerifiedMerchantBadge />}
+            {activeShopRaw && isDemoShop(activeShopRaw) && <DemoBadge />}
           </h2>
           <div className="section-divider-luxury mt-2.5 w-24 sm:w-36" aria-hidden="true" />
         </div>

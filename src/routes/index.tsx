@@ -9,6 +9,7 @@ import type { PublicShopFlag } from "@/lib/commerce-shared";
 import { loadCachedShopFlags, saveCachedCatalog, saveCachedShopFlags } from "@/lib/offline-cache";
 import {
   INITIAL_MALL_SHOPS,
+  hasAnyDemoShops,
   loadCustomShops,
   saveCustomShops,
   type MallPavilionKey,
@@ -19,6 +20,7 @@ import {
   getMerchantVerification,
   subscribeMerchantVerification,
 } from "@/lib/merchant-verification";
+import { DemoSiteBanner } from "@/components/demo-badge";
 import { SiteHeader } from "@/components/site-header";
 import { StoreHero } from "@/components/store-hero";
 import { PavilionShopsSection } from "@/components/pavilion-shops-section";
@@ -287,6 +289,7 @@ function StorefrontPage() {
         }}
       />
       <main>
+        {hasAnyDemoShops(allShops) && <DemoSiteBanner />}
         <StoreHero
           shops={allShops}
           products={products}

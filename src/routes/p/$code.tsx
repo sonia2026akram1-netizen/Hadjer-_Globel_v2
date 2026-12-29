@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { ensurePixelsInitialized } from "@/components/analytics-pixels";
+import { DemoBadge, DemoProductNotice } from "@/components/demo-badge";
 import { useLanguage } from "@/components/language-provider";
 import { useMarket } from "@/components/market-provider";
 import { MarketSwitcherBar } from "@/components/market-switcher-bar";
@@ -36,7 +37,7 @@ import {
 import { createOrder } from "@/lib/catalog.functions";
 import { catalogQueryOptions } from "@/lib/catalog-query";
 import { ALGERIA_69_WILAYAS, TUNISIA_24_GOVERNORATES, getCommunesForWilaya } from "@/lib/locations";
-import { getProductShop } from "@/lib/mall";
+import { getProductShop, isDemoProduct, isDemoShop } from "@/lib/mall";
 import { isShopMerchantVerified, subscribeMerchantVerification } from "@/lib/merchant-verification";
 import { validatePhoneForCountry } from "@/lib/phone";
 import { formatMarketPrice } from "@/lib/pricing";
@@ -211,6 +212,7 @@ function ProductLandingPage() {
   const communes = marketCountry === "DZ" ? getCommunesForWilaya(wilaya) : [];
   const phoneCheck = phone.trim() ? validatePhoneForCountry(phone, marketCountry, locale) : null;
   const outOfStock = product.status === "out_of_stock";
+  const isDemo = productShop ? isDemoShop(productShop) : isDemoProduct(product.code);
 
   const scrollToForm = () => {
     document
@@ -284,10 +286,11 @@ function ProductLandingPage() {
               </span>
             </div>
           </div>
+          {isDemo && <DemoProductNotice className="mt-4 text-start" />}
           <Button
             asChild
             size="lg"
-            className="mt-5 h-12 w-full rounded-full bg-success text-success-foreground"
+            className="mt-3 h-12 w-full rounded-full bg-success text-success-foreground"
           >
             <a href={getWhatsAppUrl(receipt)} target="_blank" rel="noopener noreferrer">
               <MessageCircle className="size-4" /> {t("sendWhatsappOrder")}
@@ -328,13 +331,14 @@ function ProductLandingPage() {
         </p>
 
         <div className="mt-3 overflow-hidden rounded-3xl border border-gold/25 bg-card">
-          <div className="aspect-[4/5] max-h-[520px] w-full overflow-hidden bg-muted">
+          <div className="relative aspect-[4/5] max-h-[520px] w-full overflow-hidden bg-muted">
             <img
               src={product.images[activeImage] ?? product.images[0]}
               alt={translated.name}
               referrerPolicy="no-referrer"
               className="size-full object-cover"
             />
+            {isDemo && <DemoBadge className="absolute start-3 top-3 z-10" />}
           </div>
           {product.images.length > 1 && (
             <div className="scrollbar-none flex gap-2 overflow-x-auto p-3">
@@ -390,6 +394,7 @@ function ProductLandingPage() {
               {localizeSeriesSizes(product.series_sizes, locale)}
             </p>
           )}
+          {isDemo && <DemoProductNotice className="mt-3" />}
           {translated.description && (
             <p
               data-testid="landing-product-description"
@@ -487,6 +492,7 @@ function ProductLandingPage() {
           className="mt-6 space-y-4 rounded-3xl border border-gold/45 bg-card p-5 shadow-md"
         >
           <h2 className="text-lg font-extrabold">{t("landingOrderNowTitle")}</h2>
+          {isDemo && <DemoProductNotice />}
 
           {supportsRetail(product) && supportsWholesale(product) && (
             <div className="grid grid-cols-2 gap-2">

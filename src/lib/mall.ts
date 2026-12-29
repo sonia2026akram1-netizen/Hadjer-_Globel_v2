@@ -223,6 +223,7 @@ export const INITIAL_MALL_SHOPS: MallShop[] = [
     isVip: true,
     isVerified: true,
     isLifetimeLicense: true,
+    isDemo: true,
   },
   {
     id: "atelier-djurdjura-dz",
@@ -240,6 +241,7 @@ export const INITIAL_MALL_SHOPS: MallShop[] = [
     planId: "quarterly",
     rentedAt: "2026-02-18",
     deliveryType: "shared",
+    isDemo: true,
   },
   {
     id: "guangzhou-kids-cn",
@@ -256,6 +258,7 @@ export const INITIAL_MALL_SHOPS: MallShop[] = [
     productCodes: ["HH-09", "HH-10", "HH-11", "HH-12"],
     planId: "annual",
     rentedAt: "2026-01-25",
+    isDemo: true,
   },
   {
     id: "yiwu-workwear-cn",
@@ -272,6 +275,7 @@ export const INITIAL_MALL_SHOPS: MallShop[] = [
     productCodes: ["HH-29", "HH-30", "HH-31", "HH-32"],
     planId: "quarterly",
     rentedAt: "2026-03-04",
+    isDemo: true,
   },
   {
     id: "istanbul-couture-tr",
@@ -307,6 +311,7 @@ export const INITIAL_MALL_SHOPS: MallShop[] = [
     productCodes: ["HH-17", "HH-18", "HH-19", "HH-20"],
     planId: "quarterly",
     rentedAt: "2026-02-09",
+    isDemo: true,
   },
   {
     id: "maison-lumiere-fr",
@@ -325,6 +330,7 @@ export const INITIAL_MALL_SHOPS: MallShop[] = [
     rentedAt: "2026-02-22",
     isVip: true,
     isVerified: true,
+    isDemo: true,
   },
   {
     id: "atelier-lyon-fr",
@@ -341,6 +347,7 @@ export const INITIAL_MALL_SHOPS: MallShop[] = [
     productCodes: ["HH-23", "HH-24"],
     planId: "monthly",
     rentedAt: "2026-03-11",
+    isDemo: true,
   },
   {
     id: "carthage-kids-tn",
@@ -357,6 +364,7 @@ export const INITIAL_MALL_SHOPS: MallShop[] = [
     productCodes: ["HH-13", "HH-14"],
     planId: "quarterly",
     rentedAt: "2026-02-27",
+    isDemo: true,
   },
   {
     id: "el-jem-coton-tn",
@@ -373,8 +381,33 @@ export const INITIAL_MALL_SHOPS: MallShop[] = [
     productCodes: ["HH-15", "HH-16"],
     planId: "monthly",
     rentedAt: "2026-03-19",
+    isDemo: true,
   },
 ];
+
+export const DEMO_SHOP_IDS = new Set<string>(INITIAL_MALL_SHOPS.map((shop) => shop.id));
+export const DEMO_PRODUCT_CODES = new Set<string>(
+  INITIAL_MALL_SHOPS.flatMap((shop) => shop.productCodes),
+);
+
+export function isDemoShop(
+  shop: Pick<MallShop, "id" | "isDemo" | "isUserCreated"> | null | undefined,
+): boolean {
+  if (!shop) return false;
+  if (shop.isUserCreated) return false;
+  if (typeof shop.isDemo === "boolean") return shop.isDemo;
+  return DEMO_SHOP_IDS.has(shop.id);
+}
+
+export function isDemoProduct(code: string, shops?: MallShop[]): boolean {
+  const owner = getProductShop(code, shops);
+  if (owner) return isDemoShop(owner);
+  return DEMO_PRODUCT_CODES.has(code);
+}
+
+export function hasAnyDemoShops(shops: readonly MallShop[]): boolean {
+  return shops.some((shop) => isDemoShop(shop));
+}
 
 const CUSTOM_SHOPS_STORAGE_KEY = "hadjer-mall-custom-shops";
 

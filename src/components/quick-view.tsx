@@ -26,6 +26,8 @@ import {
   ALGERIAN_DELIVERY_OPTIONS,
   getAlgerianDeliveryType,
   getProductShop,
+  isDemoProduct,
+  isDemoShop,
   type AlgerianDeliveryType,
   type MallPavilionKey,
 } from "@/lib/mall";
@@ -59,6 +61,7 @@ import {
 } from "@/lib/translations";
 import { cn } from "@/lib/utils";
 import { ensurePixelsInitialized } from "./analytics-pixels";
+import { DemoBadge, DemoProductNotice } from "./demo-badge";
 import { useLanguage } from "./language-provider";
 import { useMarket } from "./market-provider";
 import { useTranslatedProduct } from "@/hooks/use-product-translation";
@@ -194,6 +197,7 @@ export function QuickView({ product, onClose }: { product: Product | null; onClo
 
   const stockQty = getProductStock(product.code, product.status);
   const unavailable = product.status === "out_of_stock" || stockQty <= 0;
+  const isDemo = productShop ? isDemoShop(productShop) : isDemoProduct(product.code);
   const meta = getProductMeta(product);
   const originPavilion = meta.originCountry.toLowerCase() as MallPavilionKey;
   const pavilionInfo = localizePavilion(originPavilion, locale);
@@ -449,6 +453,7 @@ export function QuickView({ product, onClose }: { product: Product | null; onClo
                       )}
                     </span>
                   )}
+                  {isDemo && <DemoBadge compact />}
                 </div>
                 <span
                   dir="ltr"
@@ -748,6 +753,7 @@ export function QuickView({ product, onClose }: { product: Product | null; onClo
                 </div>
               </div>
 
+              {isDemo && <DemoProductNotice className="mt-2 py-1 text-[10.5px]" />}
               <div className="mt-2.5 flex flex-wrap items-stretch gap-2">
                 <Button
                   type="button"
