@@ -11,6 +11,7 @@ import { clothingSubcategoryOptions, getCategoryLabel, type Product } from "@/li
 import { compressImageFile } from "@/lib/image-compress";
 import { getProductShop, type MallShop } from "@/lib/mall";
 import { formatMarketPrice } from "@/lib/pricing";
+import { isSpeechRecognitionSupported, listen } from "@/lib/voice";
 import {
   localizeCategory,
   localizeColor,
@@ -19,6 +20,40 @@ import {
   localizeShop,
   type AppLocale,
 } from "@/lib/translations";
+
+function formatShopsCount(count: number, locale: AppLocale): string {
+  if (locale === "fr") return `${count} boutique${count > 1 ? "s" : ""}`;
+  if (locale === "en") return `${count} shop${count > 1 ? "s" : ""}`;
+  if (locale === "tr") return `${count} mağaza`;
+  if (locale === "zh") return `${count} 家店铺`;
+  if (count === 1) return "محل واحد";
+  if (count === 2) return "محلان";
+  if (count >= 3 && count <= 10) return `${count} محلات`;
+  return `${count} محلاً`;
+}
+
+function formatPiecesCount(count: number, locale: AppLocale): string {
+  if (locale === "fr")
+    return `${count} pièce${count > 1 ? "s" : ""} correspondante${count > 1 ? "s" : ""}`;
+  if (locale === "en") return `${count} matching item${count > 1 ? "s" : ""}`;
+  if (locale === "tr") return `${count} eşleşen ürün`;
+  if (locale === "zh") return `${count} 件匹配商品`;
+  if (count === 1) return "قطعة واحدة مطابقة";
+  if (count === 2) return "قطعتان مطابقتان";
+  if (count >= 3 && count <= 10) return `${count} قطع مطابقة`;
+  return `${count} قطعة مطابقة`;
+}
+
+function formatPiecesShort(count: number, locale: AppLocale): string {
+  if (locale === "fr") return `${count} article${count > 1 ? "s" : ""}`;
+  if (locale === "en") return `${count} item${count > 1 ? "s" : ""}`;
+  if (locale === "tr") return `${count} ürün`;
+  if (locale === "zh") return `${count} 件`;
+  if (count === 1) return "قطعة واحدة";
+  if (count === 2) return "قطعتان";
+  if (count >= 3 && count <= 10) return `${count} قطع`;
+  return `${count} قطعة`;
+}
 
 function normalizeSearchText(value: string, locale: AppLocale): string {
   return value
@@ -72,10 +107,19 @@ export function SmartMallSearchBar({
   const [aiErrorVersion, setAiErrorVersion] = useState(0);
   const [aiResult, setAiResult] = useState<SmartSearchResponse | null>(null);
   const [voiceTranscript, setVoiceTranscript] = useState("");
+  const [speechListening, setSpeechListening] = useState(false);
 
   const containerRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const aiRequestIdRef = useRef(0);
+  const speechStopRef = useRef<(() => void) | null>(null);
+
+  useEffect(() => {
+    return () => {
+      speechStopRef.current?.();
+      speechStopRef.current = null;
+    };
+  }, []);
 
   const normalizedQuery = queryValue.trim().toLocaleLowerCase(locale);
   const normalizedImageHint = imageFileName.trim().toLocaleLowerCase(locale);
@@ -163,9 +207,11 @@ export function SmartMallSearchBar({
       });
     } catch (err) {
       if (reqId !== aiRequestIdRef.current) return;
+      const rawMsg = err instanceof Error ? err.message : "";
+      const isTechnicalErr = /httpMeta|API error|\{"/i.test(rawMsg);
       showAiError(
-        err instanceof Error
-          ? err.message
+        rawMsg && !isTechnicalErr
+          ? rawMsg
           : locale === "fr"
             ? "Impossible d'analyser votre recherche vocale."
             : locale === "en"
@@ -193,6 +239,50 @@ export function SmartMallSearchBar({
     },
   });
 
+  const handleVoiceToggle = () => {
+    if (speechListening) {
+      speechStopRef.current?.();
+      speechStopRef.current = null;
+      setSpeechListening(false);
+      return;
+    }
+    if (voice.recording) {
+      voice.stop();
+      return;
+    }
+    if (isSpeechRecognitionSupported()) {
+      setDropdownOpen(true);
+      setAiError(null);
+      setSpeechListening(true);
+      const handle = listen(
+        locale,
+        (transcript, isFinal) => {
+          onQueryChange(transcript);
+          setVoiceTranscript(transcript);
+          if (aiResult || aiError) clearAiState();
+          setDropdownOpen(true);
+          if (isFinal) {
+            setSpeechListening(false);
+            speechStopRef.current = null;
+          }
+        },
+        (msg) => {
+          setSpeechListening(false);
+          speechStopRef.current = null;
+          showAiError(msg);
+        },
+      );
+      if (handle.supported) {
+        speechStopRef.current = handle.stop;
+        return;
+      }
+      setSpeechListening(false);
+    }
+    void voice.start();
+  };
+
+  const isAnyVoiceActive = speechListening || voice.recording;
+
   const runGeminiSearch = async (params: { query?: string; imageDataUrl?: string }) => {
     const q = params.query?.trim();
     const img = params.imageDataUrl?.trim();
@@ -216,18 +306,20 @@ export function SmartMallSearchBar({
       setAiResult(result);
     } catch (err) {
       if (reqId !== aiRequestIdRef.current) return;
+      const rawMsg = err instanceof Error ? err.message : "";
+      const isTechnicalErr = /httpMeta|API error|\{"/i.test(rawMsg);
       showAiError(
-        err instanceof Error
-          ? err.message
+        rawMsg && !isTechnicalErr
+          ? rawMsg
           : locale === "fr"
-            ? "Impossible d'analyser la recherche intelligente pour le moment."
+            ? "Analyse IA indisponible — affichage des résultats correspondants."
             : locale === "en"
-              ? "Unable to run smart AI search right now."
+              ? "AI analysis unavailable — showing matching catalog results."
               : locale === "tr"
-                ? "Akıllı arama şu anda çalıştırılamıyor."
+                ? "Yapay zekâ analizi kullanılamıyor — eşleşen sonuçlar gösteriliyor."
                 : locale === "zh"
-                  ? "暂时无法运行 AI 智能搜索，请重试。"
-                  : "تعذر تنفيذ البحث الذكي حالياً، يرجى المحاولة مجدداً.",
+                  ? "AI 分析暂不可用，已为您显示匹配结果。"
+                  : "التحليل الذكي غير متاح حالياً — نعرض لك النتائج المطابقة من المول.",
       );
     } finally {
       if (reqId === aiRequestIdRef.current) {
@@ -474,51 +566,44 @@ export function SmartMallSearchBar({
             aria-label={t("searchInputAria")}
             className={cn(
               "h-13 rounded-2xl border-2 border-[#C8A24A]/55 bg-[#FAF8F5]/95 ps-12 text-base font-medium text-[#0B132B] shadow-md placeholder:text-[#0B132B]/50 focus-visible:border-[#C8A24A] focus-visible:ring-[#C8A24A]/40 sm:h-14 sm:ps-13",
-              imagePreview ? "pe-36 sm:pe-42" : queryValue ? "pe-32 sm:pe-36" : "pe-24 sm:pe-28",
+              imagePreview && queryValue
+                ? "pe-44 sm:pe-48"
+                : imagePreview || queryValue
+                  ? "pe-36 sm:pe-40"
+                  : "pe-24 sm:pe-28",
             )}
           />
-          <div className="absolute end-2 flex items-center gap-1.5 sm:end-2.5">
+          <div className="absolute end-1.5 flex items-center gap-1 sm:end-2 sm:gap-1.5">
             {imagePreview && (
-              <div className="relative flex items-center">
-                <img
-                  src={imagePreview}
-                  alt={t("searchImagePreviewAlt")}
-                  className="size-9 rounded-xl border border-gold object-cover shadow-xs"
-                />
-                <button
-                  type="button"
-                  aria-label={t("searchRemoveImage")}
-                  onClick={() => {
-                    setImagePreview(null);
-                    setImageFileName("");
-                    clearAiState();
-                  }}
-                  className="absolute -end-1 -top-1 grid size-4 place-items-center rounded-full bg-ink text-ink-foreground shadow-xs"
-                >
-                  <X className="size-2.5" />
-                </button>
-              </div>
+              <img
+                src={imagePreview}
+                alt={t("searchImagePreviewAlt")}
+                className="size-8 shrink-0 rounded-full border border-[#C8A24A] object-cover shadow-xs"
+              />
             )}
-            {queryValue && (
+            {(queryValue || imagePreview) && (
               <button
                 type="button"
+                data-testid="search-bar-clear-btn"
                 aria-label={t("searchClear")}
                 onClick={() => {
                   onQueryChange("");
+                  setImagePreview(null);
+                  setImageFileName("");
                   clearAiState();
-                  if (!imagePreview) setDropdownOpen(false);
+                  setDropdownOpen(false);
                 }}
-                className="grid size-8 place-items-center rounded-full text-muted-foreground hover:bg-muted"
+                className="grid size-8 shrink-0 place-items-center rounded-full text-[#0B132B]/65 transition-colors hover:bg-[#0B132B]/10 hover:text-[#0B132B]"
               >
-                <X className="size-4" />
+                <X className="size-4" aria-hidden="true" />
               </button>
             )}
             <button
               type="button"
               data-testid="search-voice-btn"
-              aria-pressed={voice.recording}
+              aria-pressed={isAnyVoiceActive}
               aria-label={
-                voice.recording
+                isAnyVoiceActive
                   ? locale === "fr"
                     ? "Arrêter l'enregistrement vocal"
                     : locale === "en"
@@ -536,7 +621,7 @@ export function SmartMallSearchBar({
                         ? "Sesli arama"
                         : locale === "zh"
                           ? "语音搜索"
-                          : "البحث الصوتي بالذكاء الاصطناعي"
+                          : "البحث الصوتي"
               }
               title={
                 locale === "fr"
@@ -547,17 +632,17 @@ export function SmartMallSearchBar({
                       ? "Aramak için konuşun"
                       : locale === "zh"
                         ? "语音搜索"
-                        : "تحدث للبحث بالدارجة أو العربية أو الفرنسية"
+                        : "تحدث للبحث بالصوت"
               }
-              onClick={() => void voice.start()}
+              onClick={handleVoiceToggle}
               className={cn(
-                "grid size-10 place-items-center rounded-xl border shadow-sm transition-colors",
-                voice.recording
+                "grid size-10 shrink-0 place-items-center rounded-xl border shadow-sm transition-colors",
+                isAnyVoiceActive
                   ? "animate-pulse border-destructive bg-destructive text-white"
                   : "border-[#C8A24A]/50 bg-[#FFFFFF] text-[#0B132B] hover:border-[#C8A24A] hover:bg-[#C8A24A] hover:text-[#0B132B]",
               )}
             >
-              {voice.recording ? (
+              {isAnyVoiceActive ? (
                 <Square className="size-3.5 fill-current" />
               ) : (
                 <Mic className="size-4" />
@@ -568,7 +653,7 @@ export function SmartMallSearchBar({
               aria-label={t("searchCameraAria")}
               title={t("searchCameraTitle")}
               onClick={() => fileInputRef.current?.click()}
-              className="grid size-10 place-items-center rounded-xl border border-[#C8A24A]/60 bg-[#0B132B] text-[#F5D77F] shadow-sm transition-colors hover:bg-[#C8A24A] hover:text-[#0B132B]"
+              className="grid size-10 shrink-0 place-items-center rounded-xl border border-[#C8A24A]/60 bg-[#0B132B] text-[#F5D77F] shadow-sm transition-colors hover:bg-[#C8A24A] hover:text-[#0B132B]"
             >
               <Camera className="size-4" />
             </button>
@@ -589,11 +674,11 @@ export function SmartMallSearchBar({
         {showDropdown && (
           <div
             data-testid="search-results-dropdown"
-            className="absolute inset-x-0 top-full z-50 mt-1.5 max-h-80 overflow-y-auto rounded-2xl border border-gold/45 bg-card p-3 shadow-2xl backdrop-blur-md sm:mt-2 sm:max-h-[420px]"
+            className="absolute inset-x-0 top-full z-50 mt-1.5 max-h-[min(56svh,360px)] overflow-y-auto overscroll-contain rounded-2xl border border-[#C8A24A]/50 bg-[#FAF8F5] p-3 shadow-lg shadow-[#0B132B]/12 sm:mt-2 sm:max-h-[400px]"
             role="region"
             aria-label={t("searchResultsAria")}
           >
-            {voice.recording && (
+            {isAnyVoiceActive && (
               <div
                 data-testid="search-voice-recording-banner"
                 className="mb-2.5 flex items-center justify-between gap-2 rounded-xl border border-destructive/40 bg-destructive/10 px-3 py-2 text-[11px] font-bold text-destructive"
@@ -602,123 +687,66 @@ export function SmartMallSearchBar({
                   <span className="size-2 animate-ping rounded-full bg-destructive" />
                   <span>
                     {locale === "fr"
-                      ? `Écoute en cours... (${voice.seconds}s)`
+                      ? `Écoute en cours...${voice.recording ? ` (${voice.seconds}s)` : ""}`
                       : locale === "en"
-                        ? `Listening... (${voice.seconds}s)`
+                        ? `Listening...${voice.recording ? ` (${voice.seconds}s)` : ""}`
                         : locale === "tr"
-                          ? `Dinleniyor... (${voice.seconds} sn)`
+                          ? `Dinleniyor...${voice.recording ? ` (${voice.seconds} sn)` : ""}`
                           : locale === "zh"
-                            ? `正在聆听... (${voice.seconds}秒)`
-                            : `جارٍ الاستماع لصوتك... (${voice.seconds} ث)`}
+                            ? `正在聆听...${voice.recording ? ` (${voice.seconds}秒)` : ""}`
+                            : `جارٍ الاستماع لصوتك...${voice.recording ? ` (${voice.seconds} ث)` : ""}`}
                   </span>
                 </span>
                 <button
                   type="button"
-                  onClick={voice.stop}
+                  onClick={handleVoiceToggle}
                   className="rounded-full bg-destructive px-2.5 py-0.5 text-[10px] font-extrabold text-white"
                 >
                   {locale === "fr"
-                    ? "Rechercher"
+                    ? "Arrêter"
                     : locale === "en"
-                      ? "Search"
+                      ? "Stop"
                       : locale === "tr"
-                        ? "Ara"
+                        ? "Durdur"
                         : locale === "zh"
-                          ? "立即搜索"
-                          : "ابحث الآن"}
+                          ? "停止"
+                          : "إيقاف"}
                 </button>
               </div>
             )}
 
-            {voiceTranscript && !aiLoading && (
-              <div className="mb-2 flex items-center gap-1.5 rounded-xl border border-gold/30 bg-background px-3 py-1.5 text-[11px] text-foreground">
-                <Mic className="size-3.5 shrink-0 text-gold" />
+            {voiceTranscript && !aiLoading && !speechListening && (
+              <div className="mb-2 flex items-center gap-1.5 rounded-xl border border-[#C8A24A]/30 bg-white px-3 py-1.5 text-[11px] text-[#0B132B]">
+                <Mic className="size-3.5 shrink-0 text-[#C8A24A]" />
                 <span className="truncate font-semibold">«{voiceTranscript}»</span>
               </div>
             )}
 
-            {imagePreview && (
-              <div className="mb-2.5 flex items-center justify-between gap-2 rounded-xl border border-gold/40 bg-ink px-3 py-2 text-[11px] font-bold text-champagne">
-                <div className="flex min-w-0 items-center gap-2">
-                  <img
-                    src={imagePreview}
-                    alt={t("searchImagePreviewAlt")}
-                    className="size-7 shrink-0 rounded-md border border-gold/60 object-cover"
-                  />
-                  <span className="truncate">
-                    {t("searchImageMatchHeader")}
-                    {imageFileName ? ` — ${imageFileName}` : ""}
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setImagePreview(null);
-                    setImageFileName("");
-                    clearAiState();
-                    setDropdownOpen(false);
-                  }}
-                  className="shrink-0 text-gold hover:underline"
-                >
-                  {t("searchClose")}
-                </button>
-              </div>
-            )}
-
-            {/* Gemini Visual / Semantic Search Bar */}
-            {(queryValue.trim() || imagePreview) && (
-              <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-gold/35 bg-champagne/20 px-3 py-2">
-                <div className="flex min-w-0 flex-1 items-center gap-2 text-[11px] font-bold text-ink">
+            {/* Calm single-row AI search indicator */}
+            {(queryValue.trim() || imagePreview) && (aiLoading || aiResult) && (
+              <div className="mb-2 flex items-center justify-between gap-2 rounded-xl border border-[#C8A24A]/30 bg-white px-3 py-1.5">
+                <div className="flex min-w-0 flex-1 items-center gap-1.5 text-[11px] font-semibold text-[#0B132B]">
                   {aiLoading ? (
                     <>
-                      <LoaderCircle className="size-3.5 shrink-0 animate-spin text-gold" />
+                      <LoaderCircle className="size-3.5 shrink-0 animate-spin text-[#C8A24A]" />
                       <span className="truncate">
                         {locale === "fr"
-                          ? "Analyse intelligente par Gemini..."
+                          ? "Recherche intelligente en cours..."
                           : locale === "en"
-                            ? "Analyzing with Gemini AI..."
+                            ? "Running smart AI search..."
                             : locale === "tr"
-                              ? "Akıllı yapay zekâ analizi yapılıyor..."
+                              ? "Akıllı yapay zekâ araması yapılıyor..."
                               : locale === "zh"
-                                ? "正在通过 AI 智能分析..."
-                                : "جارٍ التحليل الذكي بالذكاء الاصطناعي..."}
+                                ? "正在进行 AI 智能搜索..."
+                                : "جارٍ البحث الذكي بالذكاء الاصطناعي..."}
                       </span>
                     </>
                   ) : aiResult ? (
-                    <div className="min-w-0 space-y-1">
-                      <p className="flex items-center gap-1.5 text-[11px] font-extrabold text-ink">
-                        <Sparkles className="size-3.5 shrink-0 text-gold" />
-                        <span className="truncate">{aiResult.summary}</span>
-                      </p>
-                      {aiResult.detectedAttributes.length > 0 && (
-                        <div className="flex flex-wrap gap-1">
-                          {aiResult.detectedAttributes.map((attr) => (
-                            <span
-                              key={attr}
-                              className="rounded-full border border-gold/40 bg-background px-2 py-0.5 text-[10px] font-bold text-ink"
-                            >
-                              {attr}
-                            </span>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  ) : (
-                    <span className="flex items-center gap-1.5 truncate text-ink/85">
-                      <Sparkles className="size-3.5 shrink-0 text-gold" />
-                      <span>
-                        {locale === "fr"
-                          ? "Recherche sémantique & visuelle Gemini"
-                          : locale === "en"
-                            ? "Smart visual & semantic search"
-                            : locale === "tr"
-                              ? "Akıllı görsel ve anlamsal arama"
-                              : locale === "zh"
-                                ? "智能视觉与语义搜索"
-                                : "جرّب البحث الدلالي والبصري بالذكاء الاصطناعي"}
-                      </span>
+                    <span className="flex min-w-0 items-center gap-1.5 truncate">
+                      <Sparkles className="size-3.5 shrink-0 text-[#C8A24A]" />
+                      <span className="truncate">{aiResult.summary}</span>
                     </span>
-                  )}
+                  ) : null}
                 </div>
                 {!aiLoading && (
                   <button
@@ -730,24 +758,64 @@ export function SmartMallSearchBar({
                         ...(imagePreview ? { imageDataUrl: imagePreview } : {}),
                       })
                     }
-                    className="inline-flex shrink-0 items-center gap-1 rounded-full border border-gold bg-ink px-3 py-1 text-[10px] font-extrabold text-champagne transition hover:bg-ink/90"
+                    className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[#C8A24A]/55 bg-[#0B132B] px-2.5 py-1 text-[10px] font-bold text-[#F5D77F] transition hover:bg-[#162447]"
                   >
-                    <Sparkles className="size-3 text-gold" />
+                    <Sparkles className="size-2.5 text-[#C8A24A]" />
                     <span>
                       {locale === "fr"
-                        ? "Recherche IA"
+                        ? "Actualiser"
                         : locale === "en"
-                          ? "AI Search"
+                          ? "Refresh"
                           : locale === "tr"
-                            ? "Yapay Zekâ Ara"
+                            ? "Yenile"
                             : locale === "zh"
-                              ? "AI 搜索"
-                              : aiResult
-                                ? "تحديث التحليل"
-                                : "بحث ذكي"}
+                              ? "刷新"
+                              : "تحديث"}
                     </span>
                   </button>
                 )}
+              </div>
+            )}
+
+            {(queryValue.trim() || imagePreview) && !aiLoading && !aiResult && (
+              <div className="mb-2 flex items-center justify-between gap-2 px-1 text-[11px] text-[#0B132B]/70">
+                <span className="flex min-w-0 items-center gap-1.5 truncate font-medium">
+                  <Sparkles className="size-3 shrink-0 text-[#C8A24A]" aria-hidden="true" />
+                  <span className="truncate">
+                    {locale === "fr"
+                      ? "Recherche intelligente IA"
+                      : locale === "en"
+                        ? "Smart AI search"
+                        : locale === "tr"
+                          ? "Akıllı yapay zekâ araması"
+                          : locale === "zh"
+                            ? "AI 智能搜索"
+                            : "البحث الذكي بالذكاء الاصطناعي"}
+                  </span>
+                </span>
+                <button
+                  type="button"
+                  data-testid="smart-search-ai-btn"
+                  onClick={() =>
+                    void runGeminiSearch({
+                      ...(queryValue.trim() ? { query: queryValue.trim() } : {}),
+                      ...(imagePreview ? { imageDataUrl: imagePreview } : {}),
+                    })
+                  }
+                  className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[#C8A24A]/55 bg-white px-2.5 py-1 text-[10px] font-bold text-[#0B132B] transition hover:border-[#C8A24A] hover:bg-[#F3E9D2]"
+                >
+                  <span>
+                    {locale === "fr"
+                      ? "Lancer"
+                      : locale === "en"
+                        ? "Search"
+                        : locale === "tr"
+                          ? "Ara"
+                          : locale === "zh"
+                            ? "搜索"
+                            : "بحث ذكي"}
+                  </span>
+                </button>
               </div>
             )}
 
@@ -781,9 +849,9 @@ export function SmartMallSearchBar({
             )}
 
             {!hasTyped ? (
-              <div className="space-y-2 px-1 py-1">
+              <div className="space-y-2 px-1 py-0.5">
                 <div className="flex items-center justify-between gap-2">
-                  <p className="text-[11px] font-extrabold text-gold">
+                  <p className="text-[11px] font-extrabold text-[#0B132B]">
                     {locale === "fr"
                       ? "Suggestions rapides"
                       : locale === "en"
@@ -803,9 +871,9 @@ export function SmartMallSearchBar({
                       setDropdownOpen(false);
                       setAiError(null);
                     }}
-                    className="grid size-6 shrink-0 place-items-center rounded-full border border-gold/30 bg-background/80 text-muted-foreground transition-colors hover:border-gold hover:bg-muted hover:text-foreground"
+                    className="grid size-11 shrink-0 place-items-center rounded-full border border-[#C8A24A]/35 bg-white text-[#0B132B]/70 transition-colors hover:border-[#C8A24A] hover:bg-[#F3E9D2] hover:text-[#0B132B]"
                   >
-                    <X className="size-3.5" aria-hidden="true" />
+                    <X className="size-4" aria-hidden="true" />
                   </button>
                 </div>
                 <div className="flex flex-wrap gap-1.5">
@@ -826,79 +894,8 @@ export function SmartMallSearchBar({
                 </div>
               </div>
             ) : totalMatches === 0 ? (
-              <div className="py-6 text-center">
-                <p className="text-xs font-bold text-foreground">
-                  {locale === "ar"
-                    ? "عذراً، لم يتم العثور على منتجات مطابقة، جرب كلمات أخرى"
-                    : locale === "fr"
-                      ? "Désolé, aucun produit correspondant trouvé, essayez d'autres mots"
-                      : locale === "tr"
-                        ? "Üzgünüz, eşleşen ürün bulunamadı, başka kelimeler deneyin"
-                        : locale === "zh"
-                          ? "抱歉，未找到匹配商品，请尝试其他关键词"
-                          : "Sorry, no matching products found, try other keywords"}
-                </p>
-                <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
-                  {!aiLoading && (
-                    <Button
-                      type="button"
-                      onClick={() =>
-                        void runGeminiSearch({
-                          ...(queryValue.trim() ? { query: queryValue.trim() } : {}),
-                          ...(imagePreview ? { imageDataUrl: imagePreview } : {}),
-                        })
-                      }
-                      className="rounded-full border border-gold bg-gold px-4 py-1.5 text-xs font-extrabold text-ink hover:bg-champagne"
-                    >
-                      <Sparkles className="size-3.5" />
-                      {locale === "ar"
-                        ? "بحث ذكي بـ Gemini"
-                        : locale === "fr"
-                          ? "Essayer la recherche IA"
-                          : locale === "tr"
-                            ? "Yapay Zekâ ile Ara"
-                            : locale === "zh"
-                              ? "尝试 AI 智能搜索"
-                              : "Try AI Search"}
-                    </Button>
-                  )}
-                  <Button
-                    type="button"
-                    onClick={() => {
-                      onQueryChange("");
-                      setImagePreview(null);
-                      setImageFileName("");
-                      clearAiState();
-                      setDropdownOpen(false);
-                    }}
-                    className="rounded-full border border-gold bg-ink px-4 py-1.5 text-xs font-bold text-champagne hover:bg-ink/90"
-                  >
-                    {locale === "ar"
-                      ? "عرض كل المنتجات"
-                      : locale === "fr"
-                        ? "Voir tous les produits"
-                        : locale === "tr"
-                          ? "Tüm ürünleri gör"
-                          : locale === "zh"
-                            ? "查看全部商品"
-                            : "View all products"}
-                  </Button>
-                </div>
-              </div>
-            ) : (
-              <>
-                <div className="mb-2 flex items-center justify-between gap-2 px-1">
-                  <p className="text-[11px] font-bold text-muted-foreground">
-                    {locale === "fr"
-                      ? `${dropdownResults.matchingShops.length} boutique(s) • ${dropdownResults.matchingProducts.length} article(s)`
-                      : locale === "en"
-                        ? `${dropdownResults.matchingShops.length} shop(s) • ${dropdownResults.matchingProducts.length} item(s)`
-                        : locale === "tr"
-                          ? `${dropdownResults.matchingShops.length} mağaza • ${dropdownResults.matchingProducts.length} ürün`
-                          : locale === "zh"
-                            ? `${dropdownResults.matchingShops.length} 家店铺 • ${dropdownResults.matchingProducts.length} 件商品`
-                            : `${dropdownResults.matchingShops.length} محل متوفر • ${dropdownResults.matchingProducts.length} قطعة مطابقة`}
-                  </p>
+              <div className="py-3">
+                <div className="mb-1 flex justify-end px-1">
                   <button
                     type="button"
                     data-testid="search-dropdown-close-btn"
@@ -908,28 +905,158 @@ export function SmartMallSearchBar({
                       setDropdownOpen(false);
                       setAiError(null);
                     }}
-                    className="grid size-6 shrink-0 place-items-center rounded-full border border-gold/30 bg-background/80 text-muted-foreground transition-colors hover:border-gold hover:bg-muted hover:text-foreground"
+                    className="grid size-11 shrink-0 place-items-center rounded-full border border-[#C8A24A]/35 bg-white text-[#0B132B]/75 transition-colors hover:border-[#C8A24A] hover:bg-[#F3E9D2] hover:text-[#0B132B]"
                   >
-                    <X className="size-3.5" aria-hidden="true" />
+                    <X className="size-4" aria-hidden="true" />
+                  </button>
+                </div>
+                <div className="pb-3 text-center">
+                  <p className="text-xs font-bold text-[#0B132B]">
+                    {locale === "ar"
+                      ? "عذراً، لم يتم العثور على منتجات مطابقة، جرب كلمات أخرى"
+                      : locale === "fr"
+                        ? "Désolé, aucun produit correspondant trouvé, essayez d'autres mots"
+                        : locale === "tr"
+                          ? "Üzgünüz, eşleşen ürün bulunamadı, başka kelimeler deneyin"
+                          : locale === "zh"
+                            ? "抱歉，未找到匹配商品，请尝试其他关键词"
+                            : "Sorry, no matching products found, try other keywords"}
+                  </p>
+                  <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
+                    {!aiLoading && (
+                      <Button
+                        type="button"
+                        onClick={() =>
+                          void runGeminiSearch({
+                            ...(queryValue.trim() ? { query: queryValue.trim() } : {}),
+                            ...(imagePreview ? { imageDataUrl: imagePreview } : {}),
+                          })
+                        }
+                        className="rounded-full border border-gold bg-gold px-4 py-1.5 text-xs font-extrabold text-ink hover:bg-champagne"
+                      >
+                        <Sparkles className="size-3.5" />
+                        {locale === "ar"
+                          ? "بحث ذكي بـ Gemini"
+                          : locale === "fr"
+                            ? "Essayer la recherche IA"
+                            : locale === "tr"
+                              ? "Yapay Zekâ ile Ara"
+                              : locale === "zh"
+                                ? "尝试 AI 智能搜索"
+                                : "Try AI Search"}
+                      </Button>
+                    )}
+                    <Button
+                      type="button"
+                      onClick={() => {
+                        onQueryChange("");
+                        setImagePreview(null);
+                        setImageFileName("");
+                        clearAiState();
+                        setDropdownOpen(false);
+                      }}
+                      className="rounded-full border border-gold bg-ink px-4 py-1.5 text-xs font-bold text-champagne hover:bg-ink/90"
+                    >
+                      {locale === "ar"
+                        ? "عرض كل المنتجات"
+                        : locale === "fr"
+                          ? "Voir tous les produits"
+                          : locale === "tr"
+                            ? "Tüm ürünleri gör"
+                            : locale === "zh"
+                              ? "查看全部商品"
+                              : "View all products"}
+                    </Button>
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <>
+                <div className="mb-2.5 flex items-center justify-between gap-2 border-b border-[#C8A24A]/25 pb-2 px-1">
+                  <div className="min-w-0 flex-1 space-y-1">
+                    {imagePreview && (
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="text-xs font-extrabold text-[#0B132B]">
+                          {locale === "fr"
+                            ? "Résultats pour votre image"
+                            : locale === "en"
+                              ? "Matching image results"
+                              : locale === "tr"
+                                ? "Görsel eşleşme sonuçları"
+                                : locale === "zh"
+                                  ? "图片匹配结果"
+                                  : "نتائج مطابقة للصورة"}
+                        </span>
+                        <span className="inline-flex items-center gap-1 rounded-full bg-[#C8A24A]/20 border border-[#C8A24A]/50 px-2 py-0.5 text-[9.5px] font-bold text-[#0B132B] whitespace-nowrap">
+                          <Crown className="size-2.5 text-[#B88F28]" aria-hidden="true" />
+                          {locale === "fr"
+                            ? "Priorité VIP"
+                            : locale === "en"
+                              ? "VIP priority"
+                              : locale === "tr"
+                                ? "VIP önceliği"
+                                : locale === "zh"
+                                  ? "VIP 优先"
+                                  : "أولوية لمحلات VIP"}
+                        </span>
+                      </div>
+                    )}
+                    <p
+                      data-testid="search-results-count-summary"
+                      className="text-[11px] font-semibold text-[#0B132B]/70 tabular-nums"
+                    >
+                      {formatShopsCount(dropdownResults.matchingShops.length, locale)} •{" "}
+                      {formatPiecesCount(dropdownResults.matchingProducts.length, locale)}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    data-testid="search-dropdown-close-btn"
+                    aria-label={t("searchClose")}
+                    title={t("searchClose")}
+                    onClick={() => {
+                      setDropdownOpen(false);
+                      setAiError(null);
+                    }}
+                    className="grid size-11 shrink-0 place-items-center rounded-full border border-[#C8A24A]/35 bg-white text-[#0B132B]/75 transition-colors hover:border-[#C8A24A] hover:bg-[#F3E9D2] hover:text-[#0B132B]"
+                  >
+                    <X className="size-4" aria-hidden="true" />
                   </button>
                 </div>
 
                 {dropdownResults.matchingShops.length > 0 && (
                   <div className="mb-3" data-testid="search-matching-shops-section">
-                    <p className="px-2 pb-1.5 text-[11px] font-extrabold text-gold">
+                    <p className="px-1.5 pb-1.5 text-[11px] font-extrabold text-[#B88F28]">
                       {locale === "fr"
-                        ? `Boutiques proposant cet article (${dropdownResults.matchingShops.length})`
+                        ? "Boutiques correspondantes"
                         : locale === "en"
-                          ? `Shops selling matching items (${dropdownResults.matchingShops.length})`
+                          ? "Matching shops"
                           : locale === "tr"
-                            ? `Bu ürünü satan mağazalar (${dropdownResults.matchingShops.length})`
+                            ? "Eşleşen mağazalar"
                             : locale === "zh"
-                              ? `销售匹配商品的店铺（${dropdownResults.matchingShops.length}）`
-                              : `المحلات التي تبيع هذه السلعة (${dropdownResults.matchingShops.length})`}
+                              ? "匹配店铺"
+                              : "المحلات المطابقة"}
                     </p>
-                    <div className="space-y-1">
+                    <div className="space-y-1.5">
                       {dropdownResults.matchingShops.map((shop) => {
+                        const rawShop = shops.find((s) => s.id === shop.id);
+                        const localizedShopInfo = localizeShop(shop, locale);
                         const matchCount = dropdownResults.shopMatchCounts.get(shop.id) ?? 0;
+                        const firstMatchedProduct = dropdownResults.matchingProducts.find((p) =>
+                          rawShop?.productCodes.includes(p.code),
+                        );
+                        const thumbnailSrc = firstMatchedProduct?.images[0] ?? shop.image;
+                        const matchedPrice = firstMatchedProduct
+                          ? formatMarketPrice(
+                              getProductCurrencyPrice(
+                                firstMatchedProduct,
+                                firstMatchedProduct.unit_price,
+                                marketCurrency,
+                              ),
+                              marketCurrency,
+                              locale,
+                            )
+                          : null;
                         return (
                           <button
                             key={shop.id}
@@ -940,54 +1067,75 @@ export function SmartMallSearchBar({
                               setImageFileName("");
                               setDropdownOpen(false);
                             }}
-                            className="flex w-full items-center justify-between gap-3 rounded-xl p-2 text-start transition-colors hover:bg-champagne/20"
+                            className="flex w-full items-center justify-between gap-2.5 rounded-xl border border-[#E5DEC9] bg-white p-2 text-start transition-colors hover:border-[#C8A24A]/60 hover:bg-[#FCF8EE]"
                           >
-                            <div className="flex min-w-0 items-center gap-2.5">
+                            <div className="flex min-w-0 flex-1 items-center gap-2">
                               <img
-                                src={shop.image}
-                                alt={shop.name}
-                                className="size-9 shrink-0 rounded-lg border object-cover"
+                                src={thumbnailSrc}
+                                alt={
+                                  firstMatchedProduct
+                                    ? localizeProductName(firstMatchedProduct, locale)
+                                    : localizedShopInfo.name
+                                }
+                                className="size-11 shrink-0 rounded-xl border border-[#E5DEC9] object-cover"
                               />
-                              <div className="min-w-0">
-                                <div className="flex flex-wrap items-center gap-1.5">
-                                  <p className="truncate text-xs font-bold text-foreground">
-                                    {localizeShop(shop, locale).name}
-                                  </p>
-                                  {shop.isVip && (
-                                    <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-gold px-1.5 py-0.5 text-[9px] font-extrabold text-ink">
-                                      <Crown className="size-2.5" /> {t("vipBadge")}
+                              <div className="min-w-0 flex-1 space-y-0.5">
+                                <p className="truncate text-xs font-bold text-[#0B132B]">
+                                  {localizedShopInfo.name}
+                                </p>
+                                {(shop.isVip ||
+                                  shop.isVerified ||
+                                  shop.isLifetimeLicense ||
+                                  shop.planId === "lifetime" ||
+                                  matchCount > 0) && (
+                                  <div className="flex flex-wrap items-center gap-1">
+                                    {shop.isVip && (
+                                      <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-[#C8A24A] px-1.5 py-0.5 text-[9px] font-extrabold text-[#0B132B]">
+                                        <Crown className="size-2.5" aria-hidden="true" />{" "}
+                                        {t("vipBadge")}
+                                      </span>
+                                    )}
+                                    {(shop.isVerified ||
+                                      shop.isLifetimeLicense ||
+                                      shop.planId === "lifetime") && (
+                                      <VerifiedMerchantBadge
+                                        compact
+                                        className="px-1.5 py-0 text-[8.5px]"
+                                      />
+                                    )}
+                                    {matchCount > 0 && (
+                                      <span className="text-[9.5px] font-semibold text-[#0B132B]/65 whitespace-nowrap tabular-nums">
+                                        {formatPiecesShort(matchCount, locale)}
+                                      </span>
+                                    )}
+                                  </div>
+                                )}
+                                <p className="flex min-w-0 items-center gap-1 text-[10px] text-[#0B132B]/75">
+                                  {firstMatchedProduct ? (
+                                    <>
+                                      <span className="truncate">
+                                        {localizeProductName(firstMatchedProduct, locale)}
+                                      </span>
+                                      {matchedPrice && (
+                                        <span className="shrink-0 font-bold text-[#0B132B] whitespace-nowrap tabular-nums">
+                                          • {matchedPrice}
+                                        </span>
+                                      )}
+                                    </>
+                                  ) : (
+                                    <span className="truncate">
+                                      {localizedShopInfo.specialty} • {localizedShopInfo.city}
                                     </span>
                                   )}
-                                  {(shop.isVerified ||
-                                    shop.isLifetimeLicense ||
-                                    shop.planId === "lifetime") && (
-                                    <VerifiedMerchantBadge
-                                      compact
-                                      className="px-1.5 py-0 text-[8.5px]"
-                                    />
-                                  )}
-                                  {matchCount > 0 && (
-                                    <span className="inline-flex shrink-0 items-center rounded-full border border-gold/45 bg-champagne/40 px-1.5 py-0.5 text-[9px] font-extrabold text-ink tabular-nums">
-                                      {locale === "fr"
-                                        ? `${matchCount} article${matchCount > 1 ? "s" : ""}`
-                                        : locale === "en"
-                                          ? `${matchCount} item${matchCount > 1 ? "s" : ""}`
-                                          : locale === "tr"
-                                            ? `${matchCount} ürün`
-                                            : locale === "zh"
-                                              ? `${matchCount} 件`
-                                              : `${matchCount} ${matchCount === 1 ? "قطعة" : matchCount === 2 ? "قطعتان" : matchCount <= 10 ? "قطع" : "قطعة"}`}
-                                    </span>
-                                  )}
-                                </div>
-                                <p className="truncate text-[10px] text-muted-foreground">
-                                  {localizeShop(shop, locale).specialty} •{" "}
-                                  {localizeShop(shop, locale).city}
                                 </p>
                               </div>
                             </div>
-                            <span className="inline-flex shrink-0 items-center gap-1 text-[10px] font-semibold text-ink">
-                              <Store className="size-3 text-gold" /> {t("enterShop")}
+                            <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[#C8A24A]/50 bg-[#0B132B] px-2.5 py-1 text-[10px] font-bold text-[#F5D77F] whitespace-nowrap">
+                              <Store
+                                className="hidden size-3 text-[#C8A24A] sm:inline"
+                                aria-hidden="true"
+                              />
+                              <span>{t("enterShop")}</span>
                             </span>
                           </button>
                         );
@@ -998,16 +1146,16 @@ export function SmartMallSearchBar({
 
                 {dropdownResults.matchingProducts.length > 0 && (
                   <div data-testid="search-matching-products-section">
-                    <p className="px-2 pb-1.5 text-[11px] font-extrabold text-gold">
+                    <p className="px-1.5 pb-1.5 text-[11px] font-extrabold text-[#B88F28]">
                       {locale === "fr"
-                        ? `Pièces & modèles disponibles (${dropdownResults.matchingProducts.length})`
+                        ? "Pièces & modèles disponibles"
                         : locale === "en"
-                          ? `Available pieces (${dropdownResults.matchingProducts.length})`
+                          ? "Available pieces"
                           : locale === "tr"
-                            ? `Mevcut ürünler ve modeller (${dropdownResults.matchingProducts.length})`
+                            ? "Mevcut ürünler ve modeller"
                             : locale === "zh"
-                              ? `现货款式（${dropdownResults.matchingProducts.length}）`
-                              : `القطع المتوفرة (${dropdownResults.matchingProducts.length})`}
+                              ? "现货款式"
+                              : "القطع المتوفرة"}
                     </p>
                     <div className="space-y-1">
                       {dropdownResults.matchingProducts.map((product) => {
@@ -1028,26 +1176,27 @@ export function SmartMallSearchBar({
                               setImageFileName("");
                               setDropdownOpen(false);
                             }}
-                            className="flex w-full items-center justify-between gap-3 rounded-xl p-2 text-start transition-colors hover:bg-champagne/20"
+                            className="flex w-full items-center justify-between gap-3 rounded-xl border border-transparent p-2 text-start transition-colors hover:border-[#E5DEC9] hover:bg-white"
                           >
                             <div className="flex min-w-0 items-center gap-2.5">
                               <img
                                 src={product.images[0]}
-                                alt={product.name}
-                                className="size-10 shrink-0 rounded-lg border object-cover"
+                                alt={localizeProductName(product, locale)}
+                                className="size-10 shrink-0 rounded-lg border border-[#E5DEC9] object-cover"
                               />
                               <div className="min-w-0">
                                 <div className="flex items-center gap-1.5">
-                                  <p className="truncate text-xs font-bold text-foreground">
+                                  <p className="truncate text-xs font-bold text-[#0B132B]">
                                     {localizeProductName(product, locale)}
                                   </p>
                                   {shop?.isVip && (
-                                    <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-gold/90 px-1.5 py-0.5 text-[9px] font-extrabold text-ink">
-                                      <Crown className="size-2.5" /> {t("vipBadge")}
+                                    <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-[#C8A24A] px-1.5 py-0.5 text-[9px] font-extrabold text-[#0B132B]">
+                                      <Crown className="size-2.5" aria-hidden="true" />{" "}
+                                      {t("vipBadge")}
                                     </span>
                                   )}
                                 </div>
-                                <p className="truncate text-[10px] text-muted-foreground">
+                                <p className="truncate text-[10px] text-[#0B132B]/65">
                                   {shop ? localizeShop(shop, locale).name : t("heroSlide1Label")} •{" "}
                                   <span dir="ltr" className="font-mono whitespace-nowrap shrink-0">
                                     {product.code}
@@ -1055,7 +1204,7 @@ export function SmartMallSearchBar({
                                 </p>
                               </div>
                             </div>
-                            <span className="shrink-0 text-xs font-extrabold text-ink tabular-nums">
+                            <span className="shrink-0 text-xs font-extrabold text-[#0B132B] tabular-nums whitespace-nowrap">
                               {formatMarketPrice(displayPrice, marketCurrency, locale)}
                             </span>
                           </button>

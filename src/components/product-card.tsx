@@ -1,5 +1,6 @@
-import { Heart, MessageCircle, ShoppingBag, Truck, Users } from "lucide-react";
+import { Heart, MessageCircle, ShoppingBag, Truck, Users, Volume2 } from "lucide-react";
 import type { Product } from "@/lib/catalog";
+import { speak } from "@/lib/voice";
 import { getProductPavilion, normalizeProductImages, type MallShop } from "@/lib/mall";
 import { formatMarketPrice } from "@/lib/pricing";
 import {
@@ -64,6 +65,28 @@ export function ProductCard({
     : stockQty <= 6
       ? `${t("remainingPiecesPrefix")} ${stockQty} ${t("pieceUnit")} • ${productWeightKg} ${t("kgUnit")}`
       : `${productWeightKg} ${t("kgUnit")} • ${marketCurrency}`;
+  const listenLabel =
+    locale === "fr"
+      ? "Écouter"
+      : locale === "en"
+        ? "Listen"
+        : locale === "tr"
+          ? "Dinle"
+          : locale === "zh"
+            ? "朗读"
+            : "استمع";
+  const productTitle = localizeProductName(product, locale);
+  const shopSpokenName = localizedShop ? localizedShop.name : pavilion.country;
+  const spokenSummary =
+    locale === "fr"
+      ? `${productTitle}. Prix ${desktopPriceLabel}. Boutique ${shopSpokenName}.`
+      : locale === "en"
+        ? `${productTitle}. Price ${desktopPriceLabel}. Shop ${shopSpokenName}.`
+        : locale === "tr"
+          ? `${productTitle}. Fiyat ${desktopPriceLabel}. Mağaza ${shopSpokenName}.`
+          : locale === "zh"
+            ? `${productTitle}，价格 ${desktopPriceLabel}，店铺 ${shopSpokenName}。`
+            : `${productTitle}. السعر ${desktopPriceLabel}. من محل ${shopSpokenName}.`;
 
   return (
     <article className="group min-w-0">
@@ -119,9 +142,25 @@ export function ProductCard({
             )}
           </span>
         </div>
-        <h3 className="mt-1.5 text-[13px] font-semibold leading-snug line-clamp-2 sm:text-sm">
-          {localizeProductName(product, locale)}
+        <h3 className="mt-1.5 w-full text-[13px] font-semibold leading-snug line-clamp-2 sm:text-sm">
+          {productTitle}
         </h3>
+        <div className="mt-1.5 flex items-center">
+          <button
+            type="button"
+            data-testid={`product-listen-btn-${product.code}`}
+            aria-label={`${listenLabel}: ${productTitle}`}
+            title={listenLabel}
+            onClick={(event) => {
+              event.stopPropagation();
+              speak(spokenSummary, locale);
+            }}
+            className="inline-flex h-7 shrink-0 items-center gap-1 rounded-full border border-[#C8A24A]/45 bg-[#FAF8F5] px-2.5 text-[10px] font-bold text-[#0B132B] transition hover:border-[#C8A24A] hover:bg-[#F3E9D2] active:scale-95"
+          >
+            <Volume2 className="size-3 shrink-0 text-[#C8A24A]" aria-hidden="true" />
+            <span>{listenLabel}</span>
+          </button>
+        </div>
         {dzDelivery && (
           <div className="mt-1.5 flex items-center gap-1.5 rounded-md border border-gold/55 bg-ink px-2 py-1 text-[10px] font-bold tracking-wide text-champagne shadow-sm sm:mt-2 sm:gap-2 sm:rounded-lg sm:px-3 sm:py-1.5 sm:text-xs">
             {dzDeliveryType === "shared" ? (

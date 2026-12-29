@@ -9,11 +9,13 @@ import {
   Store,
   Truck,
   UserCheck,
+  Volume2,
   X,
 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useLanguage } from "@/components/language-provider";
 import { PublicInfoLayout } from "@/components/public-info-layout";
+import { speak } from "@/lib/voice";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/help")({
@@ -23,10 +25,20 @@ export const Route = createFileRoute("/help")({
 type FaqCategory = "all" | "buying" | "delivery" | "payment" | "merchant" | "account";
 
 function HelpPage() {
-  const { t } = useLanguage();
+  const { locale, t } = useLanguage();
   const [openKey, setOpenKey] = useState<string | null>("q1");
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCategory, setSelectedCategory] = useState<FaqCategory>("all");
+  const listenAnswerLabel =
+    locale === "fr"
+      ? "Écouter la réponse"
+      : locale === "en"
+        ? "Listen to answer"
+        : locale === "tr"
+          ? "Cevabı dinle"
+          : locale === "zh"
+            ? "朗读答案"
+            : "استمع للجواب";
 
   const categories = [
     { id: "all" as const, label: t("helpFilterAll"), icon: Sparkles },
@@ -238,8 +250,20 @@ function HelpPage() {
                           </div>
                         </button>
                         {isOpen && (
-                          <div className="px-4 pb-4 pt-1 sm:px-5 sm:pb-5 sm:pt-1 text-xs sm:text-[13px] leading-relaxed text-muted-foreground/95 border-t border-border/30 bg-background/40">
-                            {item.a}
+                          <div className="px-4 pb-4 pt-2 sm:px-5 sm:pb-5 sm:pt-2 text-xs sm:text-[13px] leading-relaxed text-muted-foreground/95 border-t border-border/30 bg-background/40">
+                            <p>{item.a}</p>
+                            <button
+                              type="button"
+                              data-testid={`faq-listen-btn-${item.key}`}
+                              onClick={() => speak(`${item.q}. ${item.a}`, locale)}
+                              className="mt-3 inline-flex min-h-9 items-center gap-1.5 rounded-full border border-[#C8A24A]/50 bg-[#FAF8F5] px-3.5 py-1.5 text-[11px] font-bold text-[#0B132B] transition hover:border-[#C8A24A] hover:bg-[#F3E9D2] active:scale-95 cursor-pointer"
+                            >
+                              <Volume2
+                                className="size-3.5 shrink-0 text-[#C8A24A]"
+                                aria-hidden="true"
+                              />
+                              <span>{listenAnswerLabel}</span>
+                            </button>
                           </div>
                         )}
                       </div>

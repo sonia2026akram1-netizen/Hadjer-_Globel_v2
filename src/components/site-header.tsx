@@ -12,8 +12,11 @@ import {
   ShoppingBag,
   Store,
   UserRound,
+  Volume2,
+  VolumeX,
 } from "lucide-react";
 import { Suspense, lazy, useEffect, useState } from "react";
+import { isVoiceMuted, setVoiceMuted, subscribeVoiceMute } from "@/lib/voice";
 import type { Product } from "@/lib/catalog";
 import { localizePavilion } from "@/lib/translations";
 import { MALL_PAVILIONS, type MallShop, type PavilionId } from "@/lib/mall";
@@ -74,6 +77,12 @@ export function SiteHeader({
   const [currentPath, setCurrentPath] = useState("/");
   const [currentHash, setCurrentHash] = useState("");
   const [catalogTreeOpen, setCatalogTreeOpen] = useState(false);
+  const [muted, setMuted] = useState(false);
+
+  useEffect(() => {
+    setMuted(isVoiceMuted());
+    return subscribeVoiceMute(setMuted);
+  }, []);
 
   useEffect(() => {
     const syncLocation = () => {
@@ -202,7 +211,69 @@ export function SiteHeader({
             </a>
           </nav>
 
-          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+          <div className="flex shrink-0 items-center gap-1 sm:gap-2">
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              data-testid="header-voice-mute-toggle"
+              aria-pressed={muted}
+              aria-label={
+                muted
+                  ? locale === "fr"
+                    ? "Activer le son"
+                    : locale === "en"
+                      ? "Unmute voice"
+                      : locale === "tr"
+                        ? "Sesi aç"
+                        : locale === "zh"
+                          ? "开启语音"
+                          : "تشغيل الصوت"
+                  : locale === "fr"
+                    ? "Couper le son"
+                    : locale === "en"
+                      ? "Mute voice"
+                      : locale === "tr"
+                        ? "Sesi kapat"
+                        : locale === "zh"
+                          ? "静音"
+                          : "كتم الصوت"
+              }
+              title={
+                muted
+                  ? locale === "fr"
+                    ? "Activer le son"
+                    : locale === "en"
+                      ? "Unmute voice"
+                      : locale === "tr"
+                        ? "Sesi aç"
+                        : locale === "zh"
+                          ? "开启语音"
+                          : "تشغيل الصوت"
+                  : locale === "fr"
+                    ? "Couper le son"
+                    : locale === "en"
+                      ? "Mute voice"
+                      : locale === "tr"
+                        ? "Sesi kapat"
+                        : locale === "zh"
+                          ? "静音"
+                          : "كتم الصوت"
+              }
+              onClick={() => setVoiceMuted(!muted)}
+              className={cn(
+                "size-9 rounded-full border transition-colors sm:size-10",
+                muted
+                  ? "border-border/70 bg-muted/60 text-muted-foreground hover:border-[#C8A24A]/60 hover:text-[#0B132B]"
+                  : "border-[#C8A24A]/55 bg-[#FAF8F5] text-[#0B132B] hover:border-[#C8A24A] hover:bg-[#F3E9D2]",
+              )}
+            >
+              {muted ? (
+                <VolumeX className="size-[17px] sm:size-[18px]" aria-hidden="true" />
+              ) : (
+                <Volume2 className="size-[17px] text-[#C8A24A] sm:size-[18px]" aria-hidden="true" />
+              )}
+            </Button>
             <Button
               variant="ghost"
               size="icon"

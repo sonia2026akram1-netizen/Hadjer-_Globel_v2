@@ -8,7 +8,6 @@ import {
   Store,
   Truck,
   Users,
-  X,
 } from "lucide-react";
 import { Suspense, lazy, useState } from "react";
 import type { Product } from "@/lib/catalog";
@@ -117,10 +116,11 @@ export function PavilionShopsSection({
               <Button
                 variant="outline"
                 size="sm"
-                className="rounded-full"
+                className="min-h-11 rounded-full border-[#C8A24A]/55 bg-[#FAF8F5] px-4 text-[#0B132B] hover:border-[#C8A24A] hover:bg-[#F3E9D2]"
                 onClick={() => onSelectShop("")}
               >
-                {t("showAllPavilionShops")} <X className="size-3.5" />
+                <Store className="size-4 shrink-0 text-[#C8A24A]" aria-hidden="true" />
+                <span>{t("showAllPavilionShops")}</span>
               </Button>
             )}
             <Button
