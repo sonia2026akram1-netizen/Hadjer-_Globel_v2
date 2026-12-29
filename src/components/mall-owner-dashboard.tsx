@@ -329,18 +329,26 @@ export function MallOwnerDashboard({
   );
 
   return (
-    <div className="min-h-screen bg-muted/30" dir={dir}>
+    <div className="min-h-screen overflow-x-clip bg-muted/30" dir={dir}>
       <header className="sticky top-0 z-30 border-b bg-background/95 backdrop-blur">
-        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-2 px-4 sm:h-20 sm:px-8">
-          <Brand compact />
-          <div className="flex items-center gap-2">
+        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-2 px-3 sm:h-20 sm:px-8">
+          <div className="min-w-0 shrink">
+            <Brand compact />
+          </div>
+          <div className="flex shrink-0 items-center gap-1 sm:gap-2">
             <span className="hidden items-center gap-1.5 rounded-full border border-gold/45 bg-ink px-3 py-1 text-[11px] font-bold text-champagne sm:inline-flex">
               <ShieldCheck className="size-3.5 text-gold" />
               {t("mallOwnerHeaderBadge")}
             </span>
-            <Button asChild variant="ghost" size="sm" className="rounded-full">
-              <Link to="/">
-                <Store className="size-4" /> {t("mallStorefrontLink")}
+            <Button
+              asChild
+              variant="ghost"
+              size="sm"
+              className="size-9 rounded-full p-0 sm:h-9 sm:w-auto sm:px-3"
+            >
+              <Link to="/" aria-label={t("mallStorefrontLink")} title={t("mallStorefrontLink")}>
+                <Store className="size-4" />
+                <span className="hidden sm:inline">{t("mallStorefrontLink")}</span>
               </Link>
             </Button>
             <LanguageMenuButton />
@@ -348,8 +356,9 @@ export function MallOwnerDashboard({
               variant="ghost"
               size="icon"
               aria-label={t("logout")}
+              title={t("logout")}
               onClick={onLogout}
-              className="rounded-full"
+              className="size-9 shrink-0 rounded-full"
             >
               <LogOut className="size-4" />
             </Button>
@@ -357,7 +366,7 @@ export function MallOwnerDashboard({
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl px-4 py-6 sm:px-8 sm:py-8">
+      <main className="mx-auto max-w-6xl px-4 py-6 pb-8 sm:px-8 sm:py-8 sm:pb-16">
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
           <div>
             <p className="text-[11px] font-bold tracking-wider text-gold">{t("ownerEyebrow")}</p>
@@ -1471,7 +1480,7 @@ export function MallOwnerDashboard({
         </DialogContent>
       </Dialog>
 
-      <div className="mx-auto max-w-6xl px-4 pb-32 pt-6 sm:hidden">
+      <div className="mx-auto max-w-6xl px-4 pt-6 pb-[max(8rem,calc(6rem+env(safe-area-inset-bottom)))] sm:hidden">
         <Button
           onClick={onLogout}
           variant="outline"

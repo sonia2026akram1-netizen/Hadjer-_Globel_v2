@@ -375,7 +375,7 @@ export function AdminDashboard({
         </div>
       </header>
 
-      <main className="mx-auto max-w-7xl px-3.5 py-5 sm:px-8 sm:py-8">
+      <main className="mx-auto max-w-7xl px-3.5 pt-5 pb-[max(7rem,calc(5rem+env(safe-area-inset-bottom)))] sm:px-8 sm:py-8 sm:pb-12">
         {(canSeeFinance || canSeeOrders) && (
           <DailyCashRegisterCard
             token={session.token}

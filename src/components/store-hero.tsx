@@ -141,7 +141,7 @@ export function StoreHero({
             <a
               href="/merchant"
               data-testid="hero-merchant-login-btn"
-              className="inline-flex h-9 items-center justify-center gap-1.5 rounded-full border border-gold/55 bg-background px-4 text-xs font-extrabold text-ink shadow-xs transition-colors hover:border-gold hover:bg-champagne/25 whitespace-nowrap"
+              className="inline-flex h-9 items-center justify-center gap-1.5 rounded-full border border-[#C8A24A]/60 bg-[#FAF8F5] px-4 text-xs font-extrabold text-[#0B132B] shadow-xs transition-colors hover:border-[#C8A24A] hover:bg-[#F3E9D2] whitespace-nowrap"
             >
               <span>{t("merchantLoginBtn")}</span>
             </a>
@@ -167,7 +167,7 @@ export function StoreHero({
           onMouseEnter={() => setHovered(true)}
           onMouseLeave={() => setHovered(false)}
           onFocusCapture={() => setPlaying(false)}
-          className="overflow-hidden rounded-3xl bg-ink text-ink-foreground shadow-xl shadow-ink/15"
+          className="overflow-hidden rounded-3xl bg-[#0B132B] text-[#FAF8F5] shadow-xl shadow-[#0B132B]/15"
         >
           <CarouselContent className="ml-0">
             {slides.map(({ id, key, image, pavilion }, index) => {
@@ -198,21 +198,21 @@ export function StoreHero({
                         )}
                       />
                     )}
-                    <div className="hero-shade absolute inset-0 -z-10" />
+                    <div className="hero-shade absolute inset-x-0 bottom-0 -z-10 h-[78%] sm:inset-0 sm:h-full" />
                     <div className="max-w-2xl">
-                      <p className="mb-2 flex items-center gap-2 text-xs font-semibold text-gold sm:text-sm">
-                        <span className="h-px w-8 bg-gold" />
+                      <p className="mb-2 flex items-center gap-2 text-xs font-bold text-[#F5D77F] [text-shadow:0_1px_6px_rgba(11,19,43,0.92)] sm:text-sm">
+                        <span className="h-px w-8 bg-[#C8A24A]" />
                         {label}
                       </p>
                       <h1
                         className={cn(
-                          "section-heading-light-animated text-balance text-2xl font-extrabold leading-[1.35] sm:text-3xl sm:leading-[1.3] lg:text-4xl",
+                          "text-balance text-2xl font-extrabold leading-[1.35] text-[#F9E7A8] [text-shadow:0_2px_12px_rgba(11,19,43,0.95)] sm:text-3xl sm:leading-[1.3] lg:text-4xl",
                           active === index && "hero-title-enter",
                         )}
                       >
                         {title}
                       </h1>
-                      <p className="mt-2 max-w-xl text-sm leading-6 text-ink-foreground/90">
+                      <p className="mt-2 max-w-xl text-sm font-medium leading-6 text-[#FAF8F5] [text-shadow:0_1px_10px_rgba(11,19,43,0.95)]">
                         {subtitle}
                       </p>
                       <div className="mt-4 flex flex-wrap gap-2.5">
@@ -224,7 +224,7 @@ export function StoreHero({
                               .getElementById("mall-shops")
                               ?.scrollIntoView({ behavior: "smooth" });
                           }}
-                          className="h-10 rounded-full bg-gold px-5 text-sm font-bold text-ink hover:bg-champagne"
+                          className="h-10 rounded-full border border-[#F0D68A]/60 bg-[#C8A24A] px-5 text-sm font-extrabold text-[#0B132B] shadow-md transition hover:bg-[#D9B45C]"
                         >
                           {t("browseShops")} <DirectionArrow aria-hidden="true" />
                         </Button>
@@ -262,7 +262,7 @@ export function StoreHero({
               type="button"
               onClick={() => setPlaying((current) => !current)}
               disabled={reduced}
-              className="inline-flex h-9 items-center gap-1.5 rounded-full border border-ink-foreground/50 bg-ink/60 px-3.5 text-xs font-medium"
+              className="inline-flex h-9 items-center gap-1.5 rounded-full border border-[#FAF8F5]/55 bg-[#0B132B]/55 px-3.5 text-xs font-medium text-[#FAF8F5] backdrop-blur-sm transition hover:bg-[#0B132B]/75"
             >
               {playing ? <Pause className="size-3.5" /> : <Play className="size-3.5" />}
               {reduced ? t("motionPaused") : playing ? t("pause") : t("play")}
@@ -332,16 +332,16 @@ export function StoreHero({
                       style={{ animationDelay: `${index * -1.8}s` }}
                     />
                   ))}
-                  <div className="pointer-events-none absolute inset-0 z-[1] bg-gradient-to-t from-black/85 via-black/35 to-black/20" />
+                  <div className="pointer-events-none absolute inset-x-0 bottom-0 z-[1] h-[55%] bg-gradient-to-t from-[#0B132B]/42 via-[#0B132B]/10 to-transparent" />
 
                   <div className="relative z-10 flex w-full items-center justify-between gap-2 px-3.5 pt-3.5">
-                    <span className="inline-flex items-center gap-1 rounded-full border border-gold/60 bg-black/60 px-2.5 py-0.5 text-[11px] font-bold text-champagne backdrop-blur-sm tabular-nums shadow-sm">
+                    <span className="inline-flex items-center gap-1 rounded-full border border-[#C8A24A]/65 bg-[#0B132B]/65 px-2.5 py-0.5 text-[11px] font-bold text-[#FAF8F5] backdrop-blur-sm tabular-nums shadow-sm">
                       <span aria-hidden="true">{pavilion.flag}</span>
                       <span>
                         {count} {t("shopsCountUnit")}
                       </span>
                     </span>
-                    <span className="grid size-7 shrink-0 place-items-center rounded-full border border-gold/70 bg-black/60 text-gold backdrop-blur-sm transition-all duration-300 group-hover:-translate-y-0.5 group-hover:bg-gold group-hover:text-ink shadow-sm">
+                    <span className="grid size-7 shrink-0 place-items-center rounded-full border border-[#C8A24A]/75 bg-[#0B132B]/65 text-[#F5D77F] backdrop-blur-sm transition-all duration-300 group-hover:-translate-y-0.5 group-hover:bg-[#C8A24A] group-hover:text-[#0B132B] shadow-sm">
                       <DirectionArrow className="size-3.5" />
                     </span>
                   </div>

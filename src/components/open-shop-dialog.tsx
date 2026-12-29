@@ -85,9 +85,14 @@ export function OpenShopDialog({
   const ownerInputRef = useRef<HTMLInputElement>(null);
 
   const scrollToForm = () => {
+    const scroller = scrollContainerRef.current;
     const formEl = formSectionRef.current;
-    if (formEl) {
-      formEl.scrollIntoView({ behavior: "smooth", block: "start" });
+    if (scroller && formEl) {
+      const targetTop =
+        formEl.getBoundingClientRect().top -
+        scroller.getBoundingClientRect().top +
+        scroller.scrollTop;
+      scroller.scrollTo({ top: Math.max(0, targetTop - 12), behavior: "smooth" });
       window.setTimeout(() => {
         ownerInputRef.current?.focus({ preventScroll: true });
       }, 320);
@@ -252,7 +257,7 @@ export function OpenShopDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
-        className="flex max-h-[92svh] w-[95vw] max-w-md mx-auto flex-col gap-0 overflow-hidden rounded-3xl border border-[#D4AF37]/45 bg-[#FFFEFA] p-0 shadow-2xl sm:max-w-2xl sm:rounded-3xl sm:p-0 md:max-w-4xl"
+        className="flex max-h-[92svh] w-[95vw] max-w-md mx-auto flex-col gap-0 overflow-clip rounded-3xl border border-[#D4AF37]/45 bg-[#FFFEFA] p-0 shadow-2xl sm:max-w-2xl sm:rounded-3xl sm:p-0 md:max-w-4xl"
         dir={dir}
       >
         {createdShop && createdPavilion ? (
@@ -378,9 +383,9 @@ export function OpenShopDialog({
             </div>
           </div>
         ) : (
-          <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
+          <div className="relative flex min-h-0 flex-1 flex-col overflow-clip">
             {/* Fixed Modal Header */}
-            <DialogHeader className="relative flex-none items-start space-y-0 overflow-hidden border-b border-[#D4AF37]/25 bg-gradient-to-b from-[#FAF5E9] to-[#FFFEFA] px-4 pb-3.5 pt-4 pe-14 text-start sm:px-6 sm:pb-4 sm:pt-5 sm:pe-14">
+            <DialogHeader className="relative flex-none items-start space-y-0 overflow-clip border-b border-[#D4AF37]/25 bg-gradient-to-b from-[#FAF5E9] to-[#FFFEFA] px-4 pb-3.5 pt-4 pe-14 text-start sm:px-6 sm:pb-4 sm:pt-5 sm:pe-14">
               <div className="pointer-events-none absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-transparent via-[#D4AF37]/70 to-transparent" />
               <div className="inline-flex w-fit max-w-full items-center gap-1.5 rounded-full border border-[#D4AF37]/50 bg-[#0B132B] px-2.5 py-0.5 text-[10px] font-bold text-[#F5D77F] sm:text-[11px]">
                 <Store className="size-3 shrink-0" aria-hidden="true" />

@@ -125,7 +125,7 @@ export function PavilionShopsSection({
             )}
             <Button
               size="sm"
-              className="rounded-full bg-ink text-ink-foreground hover:bg-ink/90"
+              className="rounded-full border border-[#C8A24A]/60 bg-[#0B132B] text-[#FAF8F5] shadow-sm hover:bg-[#162447]"
               onClick={() => onOpenRentShop(defaultRentPavilion)}
             >
               <Plus className="size-4" />
@@ -177,31 +177,33 @@ export function PavilionShopsSection({
                     referrerPolicy="no-referrer"
                     className="size-full object-cover transition-transform duration-500 group-hover:scale-105"
                   />
-                  <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/85 via-black/45 to-transparent" />
+                  <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[50%] bg-gradient-to-t from-[#0B132B]/84 via-[#0B132B]/34 to-transparent" />
                   {shop.isDemo && (
-                    <span className="absolute start-3 top-3 inline-flex items-center gap-1 rounded-full border border-gold/50 bg-black/85 px-2.5 py-0.5 text-[10px] font-bold text-gold shadow-md">
+                    <span className="absolute start-3 top-3 inline-flex items-center gap-1 rounded-full border border-[#C8A24A]/60 bg-[#0B132B]/80 px-2.5 py-0.5 text-[10px] font-bold text-[#F5D77F] shadow-md backdrop-blur-xs">
                       <span>{t("demoBadge")}</span>
                     </span>
                   )}
                   {shop.isVip && (
-                    <span className="absolute end-3 top-3 inline-flex items-center gap-1 rounded-full border border-champagne/70 bg-gold px-2.5 py-0.5 text-[10px] font-extrabold text-ink shadow-md">
+                    <span className="absolute end-3 top-3 inline-flex items-center gap-1 rounded-full border border-[#F5E2AC]/80 bg-[#C8A24A] px-2.5 py-0.5 text-[10px] font-extrabold text-[#0B132B] shadow-md">
                       <Crown className="size-3" /> {t("vipShopBadge")}
                     </span>
                   )}
-                  <div className="absolute inset-x-4 bottom-3 flex items-end justify-between gap-2 text-white">
+                  <div className="absolute inset-x-4 bottom-3 flex items-end justify-between gap-2 text-[#FAF8F5]">
                     <div className="min-w-0">
-                      <p className="flex items-center gap-1.5 text-xs font-medium text-white/90">
+                      <p className="flex items-center gap-1.5 text-xs font-medium text-[#FAF8F5]/95 [text-shadow:0_1px_6px_rgba(11,19,43,0.9)]">
                         <span aria-hidden="true">{shopPavilion.flag}</span>
                         <span>{shopPavilion.label}</span>
                       </p>
                       <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
-                        <h3 className="text-lg font-bold leading-tight break-words">{shop.name}</h3>
+                        <h3 className="text-lg font-bold leading-tight break-words [text-shadow:0_1px_8px_rgba(11,19,43,0.95)]">
+                          {shop.name}
+                        </h3>
                         {(shop.isVerified ||
                           shop.isLifetimeLicense ||
                           shop.planId === "lifetime") && (
                           <VerifiedMerchantBadge
                             compact
-                            className="border-gold/90 bg-ink/90 text-champagne backdrop-blur-sm"
+                            className="border-[#C8A24A]/90 bg-[#0B132B]/88 text-[#FAF8F5] backdrop-blur-sm"
                           />
                         )}
                       </div>
@@ -274,7 +276,7 @@ export function PavilionShopsSection({
                         document.getElementById("catalog")?.scrollIntoView({ behavior: "smooth" });
                       }}
                       className={cn(
-                        "inline-flex w-full shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full border border-gold bg-ink px-4 py-1.5 text-sm font-bold whitespace-nowrap text-gold shadow-[0_6px_16px_-6px_rgba(0,0,0,0.65)] transition-all duration-200 hover:scale-105 hover:border-champagne hover:text-champagne active:scale-95",
+                        "inline-flex w-full shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full border border-gold bg-ink px-4 py-2 text-sm font-bold whitespace-nowrap text-gold shadow-[0_6px_16px_-6px_rgba(11,19,43,0.45)] transition-all duration-200 hover:scale-105 hover:border-champagne hover:bg-[#162447] hover:text-champagne active:scale-95",
                         isSelected && "border-champagne text-champagne ring-2 ring-gold/45",
                       )}
                     >

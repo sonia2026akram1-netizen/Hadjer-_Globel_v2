@@ -452,7 +452,7 @@ export function SmartMallSearchBar({
             onClick={handleExecuteSearch}
             aria-label={t("searchExecuteBtn") || "تنفيذ البحث"}
             title={t("searchExecuteTitle") || "ابحث"}
-            className="absolute start-3 z-10 grid size-9 place-items-center rounded-full text-gold transition hover:bg-gold/20 sm:start-3.5"
+            className="absolute start-3 z-10 grid size-9 place-items-center rounded-full text-[#C8A24A] transition hover:bg-[#C8A24A]/15 sm:start-3.5"
           >
             <Search className="size-5" />
           </button>
@@ -473,7 +473,7 @@ export function SmartMallSearchBar({
             placeholder={t("searchPlaceholder")}
             aria-label={t("searchInputAria")}
             className={cn(
-              "h-13 rounded-2xl border-2 border-gold/45 bg-card ps-12 text-base font-medium shadow-md focus-visible:ring-gold sm:h-14 sm:ps-13",
+              "h-13 rounded-2xl border-2 border-[#C8A24A]/55 bg-[#FAF8F5]/95 ps-12 text-base font-medium text-[#0B132B] shadow-md placeholder:text-[#0B132B]/50 focus-visible:border-[#C8A24A] focus-visible:ring-[#C8A24A]/40 sm:h-14 sm:ps-13",
               imagePreview ? "pe-36 sm:pe-42" : queryValue ? "pe-32 sm:pe-36" : "pe-24 sm:pe-28",
             )}
           />
@@ -554,7 +554,7 @@ export function SmartMallSearchBar({
                 "grid size-10 place-items-center rounded-xl border shadow-sm transition-colors",
                 voice.recording
                   ? "animate-pulse border-destructive bg-destructive text-white"
-                  : "border-gold/45 bg-champagne/30 text-ink hover:bg-gold hover:text-ink",
+                  : "border-[#C8A24A]/50 bg-[#FFFFFF] text-[#0B132B] hover:border-[#C8A24A] hover:bg-[#C8A24A] hover:text-[#0B132B]",
               )}
             >
               {voice.recording ? (
@@ -568,7 +568,7 @@ export function SmartMallSearchBar({
               aria-label={t("searchCameraAria")}
               title={t("searchCameraTitle")}
               onClick={() => fileInputRef.current?.click()}
-              className="grid size-10 place-items-center rounded-xl border border-gold/45 bg-ink text-gold shadow-sm transition-colors hover:bg-gold hover:text-ink"
+              className="grid size-10 place-items-center rounded-xl border border-[#C8A24A]/60 bg-[#0B132B] text-[#F5D77F] shadow-sm transition-colors hover:bg-[#C8A24A] hover:text-[#0B132B]"
             >
               <Camera className="size-4" />
             </button>
