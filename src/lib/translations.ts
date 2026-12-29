@@ -5685,11 +5685,14 @@ export function localizeReferralAlert(activeCount: number, locale: AppLocale): s
 }
 
 export function localizeCommissionSummary(
-  type: CommissionType,
-  value: number,
-  currency: string,
+  type: CommissionType | string | null | undefined,
+  value: number | null | undefined,
+  currency: string | null | undefined,
   locale: AppLocale,
 ): string {
+  const safeType: CommissionType = type === "fixed_per_order" ? "fixed_per_order" : "percentage";
+  const safeValue = typeof value === "number" && Number.isFinite(value) ? value : 5;
+  const safeCurrency = typeof currency === "string" && currency.trim() ? currency.trim() : "DZD";
   const numLocale =
     locale === "ar"
       ? "fr-DZ"
@@ -5702,19 +5705,19 @@ export function localizeCommissionSummary(
             : "en-US";
   const formatted = new Intl.NumberFormat(numLocale, {
     maximumFractionDigits: 2,
-  }).format(value);
-  if (type === "percentage") {
-    if (locale === "fr") return `${value}% des livraisons`;
-    if (locale === "en") return `${value}% on delivered`;
-    if (locale === "tr") return `Teslimatta %${value}`;
-    if (locale === "zh") return `按签收额 ${value}%`;
-    return `${value}% من المسلَّم`;
+  }).format(safeValue);
+  if (safeType === "percentage") {
+    if (locale === "fr") return `${safeValue}% des livraisons`;
+    if (locale === "en") return `${safeValue}% on delivered`;
+    if (locale === "tr") return `Teslimatta %${safeValue}`;
+    if (locale === "zh") return `按签收额 ${safeValue}%`;
+    return `${safeValue}% من المسلَّم`;
   }
-  if (locale === "fr") return `${formatted} ${currency} par commande livrée`;
-  if (locale === "en") return `${formatted} ${currency} per delivered order`;
-  if (locale === "tr") return `Teslim edilen sipariş başına ${formatted} ${currency}`;
-  if (locale === "zh") return `每笔签收订单 ${formatted} ${currency}`;
-  return `${formatted} ${currency} لكل طلبية مسلّمة`;
+  if (locale === "fr") return `${formatted} ${safeCurrency} par commande livrée`;
+  if (locale === "en") return `${formatted} ${safeCurrency} per delivered order`;
+  if (locale === "tr") return `Teslim edilen sipariş başına ${formatted} ${safeCurrency}`;
+  if (locale === "zh") return `每笔签收订单 ${formatted} ${safeCurrency}`;
+  return `${formatted} ${safeCurrency} لكل طلبية مسلّمة`;
 }
 
 const SALE_MODE_I18N: Record<AppLocale, Record<"retail" | "wholesale" | "both", string>> = {

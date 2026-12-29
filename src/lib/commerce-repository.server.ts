@@ -608,8 +608,8 @@ class HybridCommerceRepository implements CommerceRepository {
       id: row.id,
       name: row.name,
       phone: row.phone,
-      pavilion: row.pavilion,
-      city: row.city,
+      pavilion: row.pavilion ?? rawData?.pavilion ?? extra?.pavilion ?? "dz",
+      city: row.city ?? rawData?.city ?? extra?.city ?? "الجزائر",
       isActive: row.is_active,
       isVip: extra?.isVip ?? false,
       isVerified: extra?.isVerified,
@@ -635,9 +635,36 @@ class HybridCommerceRepository implements CommerceRepository {
           ? (extra.subscriptionPaidMonth ?? null)
           : currentMonth,
       monthlyPlanPriceDzd: extra?.monthlyPlanPriceDzd ?? DEFAULT_MONTHLY_PLAN_PRICE_DZD,
-      commissionType: row.commission_type,
-      commissionValue: Number(row.commission_value),
-      commissionCurrency: row.commission_currency,
+      commissionType:
+        row.commission_type === "fixed_per_order" || rawData?.commission_type === "fixed_per_order"
+          ? "fixed_per_order"
+          : "percentage",
+      commissionValue: (() => {
+        const rawCol =
+          row.commission_value !== null && row.commission_value !== undefined
+            ? Number(row.commission_value)
+            : Number.NaN;
+        if (Number.isFinite(rawCol) && rawCol >= 0) return rawCol;
+        if (
+          typeof rawData?.commission_value === "number" &&
+          Number.isFinite(rawData.commission_value) &&
+          rawData.commission_value >= 0
+        ) {
+          return rawData.commission_value;
+        }
+        if (
+          typeof rawData?.commission_rate === "number" &&
+          Number.isFinite(rawData.commission_rate) &&
+          rawData.commission_rate >= 0
+        ) {
+          return rawData.commission_rate;
+        }
+        return DEFAULT_MALL_COMMISSION_RATE;
+      })(),
+      commissionCurrency:
+        (typeof row.commission_currency === "string" && row.commission_currency.trim()) ||
+        (typeof rawData?.commission_currency === "string" && rawData.commission_currency.trim()) ||
+        "DZD",
       ...(typeof rawData?.delivered_sales_total === "number"
         ? { deliveredSalesTotal: rawData.delivered_sales_total }
         : typeof extra?.deliveredSalesTotal === "number"
@@ -671,6 +698,13 @@ class HybridCommerceRepository implements CommerceRepository {
       trial_ends_at: shop.trialEndsAt,
       max_products: shop.maxProducts,
       commission_rate: Number(shop.commissionValue) || DEFAULT_MALL_COMMISSION_RATE,
+      pavilion: shop.pavilion,
+      city: shop.city,
+      commission_type: shop.commissionType,
+      commission_value: Number.isFinite(shop.commissionValue)
+        ? shop.commissionValue
+        : DEFAULT_MALL_COMMISSION_RATE,
+      commission_currency: shop.commissionCurrency || "DZD",
       ...(shop.specialty ? { specialty: shop.specialty } : {}),
       ...(shop.ownerName ? { owner_name: shop.ownerName } : {}),
       ...(typeof shop.deliveredSalesTotal === "number"
@@ -1479,10 +1513,24 @@ class HybridCommerceRepository implements CommerceRepository {
   ): Promise<MallOwnerShopSummary> {
     const cleanValue = Number(input.commissionValue.toFixed(2));
     if (hasSupabaseAdminEnv()) {
+      const existingShop = await this.getShop(input.shopId);
+      if (!existingShop) throw new Error("المحل غير موجود");
+      const updatedShopForJsonb: ShopRecord = {
+        ...existingShop,
+        commissionType: input.commissionType,
+        commissionValue: cleanValue,
+        commissionCurrency: input.commissionCurrency,
+      };
       const updatedRow = await supabaseShopsDal.updateShop(input.shopId, {
         commission_type: input.commissionType,
         commission_value: cleanValue,
         commission_currency: input.commissionCurrency,
+        data: {
+          ...this.toShopDataJsonb(updatedShopForJsonb),
+          commission_type: input.commissionType,
+          commission_value: cleanValue,
+          commission_currency: input.commissionCurrency,
+        },
       });
       const shop = this.mapDbShopRow(updatedRow);
       const [allShops, allStaff] = await Promise.all([

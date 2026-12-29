@@ -24,6 +24,7 @@ import {
   ALGERIAN_DELIVERY_OPTIONS,
   getAlgerianDeliveryType,
   getProductPavilion,
+  getProductShop,
   normalizeProductImages,
 } from "./mall";
 import { resolveProductCurrencyPrice } from "./pricing";

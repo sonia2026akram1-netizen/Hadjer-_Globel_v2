@@ -98,8 +98,10 @@ if (typeof window !== "undefined") {
   const maxRetries = import.meta.env.DEV ? 3 : 2;
 
   const recoverFromChunkError = (event: Event) => {
-    event.preventDefault();
-    if (chunkReloadScheduled) return;
+    if (chunkReloadScheduled) {
+      event.preventDefault();
+      return;
+    }
     try {
       const now = Date.now();
       const raw = readRetryRaw("hm_chunk_reload");
@@ -122,6 +124,7 @@ if (typeof window !== "undefined") {
         if (!writeRetryRaw("hm_chunk_reload", JSON.stringify(state))) {
           return;
         }
+        event.preventDefault();
         chunkReloadScheduled = true;
         window.location.reload();
       }
@@ -158,6 +161,9 @@ if (typeof window !== "undefined") {
 }
 
 startTransition(() => {
+  if (typeof window !== "undefined") {
+    (window as Window & { __hm_booted?: boolean }).__hm_booted = true;
+  }
   hydrateRoot(
     document,
     <StrictMode>

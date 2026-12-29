@@ -47,6 +47,11 @@ export type ShopDataJsonb = {
   trial_ends_at: string | null;
   max_products: number | null;
   commission_rate: number;
+  pavilion?: MallPavilionKey;
+  city?: string;
+  commission_type?: CommissionType;
+  commission_value?: number;
+  commission_currency?: string;
   specialty?: string;
   owner_name?: string;
   delivered_sales_total?: number;
