@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { TRANSLATIONS, type AppLocale } from "@/lib/translations";
+import { localizedVoiceError } from "@/lib/voice";
 
 const PREFERRED_MIME_TYPES = [
   "audio/webm;codecs=opus",
@@ -109,7 +110,7 @@ export function useVoiceRecorder({
       !navigator.mediaDevices?.getUserMedia ||
       typeof MediaRecorder === "undefined"
     ) {
-      onError?.(copy.micUnsupported);
+      onError?.(localizedVoiceError(locale, "unsupported"));
       return;
     }
 
@@ -152,9 +153,16 @@ export function useVoiceRecorder({
       stopTimeoutRef.current = window.setTimeout(() => {
         stop();
       }, maxDurationMs);
-    } catch {
+    } catch (err) {
       cleanup();
-      onError?.(copy.micDenied);
+      const errName = err instanceof Error ? err.name : "";
+      if (errName === "NotFoundError" || errName === "DevicesNotFoundError") {
+        onError?.(localizedVoiceError(locale, "audio-capture"));
+      } else if (errName === "NotReadableError" || errName === "TrackStartError") {
+        onError?.(copy.micCaptureFailed);
+      } else {
+        onError?.(localizedVoiceError(locale, "not-allowed"));
+      }
     }
   }, [recording, stop, cleanup, maxDurationMs, onRecorded, onError, locale]);
 

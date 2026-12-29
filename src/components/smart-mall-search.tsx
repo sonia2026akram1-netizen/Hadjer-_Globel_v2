@@ -12,7 +12,7 @@ import { clothingSubcategoryOptions, getCategoryLabel, type Product } from "@/li
 import { compressImageFile } from "@/lib/image-compress";
 import { getProductShop, type MallShop } from "@/lib/mall";
 import { formatMarketPrice } from "@/lib/pricing";
-import { isSpeechRecognitionSupported, listen } from "@/lib/voice";
+import { isSpeechRecognitionSupported, listen, localizedVoiceError } from "@/lib/voice";
 import {
   normalizeVoiceQueryLocally,
   scoreHaystackWithVoiceQuery,
@@ -116,6 +116,7 @@ export function SmartMallSearchBar({
   const [aiErrorVersion, setAiErrorVersion] = useState(0);
   const [aiResult, setAiResult] = useState<SmartSearchResponse | null>(null);
   const [voiceTranscript, setVoiceTranscript] = useState("");
+  const [voiceError, setVoiceError] = useState<string | null>(null);
   const [voiceNormalized, setVoiceNormalized] = useState<VoiceNormalizedQuery | null>(null);
   const [voiceNormalizing, setVoiceNormalizing] = useState(false);
   const [speechListening, setSpeechListening] = useState(false);
@@ -326,14 +327,17 @@ export function SmartMallSearchBar({
   const voice = useVoiceRecorder({
     maxDurationMs: 18_000,
     locale,
-    onRecorded: (dataUrl) => void runVoiceSearch(dataUrl),
+    onRecorded: (dataUrl) => {
+      setVoiceError(null);
+      void runVoiceSearch(dataUrl);
+    },
     onError: (msg) => {
-      setDropdownOpen(true);
-      showAiError(msg);
+      setVoiceError(msg);
     },
   });
 
   const handleVoiceToggle = () => {
+    dismissKeyboard();
     if (speechListening) {
       speechStopRef.current?.();
       speechStopRef.current = null;
@@ -344,17 +348,21 @@ export function SmartMallSearchBar({
       voice.stop();
       return;
     }
+
+    // Starting a new listening attempt: clear previous voice error & keep suggestions closed
+    setVoiceError(null);
+    setAiError(null);
+    setDropdownOpen(false);
+
     if (isSpeechRecognitionSupported()) {
-      setDropdownOpen(true);
-      setAiError(null);
       setSpeechListening(true);
       const handle = listen(
         locale,
         (transcript, isFinal) => {
+          setVoiceError(null);
           onQueryChange(transcript);
           setVoiceTranscript(transcript);
           if (aiResult || aiError) clearAiState();
-          setDropdownOpen(true);
           if (isFinal) {
             setSpeechListening(false);
             speechStopRef.current = null;
@@ -366,7 +374,12 @@ export function SmartMallSearchBar({
         (msg) => {
           setSpeechListening(false);
           speechStopRef.current = null;
-          showAiError(msg);
+          // Persist error until user dismisses it, retries, or succeeds.
+          setVoiceError(msg);
+        },
+        () => {
+          setSpeechListening(false);
+          speechStopRef.current = null;
         },
       );
       if (handle.supported) {
@@ -374,8 +387,15 @@ export function SmartMallSearchBar({
         return;
       }
       setSpeechListening(false);
+      return;
     }
-    void voice.start();
+
+    if (voice.supported) {
+      void voice.start();
+      return;
+    }
+
+    setVoiceError(localizedVoiceError(locale, "unsupported"));
   };
 
   const isAnyVoiceActive = speechListening || voice.recording;
@@ -895,6 +915,80 @@ export function SmartMallSearchBar({
           />
         </div>
 
+        {/* Dedicated live listening status directly below search bar (separate from quick suggestions) */}
+        {isAnyVoiceActive && (
+          <div
+            data-testid="search-voice-recording-banner"
+            role="status"
+            aria-live="polite"
+            className="flex items-center justify-between gap-2 rounded-2xl border border-[#C8A24A]/60 bg-[#0B132B] px-3.5 py-2.5 text-xs font-bold text-[#FAF8F5] shadow-md"
+          >
+            <span className="flex min-w-0 items-center gap-2">
+              <span className="relative flex size-2.5 shrink-0">
+                <span className="absolute inline-flex size-full animate-ping rounded-full bg-rose-400 opacity-80" />
+                <span className="relative inline-flex size-2.5 rounded-full bg-rose-500" />
+              </span>
+              <span className="truncate">
+                {locale === "fr"
+                  ? `Écoute en cours... parlez maintenant${voice.recording ? ` (${voice.seconds}s)` : ""}`
+                  : locale === "en"
+                    ? `Listening... speak now${voice.recording ? ` (${voice.seconds}s)` : ""}`
+                    : locale === "tr"
+                      ? `Dinleniyor... şimdi konuşun${voice.recording ? ` (${voice.seconds} sn)` : ""}`
+                      : locale === "zh"
+                        ? `正在聆听... 请现在说话${voice.recording ? ` (${voice.seconds}秒)` : ""}`
+                        : `جاري الاستماع... تحدث الآن${voice.recording ? ` (${voice.seconds} ث)` : ""}`}
+              </span>
+            </span>
+            <button
+              type="button"
+              data-testid="search-voice-stop-btn"
+              onClick={handleVoiceToggle}
+              className="shrink-0 rounded-full border border-[#F5D77F]/70 bg-rose-600 px-3 py-1 text-[11px] font-extrabold text-white transition hover:bg-rose-700"
+            >
+              {locale === "fr"
+                ? "Arrêter"
+                : locale === "en"
+                  ? "Stop"
+                  : locale === "tr"
+                    ? "Durdur"
+                    : locale === "zh"
+                      ? "停止"
+                      : "إيقاف"}
+            </button>
+          </div>
+        )}
+
+        {/* Persistent voice error alert directly below search bar (never auto-hidden) */}
+        {voiceError && (
+          <div
+            data-testid="search-voice-error-banner"
+            role="alert"
+            className="flex items-start justify-between gap-2 rounded-2xl border border-destructive/40 bg-[#FEF2F2] px-3.5 py-2.5 text-xs font-semibold leading-relaxed text-[#991B1B] shadow-sm"
+          >
+            <span className="min-w-0 flex-1 whitespace-pre-line">{voiceError}</span>
+            <button
+              type="button"
+              data-testid="search-voice-error-close"
+              aria-label={
+                locale === "fr"
+                  ? "Fermer l'alerte vocale"
+                  : locale === "en"
+                    ? "Dismiss voice error"
+                    : locale === "tr"
+                      ? "Sesli arama uyarısını kapat"
+                      : locale === "zh"
+                        ? "关闭语音提示"
+                        : "إغلاق تنبيه الميكروفون"
+              }
+              onClick={() => setVoiceError(null)}
+              className="grid size-8 shrink-0 place-items-center rounded-full text-[#991B1B]/80 transition-colors hover:bg-destructive/15 hover:text-[#991B1B]"
+            >
+              <X className="size-4" aria-hidden="true" />
+            </button>
+          </div>
+        )}
+
         {/* Instant Dropdown Results or No Matches message */}
         {showDropdown && (
           <div
@@ -1013,43 +1107,6 @@ export function SmartMallSearchBar({
               onWheel={dismissKeyboard}
               className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pt-2.5 pb-4"
             >
-              {isAnyVoiceActive && (
-                <div
-                  data-testid="search-voice-recording-banner"
-                  className="mb-2.5 flex items-center justify-between gap-2 rounded-xl border border-destructive/40 bg-destructive/10 px-3 py-2 text-[11px] font-bold text-destructive"
-                >
-                  <span className="flex items-center gap-2">
-                    <span className="size-2 animate-ping rounded-full bg-destructive" />
-                    <span>
-                      {locale === "fr"
-                        ? `Écoute en cours...${voice.recording ? ` (${voice.seconds}s)` : ""}`
-                        : locale === "en"
-                          ? `Listening...${voice.recording ? ` (${voice.seconds}s)` : ""}`
-                          : locale === "tr"
-                            ? `Dinleniyor...${voice.recording ? ` (${voice.seconds} sn)` : ""}`
-                            : locale === "zh"
-                              ? `正在聆听...${voice.recording ? ` (${voice.seconds}秒)` : ""}`
-                              : `جارٍ الاستماع لصوتك...${voice.recording ? ` (${voice.seconds} ث)` : ""}`}
-                    </span>
-                  </span>
-                  <button
-                    type="button"
-                    onClick={handleVoiceToggle}
-                    className="rounded-full bg-destructive px-2.5 py-0.5 text-[10px] font-extrabold text-white"
-                  >
-                    {locale === "fr"
-                      ? "Arrêter"
-                      : locale === "en"
-                        ? "Stop"
-                        : locale === "tr"
-                          ? "Durdur"
-                          : locale === "zh"
-                            ? "停止"
-                            : "إيقاف"}
-                  </button>
-                </div>
-              )}
-
               {(voiceTranscript || voiceNormalized) && !aiLoading && !speechListening && (
                 <div
                   data-testid="search-voice-normalized-banner"

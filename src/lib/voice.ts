@@ -137,52 +137,119 @@ export function speak(text: string, lang: VoiceLocale): boolean {
   }
 }
 
-function localizedRecognitionError(lang: VoiceLocale, code?: string): string {
-  if (code === "not-allowed" || code === "service-not-allowed") {
-    return lang === "fr"
-      ? "Veuillez autoriser l'accès au microphone."
-      : lang === "en"
-        ? "Please allow microphone access."
-        : lang === "tr"
-          ? "Lütfen mikrofon erişimine izin verin."
-          : lang === "zh"
-            ? "请允许使用麦克风。"
-            : "يرجى السماح باستخدام الميكروفون.";
+export function isInsideIframe(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    return window.self !== window.top;
+  } catch {
+    return true;
   }
+}
+
+export function localizedVoiceError(lang: VoiceLocale, code?: string): string {
+  const inIframe = isInsideIframe();
+
+  if (code === "not-allowed" || code === "service-not-allowed") {
+    const base =
+      lang === "fr"
+        ? "Autorisation du microphone refusée. Autorisez le microphone dans les paramètres du site puis réessayez."
+        : lang === "en"
+          ? "Microphone permission was denied. Allow microphone access in site settings and try again."
+          : lang === "tr"
+            ? "Mikrofon izni reddedildi. Site ayarlarından mikrofon iznini açıp tekrar deneyin."
+            : lang === "zh"
+              ? "麦克风权限被拒绝。请在网站设置中允许使用麦克风后重试。"
+              : "تم رفض صلاحية الميكروفون. اسمح للمتصفح باستخدام الميكروفون من إعدادات الموقع ثم أعد المحاولة.";
+    if (!inIframe) return base;
+    const iframeHint =
+      lang === "fr"
+        ? "Si vous testez dans l'aperçu, ouvrez le lien publié (Vercel) car l'aperçu peut bloquer le microphone."
+        : lang === "en"
+          ? "If you are testing inside the preview frame, try the deployed Vercel link because the preview may block the microphone."
+          : lang === "tr"
+            ? "Önizleme içinde test ediyorsanız yayınlanan Vercel bağlantısını deneyin; önizleme mikrofonu engelleyebilir."
+            : lang === "zh"
+              ? "如在预览窗口中测试，请改用已发布的 Vercel 链接，预览窗口可能会拦截麦克风。"
+              : "إذا كنت تجرب داخل المعاينة، جرّب على الرابط المنشور Vercel لأن المعاينة قد تحجب الميكروفون.";
+    return `${base}\n${iframeHint}`;
+  }
+
   if (code === "no-speech") {
     return lang === "fr"
-      ? "Aucune voix détectée, réessayez."
+      ? "Aucune voix détectée. Appuyez sur le micro et parlez clairement."
       : lang === "en"
-        ? "No speech detected, please try again."
+        ? "No speech detected. Tap the microphone and speak clearly."
         : lang === "tr"
-          ? "Ses algılanmadı, lütfen tekrar deneyin."
+          ? "Ses algılanmadı. Mikrofona dokunup net bir şekilde konuşun."
           : lang === "zh"
-            ? "未检测到语音，请重试。"
-            : "لم يُلتقط أي صوت، حاول مجدداً.";
+            ? "未检测到声音，请点击麦克风并清晰说话。"
+            : "لم نسمع صوتاً، اضغط الميكروفون وتحدث بوضوح.";
   }
+
+  if (code === "audio-capture") {
+    return lang === "fr"
+      ? "Aucun microphone détecté sur cet appareil."
+      : lang === "en"
+        ? "No microphone was found on this device."
+        : lang === "tr"
+          ? "Bu cihazda mikrofon bulunamadı."
+          : lang === "zh"
+            ? "在此设备上未找到麦克风。"
+            : "لم يتم العثور على ميكروفون في الجهاز.";
+  }
+
+  if (code === "network") {
+    return lang === "fr"
+      ? "Impossible de joindre le service vocal. Vérifiez votre connexion puis réessayez."
+      : lang === "en"
+        ? "Could not reach the speech recognition service. Check your connection and try again."
+        : lang === "tr"
+          ? "Ses tanıma hizmetine bağlanılamadı. İnternet bağlantınızı kontrol edip tekrar deneyin."
+          : lang === "zh"
+            ? "无法连接语音识别服务，请检查网络后重试。"
+            : "تعذر الاتصال بخدمة التعرّف الصوتي. تحقق من اتصال الإنترنت ثم أعد المحاولة.";
+  }
+
+  if (code === "aborted") {
+    return lang === "fr"
+      ? "La recherche vocale a été interrompue avant la fin."
+      : lang === "en"
+        ? "Voice search was stopped before finishing."
+        : lang === "tr"
+          ? "Sesli arama tamamlanmadan durduruldu."
+          : lang === "zh"
+            ? "语音搜索在完成前被中断。"
+            : "تم إيقاف البحث الصوتي قبل اكتماله.";
+  }
+
   return lang === "fr"
-    ? "La reconnaissance vocale n'est pas disponible sur ce navigateur."
+    ? "Ce navigateur ne prend pas en charge la recherche vocale."
     : lang === "en"
-      ? "Voice recognition is unavailable in this browser."
+      ? "This browser does not support voice search."
       : lang === "tr"
-        ? "Bu tarayıcıda sesli tanıma kullanılamıyor."
+        ? "Bu tarayıcı sesli aramayı desteklemiyor."
         : lang === "zh"
-          ? "当前浏览器不支持语音识别。"
-          : "التعرّف على الصوت غير متاح حالياً في هذا المتصفح.";
+          ? "当前浏览器不支持语音搜索。"
+          : "هذا المتصفح لا يدعم البحث الصوتي. يمكنك استخدام الكتابة أو البحث بالصورة.";
 }
 
 export function listen(
   lang: VoiceLocale,
   onResult: (transcript: string, isFinal: boolean) => void,
   onError?: (message: string) => void,
+  onEnd?: (info: { hadError: boolean; hadResult: boolean }) => void,
 ): { stop: () => void; supported: boolean } {
   const Ctor = getSpeechRecognitionCtor();
   if (!Ctor) {
-    onError?.(localizedRecognitionError(lang));
+    onError?.(localizedVoiceError(lang, "unsupported"));
     return { stop: () => {}, supported: false };
   }
 
   let recognition: SpeechRecognitionLike;
+  let hadError = false;
+  let hadResult = false;
+  let stoppedByUser = false;
+
   try {
     recognition = new Ctor();
     recognition.lang = VOICE_LANG_MAP[lang][0] ?? "ar-DZ";
@@ -201,24 +268,35 @@ export function listen(
       }
       const trimmed = combined.trim();
       if (trimmed) {
+        hadResult = true;
         onResult(trimmed, isFinal);
       }
     };
 
     recognition.onerror = (event) => {
-      if (event.error === "aborted") return;
-      onError?.(localizedRecognitionError(lang, event.error));
+      if (event.error === "aborted" && stoppedByUser) return;
+      hadError = true;
+      onError?.(localizedVoiceError(lang, event.error));
+    };
+
+    recognition.onend = () => {
+      // Never clear any error here; only report completion so UI resets listening state cleanly.
+      onEnd?.({ hadError, hadResult });
     };
 
     recognition.start();
-  } catch {
-    onError?.(localizedRecognitionError(lang));
+  } catch (err) {
+    const errName = err instanceof Error ? err.name : "";
+    const code =
+      errName === "NotAllowedError" || errName === "SecurityError" ? "not-allowed" : "unsupported";
+    onError?.(localizedVoiceError(lang, code));
     return { stop: () => {}, supported: false };
   }
 
   return {
     supported: true,
     stop: () => {
+      stoppedByUser = true;
       try {
         recognition.stop();
       } catch {
