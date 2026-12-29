@@ -15,8 +15,15 @@ import {
   Volume2,
   VolumeX,
 } from "lucide-react";
-import { Suspense, lazy, useEffect, useState } from "react";
-import { isVoiceMuted, setVoiceMuted, subscribeVoiceMute } from "@/lib/voice";
+import { Suspense, lazy, useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
+import {
+  announceVoiceEnabled,
+  isVoiceMuted,
+  playVoiceConfirmTone,
+  setVoiceMuted,
+  subscribeVoiceMute,
+} from "@/lib/voice";
 import type { Product } from "@/lib/catalog";
 import { localizePavilion } from "@/lib/translations";
 import { MALL_PAVILIONS, type MallShop, type PavilionId } from "@/lib/mall";
@@ -78,10 +85,18 @@ export function SiteHeader({
   const [currentHash, setCurrentHash] = useState("");
   const [catalogTreeOpen, setCatalogTreeOpen] = useState(false);
   const [muted, setMuted] = useState(false);
+  const cancelAnnouncementRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     setMuted(isVoiceMuted());
     return subscribeVoiceMute(setMuted);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      cancelAnnouncementRef.current?.();
+      cancelAnnouncementRef.current = null;
+    };
   }, []);
 
   useEffect(() => {
@@ -260,7 +275,29 @@ export function SiteHeader({
                           ? "静音"
                           : "كتم الصوت"
               }
-              onClick={() => setVoiceMuted(!muted)}
+              onClick={() => {
+                const nextMuted = !muted;
+                cancelAnnouncementRef.current?.();
+                cancelAnnouncementRef.current = null;
+                setMuted(nextMuted);
+                setVoiceMuted(nextMuted);
+                playVoiceConfirmTone(nextMuted);
+                if (!nextMuted) {
+                  const fallbackMsg =
+                    locale === "fr"
+                      ? "Son activé (synthèse vocale non prise en charge sur cet appareil)"
+                      : locale === "en"
+                        ? "Sound enabled (speech output not supported on this device)"
+                        : locale === "tr"
+                          ? "Ses açıldı (bu cihazda sesli okuma desteklenmiyor)"
+                          : locale === "zh"
+                            ? "语音已开启（此设备不支持语音朗读）"
+                            : "تم تشغيل الصوت (النطق غير مدعوم في هذا الجهاز)";
+                  cancelAnnouncementRef.current = announceVoiceEnabled(locale, () => {
+                    toast.info(fallbackMsg, { duration: 3500 });
+                  });
+                }
+              }}
               className={cn(
                 "size-9 rounded-full border transition-colors sm:size-10",
                 muted

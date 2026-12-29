@@ -137,6 +137,161 @@ export function speak(text: string, lang: VoiceLocale): boolean {
   }
 }
 
+let sharedConfirmAudioCtx: AudioContext | null = null;
+
+/**
+ * Plays a very short confirmation tone synchronously inside a user tap/click handler
+ * using Web Audio API (no external sound files) so mobile devices give immediate feedback.
+ */
+export function playVoiceConfirmTone(muted: boolean): void {
+  if (typeof window === "undefined") return;
+  try {
+    const AudioCtx =
+      window.AudioContext ??
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return;
+    if (!sharedConfirmAudioCtx || sharedConfirmAudioCtx.state === "closed") {
+      sharedConfirmAudioCtx = new AudioCtx();
+    }
+    const ctx = sharedConfirmAudioCtx;
+    if (ctx.state === "suspended") {
+      void ctx.resume().catch(() => {});
+    }
+
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = "sine";
+
+    if (muted) {
+      osc.frequency.setValueAtTime(380, now);
+      osc.frequency.exponentialRampToValueAtTime(240, now + 0.085);
+      gain.gain.setValueAtTime(0.06, now);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.095);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.1);
+    } else {
+      osc.frequency.setValueAtTime(587.33, now);
+      osc.frequency.setValueAtTime(880, now + 0.055);
+      gain.gain.setValueAtTime(0.08, now);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.13);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.14);
+    }
+  } catch {
+    // Ignore Web Audio restrictions in unsupported browsers
+  }
+}
+
+export function announceVoiceEnabled(lang: VoiceLocale, onUnavailable?: () => void): () => void {
+  if (!isSpeechSynthesisSupported() || isVoiceMuted()) {
+    onUnavailable?.();
+    return () => {};
+  }
+
+  const phrase =
+    lang === "fr"
+      ? "Son activé"
+      : lang === "en"
+        ? "Sound enabled"
+        : lang === "tr"
+          ? "Ses açıldı"
+          : lang === "zh"
+            ? "语音已开启"
+            : "تم تشغيل الصوت";
+
+  let cancelled = false;
+  let handled = false;
+  let timer: number | null = null;
+
+  const cleanup = () => {
+    if (timer !== null) {
+      window.clearTimeout(timer);
+      timer = null;
+    }
+    try {
+      window.speechSynthesis.removeEventListener?.("voiceschanged", handleVoicesChanged);
+    } catch {
+      // ignore
+    }
+  };
+
+  const triggerUnavailable = () => {
+    if (cancelled || handled || isVoiceMuted()) return;
+    handled = true;
+    cleanup();
+    onUnavailable?.();
+  };
+
+  const speakNow = (voices: SpeechSynthesisVoice[]) => {
+    if (cancelled || handled || isVoiceMuted()) return;
+    handled = true;
+    cleanup();
+    try {
+      window.speechSynthesis.cancel();
+      const utterance = new window.SpeechSynthesisUtterance(phrase);
+      const preferredTags = VOICE_LANG_MAP[lang];
+      utterance.lang = preferredTags[0] ?? "ar-DZ";
+      utterance.rate = 0.96;
+      utterance.pitch = 1;
+
+      const best = pickBestVoice(voices, lang) ?? pickBestVoice(voices, "ar");
+      if (best) {
+        utterance.voice = best;
+        utterance.lang = best.lang;
+      }
+
+      utterance.onerror = (event) => {
+        const errCode = (event as { error?: string }).error;
+        if (errCode === "canceled" || errCode === "interrupted" || cancelled || isVoiceMuted()) {
+          return;
+        }
+        onUnavailable?.();
+      };
+
+      window.speechSynthesis.speak(utterance);
+    } catch {
+      onUnavailable?.();
+    }
+  };
+
+  const handleVoicesChanged = () => {
+    if (cancelled || handled) return;
+    const updatedVoices = window.speechSynthesis.getVoices();
+    if (updatedVoices.length > 0) {
+      speakNow(updatedVoices);
+    }
+  };
+
+  const initialVoices = window.speechSynthesis.getVoices();
+  if (initialVoices.length > 0) {
+    speakNow(initialVoices);
+  } else {
+    try {
+      window.speechSynthesis.addEventListener?.("voiceschanged", handleVoicesChanged);
+    } catch {
+      // ignore
+    }
+    timer = window.setTimeout(() => {
+      const delayedVoices = window.speechSynthesis.getVoices();
+      if (delayedVoices.length > 0) {
+        speakNow(delayedVoices);
+      } else {
+        triggerUnavailable();
+      }
+    }, 650);
+  }
+
+  return () => {
+    cancelled = true;
+    cleanup();
+  };
+}
+
 export function isInsideIframe(): boolean {
   if (typeof window === "undefined") return false;
   try {

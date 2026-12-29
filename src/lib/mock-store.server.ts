@@ -613,25 +613,40 @@ function isValidHttpUrl(value: string | undefined): boolean {
   }
 }
 
+function getServerProcessEnv(): NodeJS.ProcessEnv | undefined {
+  return typeof process !== "undefined" ? process.env : undefined;
+}
+
 export function hasSupabasePublicEnv(): boolean {
-  return Boolean(
-    isValidHttpUrl(process.env["SUPABASE_URL"]) && process.env["SUPABASE_PUBLISHABLE_KEY"]?.trim(),
-  );
+  const env = getServerProcessEnv();
+  const url = env?.["SUPABASE_URL"];
+  const key =
+    (env?.["SUPABASE_PUBLISHABLE_KEY"] ?? "").trim() ||
+    (env?.["SUPABASE_SERVICE_ROLE_KEY"] ?? "").trim();
+  return Boolean(isValidHttpUrl(url) && key);
 }
 
 export function hasSupabaseAdminEnv(): boolean {
-  return Boolean(
-    isValidHttpUrl(process.env["SUPABASE_URL"]) && process.env["SUPABASE_SERVICE_ROLE_KEY"]?.trim(),
-  );
+  const env = getServerProcessEnv();
+  const url = env?.["SUPABASE_URL"];
+  const key = (env?.["SUPABASE_SERVICE_ROLE_KEY"] ?? "").trim();
+  return Boolean(isValidHttpUrl(url) && key);
 }
 
 let supabaseEnvLogged = false;
 export function logSupabaseEnvStatusOnce(): void {
   if (supabaseEnvLogged || typeof window !== "undefined") return;
+  const env = getServerProcessEnv();
+  const urlOk = isValidHttpUrl(env?.["SUPABASE_URL"]);
+  const keyOk = Boolean(
+    (env?.["SUPABASE_SERVICE_ROLE_KEY"] ?? "").trim() ||
+    (env?.["SUPABASE_PUBLISHABLE_KEY"] ?? "").trim(),
+  );
   supabaseEnvLogged = true;
-  console.info(hasSupabaseAdminEnv() ? "Supabase env: detected" : "Supabase env: missing");
+  console.info(
+    `Supabase env: url=${urlOk ? "detected" : "missing"}, key=${keyOk ? "detected" : "missing"}`,
+  );
 }
-logSupabaseEnvStatusOnce();
 
 export function sortProducts(list: Product[]): Product[] {
   return [...list].sort((a, b) => a.sort_order - b.sort_order || a.code.localeCompare(b.code));

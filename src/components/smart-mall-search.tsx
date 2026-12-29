@@ -105,6 +105,7 @@ export function SmartMallSearchBar({
   const [aiResult, setAiResult] = useState<SmartSearchResponse | null>(null);
   const [voiceTranscript, setVoiceTranscript] = useState("");
   const [voiceError, setVoiceError] = useState<string | null>(null);
+  const [voiceErrorVersion, setVoiceErrorVersion] = useState(0);
   const [voiceNormalized, setVoiceNormalized] = useState<VoiceNormalizedQuery | null>(null);
   const [voiceNormalizing, setVoiceNormalizing] = useState(false);
   const [speechListening, setSpeechListening] = useState(false);
@@ -184,6 +185,11 @@ export function SmartMallSearchBar({
     setAiErrorVersion((v) => v + 1);
   };
 
+  const showVoiceError = (msg: string) => {
+    setVoiceError(msg);
+    setVoiceErrorVersion((v) => v + 1);
+  };
+
   useEffect(() => {
     const handleOutside = (event: Event) => {
       const target = event.target as Node | null;
@@ -230,6 +236,14 @@ export function SmartMallSearchBar({
     }, 4000);
     return () => window.clearTimeout(timer);
   }, [aiError, aiErrorVersion]);
+
+  useEffect(() => {
+    if (!voiceError) return;
+    const timer = window.setTimeout(() => {
+      setVoiceError(null);
+    }, 5000);
+    return () => window.clearTimeout(timer);
+  }, [voiceError, voiceErrorVersion]);
 
   const clearAiState = () => {
     aiRequestIdRef.current += 1;
@@ -326,7 +340,7 @@ export function SmartMallSearchBar({
       void runVoiceSearch(dataUrl);
     },
     onError: (msg) => {
-      setVoiceError(msg);
+      showVoiceError(msg);
     },
   });
 
@@ -368,8 +382,8 @@ export function SmartMallSearchBar({
         (msg) => {
           setSpeechListening(false);
           speechStopRef.current = null;
-          // Persist error until user dismisses it, retries, or succeeds.
-          setVoiceError(msg);
+          // Auto-dismisses after 5s, on dismiss click, new attempt, or listening success.
+          showVoiceError(msg);
         },
         () => {
           setSpeechListening(false);
@@ -389,7 +403,7 @@ export function SmartMallSearchBar({
       return;
     }
 
-    setVoiceError(localizedVoiceError(locale, "unsupported"));
+    showVoiceError(localizedVoiceError(locale, "unsupported"));
   };
 
   const isAnyVoiceActive = speechListening || voice.recording;
@@ -906,12 +920,12 @@ export function SmartMallSearchBar({
           </div>
         )}
 
-        {/* Persistent voice error alert directly below search bar (never auto-hidden) */}
-        {voiceError && (
+        {/* Compact floating voice error toast directly below search bar (no layout shift, auto-hides in 5s) */}
+        {voiceError && !showDropdown && (
           <div
             data-testid="search-voice-error-banner"
             role="alert"
-            className="flex items-start justify-between gap-2 rounded-2xl border border-destructive/40 bg-[#FEF2F2] px-3.5 py-2.5 text-xs font-semibold leading-relaxed text-[#991B1B] shadow-sm"
+            className="pointer-events-auto absolute inset-x-0 top-full z-50 mx-auto mt-1.5 flex max-w-3xl items-center justify-between gap-2 rounded-xl border border-destructive/35 bg-[#FEF2F2]/95 px-3 py-1.5 text-[11px] font-semibold leading-snug text-[#991B1B] shadow-md backdrop-blur-xs"
           >
             <span className="min-w-0 flex-1 whitespace-pre-line">{voiceError}</span>
             <button
@@ -929,9 +943,9 @@ export function SmartMallSearchBar({
                         : "إغلاق تنبيه الميكروفون"
               }
               onClick={() => setVoiceError(null)}
-              className="grid size-8 shrink-0 place-items-center rounded-full text-[#991B1B]/80 transition-colors hover:bg-destructive/15 hover:text-[#991B1B]"
+              className="grid size-6 shrink-0 place-items-center rounded-full text-[#991B1B]/75 transition-colors hover:bg-destructive/15 hover:text-[#991B1B]"
             >
-              <X className="size-4" aria-hidden="true" />
+              <X className="size-3.5" aria-hidden="true" />
             </button>
           </div>
         )}

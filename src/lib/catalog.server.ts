@@ -12,7 +12,13 @@ import {
 } from "./catalog";
 import type { z } from "zod";
 import type { orderInputSchema } from "./catalog";
-import { hasSupabasePublicEnv, mockOrders, mockProducts, sortProducts } from "./mock-store.server";
+import {
+  hasSupabasePublicEnv,
+  logSupabaseEnvStatusOnce,
+  mockOrders,
+  mockProducts,
+  sortProducts,
+} from "./mock-store.server";
 import {
   ALGERIAN_DELIVERY_OPTIONS,
   getAlgerianDeliveryType,
@@ -57,8 +63,11 @@ import { attachProductDescriptions } from "./product-descriptions.server";
 import { buildSheetsPayloadFromReceipt, postOrderToGoogleSheets } from "./sheets.server";
 
 function getPublicClient() {
-  const url = process.env["SUPABASE_URL"];
-  const key = process.env["SUPABASE_PUBLISHABLE_KEY"];
+  const env = typeof process !== "undefined" ? process.env : undefined;
+  const url = (env?.["SUPABASE_URL"] ?? "").trim();
+  const key =
+    (env?.["SUPABASE_PUBLISHABLE_KEY"] ?? "").trim() ||
+    (env?.["SUPABASE_SERVICE_ROLE_KEY"] ?? "").trim();
   if (!url || !key) throw new Error("إعدادات المتجر غير مكتملة");
 
   return createClient<Database>(url, key, {
@@ -77,6 +86,7 @@ function getPublicClient() {
 }
 
 export async function fetchPublicProducts(): Promise<Product[]> {
+  logSupabaseEnvStatusOnce();
   if (!hasSupabasePublicEnv()) {
     console.warn("[AI Studio] Supabase not configured — serving in-memory catalog");
     return sortProducts(mockProducts.filter((product) => product.is_active)).map(
@@ -104,6 +114,7 @@ export async function fetchPublicProducts(): Promise<Product[]> {
 }
 
 export async function placeOrder(input: z.infer<typeof orderInputSchema>): Promise<OrderReceipt> {
+  logSupabaseEnvStatusOnce();
   const ids = input.items.map((item) => item.product_id);
   let products: Product[];
 
