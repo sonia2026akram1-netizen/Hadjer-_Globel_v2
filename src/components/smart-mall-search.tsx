@@ -8,24 +8,24 @@ import {
   voiceSearchWithGemini,
   type SmartSearchResponse,
 } from "@/lib/ai-search.functions";
-import { clothingSubcategoryOptions, getCategoryLabel, type Product } from "@/lib/catalog-core";
+import type { Product } from "@/lib/catalog-core";
 import { compressImageFile } from "@/lib/image-compress";
 import { getProductShop, type MallShop } from "@/lib/mall";
 import { formatMarketPrice } from "@/lib/pricing";
+import {
+  buildProductSearchHaystacks,
+  buildShopSearchHaystacks,
+  dispatchSearchActivity,
+  dispatchSearchSubmitted,
+  scoreSearchMatch,
+} from "@/lib/smart-search-match";
 import { isSpeechRecognitionSupported, listen, localizedVoiceError } from "@/lib/voice";
 import {
   normalizeVoiceQueryLocally,
   scoreHaystackWithVoiceQuery,
   type VoiceNormalizedQuery,
 } from "@/lib/voice-query-normalizer";
-import {
-  localizeCategory,
-  localizeColor,
-  localizeFabric,
-  localizeProductName,
-  localizeShop,
-  type AppLocale,
-} from "@/lib/translations";
+import { localizeProductName, localizeShop, type AppLocale } from "@/lib/translations";
 
 function formatShopsCount(count: number, locale: AppLocale): string {
   if (locale === "fr") return `${count} boutique${count > 1 ? "s" : ""}`;
@@ -61,18 +61,6 @@ function formatPiecesShort(count: number, locale: AppLocale): string {
   return `${count} قطعة`;
 }
 
-function normalizeSearchText(value: string, locale: AppLocale): string {
-  return value
-    .trim()
-    .toLocaleLowerCase(locale)
-    .replace(/[أإآ]/g, "ا")
-    .replace(/ى/g, "ي")
-    .replace(/[ةه](?=$|\s)/g, "ا");
-}
-
-function getSubcategoryLabelAr(subcategory: string): string {
-  return clothingSubcategoryOptions.find((opt) => opt.value === subcategory)?.label ?? subcategory;
-}
 import { cn } from "@/lib/utils";
 import { useLanguage } from "./language-provider";
 import { useMarket } from "./market-provider";
@@ -120,6 +108,7 @@ export function SmartMallSearchBar({
   const [voiceNormalized, setVoiceNormalized] = useState<VoiceNormalizedQuery | null>(null);
   const [voiceNormalizing, setVoiceNormalizing] = useState(false);
   const [speechListening, setSpeechListening] = useState(false);
+  const [searchSubmitting, setSearchSubmitting] = useState(false);
 
   const containerRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -127,6 +116,7 @@ export function SmartMallSearchBar({
   const aiRequestIdRef = useRef(0);
   const voiceNormIdRef = useRef(0);
   const debounceTimerRef = useRef<number | null>(null);
+  const submitTimerRef = useRef<number | null>(null);
   const speechStopRef = useRef<(() => void) | null>(null);
 
   const dismissKeyboard = () => {
@@ -177,6 +167,10 @@ export function SmartMallSearchBar({
       if (debounceTimerRef.current !== null) {
         window.clearTimeout(debounceTimerRef.current);
         debounceTimerRef.current = null;
+      }
+      if (submitTimerRef.current !== null) {
+        window.clearTimeout(submitTimerRef.current);
+        submitTimerRef.current = null;
       }
     };
   }, []);
@@ -400,6 +394,11 @@ export function SmartMallSearchBar({
 
   const isAnyVoiceActive = speechListening || voice.recording;
 
+  useEffect(() => {
+    const active = dropdownOpen || isAnyVoiceActive || Boolean(queryValue.trim());
+    dispatchSearchActivity(active);
+  }, [dropdownOpen, isAnyVoiceActive, queryValue]);
+
   const runGeminiSearch = async (params: { query?: string; imageDataUrl?: string }) => {
     const q = params.query?.trim();
     const img = params.imageDataUrl?.trim();
@@ -475,9 +474,28 @@ export function SmartMallSearchBar({
   };
 
   const handleExecuteSearch = () => {
+    // 1. Always stop active voice recognition/recording first so the mic closes cleanly.
+    if (speechListening) {
+      speechStopRef.current?.();
+      speechStopRef.current = null;
+      setSpeechListening(false);
+    }
+    if (voice.recording) {
+      voice.stop();
+    }
+
     dismissKeyboard();
     const trimmed = queryValue.trim();
+    onQueryChange(trimmed);
     flushDebouncedQuery(trimmed);
+
+    // Brief visual confirmation so the user feels the search button responded immediately.
+    setSearchSubmitting(true);
+    if (submitTimerRef.current !== null) window.clearTimeout(submitTimerRef.current);
+    submitTimerRef.current = window.setTimeout(() => {
+      setSearchSubmitting(false);
+      submitTimerRef.current = null;
+    }, 360);
 
     if (imagePreview) {
       setDropdownOpen(true);
@@ -488,37 +506,8 @@ export function SmartMallSearchBar({
       return;
     }
 
-    if (trimmed.split(/\s+/).length >= 2 && dropdownResults.matchingProducts.length === 0) {
-      const localNorm = normalizeVoiceQueryLocally(trimmed, locale);
-      const localHasHits = products.some((product) => {
-        const rawShop = getProductShop(product.code, shops);
-        const haystacks = [
-          product.name,
-          product.name_fr ?? "",
-          product.name_en ?? "",
-          localizeProductName(product, locale),
-          product.fabric,
-          product.subcategory,
-          getSubcategoryLabelAr(product.subcategory),
-          getCategoryLabel(product.category),
-          ...product.colors,
-          ...product.tags,
-          rawShop?.name ?? "",
-          rawShop?.specialty ?? "",
-        ];
-        return scoreHaystackWithVoiceQuery(haystacks, localNorm) > 0;
-      });
-      void runSmartVoiceNormalize(trimmed);
-      if (!localHasHits) {
-        void runGeminiSearch({ query: trimmed });
-      }
-      return;
-    }
     setDropdownOpen(false);
-    if (dropdownResults.matchingShops.length > 0 && dropdownResults.matchingProducts.length === 0) {
-      document.getElementById("mall-shops")?.scrollIntoView({ behavior: "smooth", block: "start" });
-      return;
-    }
+    dispatchSearchSubmitted(trimmed);
     const catalogEl = document.getElementById("catalog") ?? document.getElementById("mall-shops");
     if (catalogEl) {
       catalogEl.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -546,7 +535,7 @@ export function SmartMallSearchBar({
       };
     }
 
-    const normQuery = normalizeSearchText(debouncedQuery, locale);
+    const rawTrimmedQuery = debouncedQuery.trim();
 
     // Prioritize real Gemini visual/semantic matches when available; if text is also present, refine with it
     if (aiResult) {
@@ -557,30 +546,14 @@ export function SmartMallSearchBar({
         .filter((p) => aiProductOrder.has(p.code))
         .sort((a, b) => (aiProductOrder.get(a.code) ?? 99) - (aiProductOrder.get(b.code) ?? 99));
 
-      const matchedAiProducts = normQuery
+      const matchedAiProducts = rawTrimmedQuery
         ? rawAiProducts.filter((product) => {
             const rawShop = getProductShop(product.code, shops);
-            const localizedShop = rawShop ? localizeShop(rawShop, locale) : undefined;
-            const haystacks = [
-              product.name,
-              product.name_fr ?? "",
-              product.name_en ?? "",
-              localizeProductName(product, locale),
-              product.code,
-              product.fabric,
-              localizeFabric(product.fabric, locale),
-              product.subcategory,
-              getSubcategoryLabelAr(product.subcategory),
-              getCategoryLabel(product.category),
-              localizeCategory(product.category, locale),
-              ...product.colors,
-              ...product.colors.map((c) => localizeColor(c, locale)),
-              ...product.tags,
-              rawShop?.name ?? "",
-              localizedShop?.name ?? "",
-            ];
-            return haystacks.some((entry) =>
-              normalizeSearchText(entry, locale).includes(normQuery),
+            return (
+              scoreSearchMatch(
+                buildProductSearchHaystacks(product, rawShop, locale),
+                rawTrimmedQuery,
+              ) > 0
             );
           })
         : rawAiProducts;
@@ -595,7 +568,7 @@ export function SmartMallSearchBar({
 
       const matchedAiShops = shops
         .filter((s) =>
-          normQuery
+          rawTrimmedQuery
             ? (aiShopCounts.get(s.id) ?? 0) > 0
             : aiShopOrder.has(s.id) || (aiShopCounts.get(s.id) ?? 0) > 0,
         )
@@ -617,37 +590,16 @@ export function SmartMallSearchBar({
       }
     }
     const hintTokens = normalizedImageHint.split(/\s+/).filter((tok) => tok.length >= 2);
+    const textScoreById = new Map<string, number>();
     const voiceScoreById = new Map<string, number>();
 
     const filteredProducts = products.filter((product) => {
-      if (!normQuery) return Boolean(imagePreview);
+      if (!rawTrimmedQuery) return Boolean(imagePreview);
       const rawShop = getProductShop(product.code, shops);
-      const localizedShop = rawShop ? localizeShop(rawShop, locale) : undefined;
-      const haystacks = [
-        product.name,
-        product.name_fr ?? "",
-        product.name_en ?? "",
-        localizeProductName(product, locale),
-        product.code,
-        product.fabric,
-        localizeFabric(product.fabric, locale),
-        product.subcategory,
-        getSubcategoryLabelAr(product.subcategory),
-        getCategoryLabel(product.category),
-        localizeCategory(product.category, locale),
-        ...product.colors,
-        ...product.colors.map((c) => localizeColor(c, locale)),
-        ...product.tags,
-        rawShop?.name ?? "",
-        rawShop?.owner ?? "",
-        rawShop?.specialty ?? "",
-        rawShop?.city ?? "",
-        localizedShop?.name ?? "",
-        localizedShop?.owner ?? "",
-        localizedShop?.specialty ?? "",
-        localizedShop?.city ?? "",
-      ];
-      if (haystacks.some((entry) => normalizeSearchText(entry, locale).includes(normQuery))) {
+      const haystacks = buildProductSearchHaystacks(product, rawShop, locale);
+      const tScore = scoreSearchMatch(haystacks, rawTrimmedQuery);
+      if (tScore > 0) {
+        textScoreById.set(product.id, tScore);
         return true;
       }
       if (voiceNormalized) {
@@ -661,6 +613,9 @@ export function SmartMallSearchBar({
     });
 
     const matchingProducts = [...filteredProducts].sort((a, b) => {
+      const scoreDiff = (textScoreById.get(b.id) ?? 0) - (textScoreById.get(a.id) ?? 0);
+      if (scoreDiff !== 0) return scoreDiff;
+
       const voiceDiff = (voiceScoreById.get(b.id) ?? 0) - (voiceScoreById.get(a.id) ?? 0);
       if (voiceDiff !== 0) return voiceDiff;
 
@@ -690,21 +645,9 @@ export function SmartMallSearchBar({
 
     const filteredShops = shops.filter((rawShop) => {
       if ((shopMatchCounts.get(rawShop.id) ?? 0) > 0) return true;
-      if (!normQuery) return Boolean(imagePreview);
-      const shop = localizeShop(rawShop, locale);
-      const shopHaystacks = [
-        rawShop.name,
-        shop.name,
-        rawShop.owner,
-        shop.owner,
-        rawShop.specialty,
-        shop.specialty,
-        rawShop.city,
-        shop.city,
-        rawShop.description,
-        shop.description,
-      ];
-      if (shopHaystacks.some((entry) => normalizeSearchText(entry, locale).includes(normQuery))) {
+      if (!rawTrimmedQuery) return Boolean(imagePreview);
+      const shopHaystacks = buildShopSearchHaystacks(rawShop, locale);
+      if (scoreSearchMatch(shopHaystacks, rawTrimmedQuery) > 0) {
         return true;
       }
       if (voiceNormalized) {
@@ -890,7 +833,11 @@ export function SmartMallSearchBar({
             }
             className="inline-flex h-9 shrink-0 items-center justify-center gap-1 rounded-xl border border-[#C8A24A]/70 bg-[#0B132B] px-2 text-[11px] font-extrabold text-[#F5D77F] shadow-sm transition hover:bg-[#C8A24A] hover:text-[#0B132B] sm:h-10 sm:px-3 sm:text-xs"
           >
-            <Search className="size-3.5 shrink-0" aria-hidden="true" />
+            {searchSubmitting ? (
+              <LoaderCircle className="size-3.5 shrink-0 animate-spin" aria-hidden="true" />
+            ) : (
+              <Search className="size-3.5 shrink-0" aria-hidden="true" />
+            )}
             <span className="whitespace-nowrap">
               {locale === "fr"
                 ? "OK"

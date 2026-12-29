@@ -1,15 +1,14 @@
-import { MessageCircle, Search, X } from "lucide-react";
-import { Suspense, lazy, useEffect, useMemo, useState } from "react";
+import { Globe2, LoaderCircle, MessageCircle, Search, X } from "lucide-react";
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import { getCategoryLabel, type Product } from "@/lib/catalog-core";
+import type { Product } from "@/lib/catalog-core";
 import { getProductShop, isDemoShop, type MallShop, type PavilionId } from "@/lib/mall";
 import {
-  localizeCategory,
-  localizeFabric,
-  localizePavilion,
-  localizeProductName,
-  localizeShop,
-} from "@/lib/translations";
+  SEARCH_SUBMITTED_EVENT,
+  buildProductSearchHaystacks,
+  scoreSearchMatch,
+} from "@/lib/smart-search-match";
+import { localizePavilion, localizeProductName, localizeShop } from "@/lib/translations";
 import { DemoBadge } from "./demo-badge";
 import { useLanguage } from "./language-provider";
 import { ProductCard } from "./product-card";
@@ -49,8 +48,11 @@ export function CatalogSection({
 
   const [selected, setSelected] = useState<Product | null>(null);
   const [visibleCount, setVisibleCount] = useState(12);
+  const [searchPulsing, setSearchPulsing] = useState(false);
+  const sectionRef = useRef<HTMLElement | null>(null);
+  const resultsAnchorRef = useRef<HTMLDivElement | null>(null);
 
-  const query = search.q.trim().toLocaleLowerCase(locale);
+  const trimmedQuery = search.q.trim();
   const activeShopRaw = activeShopId ? shops.find((s) => s.id === activeShopId) : undefined;
   const activeShop = activeShopRaw ? localizeShop(activeShopRaw, locale) : undefined;
   const pavilionInfo = localizePavilion(activePavilion, locale);
@@ -64,6 +66,26 @@ export function CatalogSection({
     });
   };
 
+  useEffect(() => {
+    let pulseTimer: number | null = null;
+    const handleSubmitted = () => {
+      setSearchPulsing(true);
+      if (pulseTimer !== null) window.clearTimeout(pulseTimer);
+      pulseTimer = window.setTimeout(() => {
+        setSearchPulsing(false);
+      }, 360);
+      window.requestAnimationFrame(() => {
+        const target = resultsAnchorRef.current ?? sectionRef.current;
+        target?.scrollIntoView({ behavior: "smooth", block: "start" });
+      });
+    };
+    window.addEventListener(SEARCH_SUBMITTED_EVENT, handleSubmitted);
+    return () => {
+      window.removeEventListener(SEARCH_SUBMITTED_EVENT, handleSubmitted);
+      if (pulseTimer !== null) window.clearTimeout(pulseTimer);
+    };
+  }, []);
+
   const openProduct = (product: Product) => {
     if (onSelectProduct) {
       onSelectProduct(product);
@@ -72,42 +94,66 @@ export function CatalogSection({
     }
   };
 
-  const filtered = useMemo(() => {
-    const result = products.filter((product) => {
+  const { filtered, usedPavilionFallback, fallbackAvailableCount } = useMemo(() => {
+    const scoreProduct = (product: Product): number => {
+      if (!trimmedQuery) return 1;
       const rawShop = getProductShop(product.code, shops);
-      const localizedShop = rawShop ? localizeShop(rawShop, locale) : undefined;
-      const matchesPavilion = activePavilion === "all" || rawShop?.pavilion === activePavilion;
+      return scoreSearchMatch(buildProductSearchHaystacks(product, rawShop, locale), trimmedQuery);
+    };
+
+    const matchesBaseFilters = (product: Product) => {
+      const rawShop = getProductShop(product.code, shops);
       const matchesShop = !activeShopId || rawShop?.id === activeShopId;
       const matchesCategory = search.category === "all" || product.category === search.category;
       const matchesHighlight =
         !search.highlight ||
         product.tags.includes(search.highlight) ||
         (search.highlight === "new" && product.status === "new");
-      const matchesQuery =
-        !query ||
-        product.name.toLocaleLowerCase("ar").includes(query) ||
-        localizeProductName(product, locale).toLocaleLowerCase(locale).includes(query) ||
-        product.code.toLocaleLowerCase().includes(query) ||
-        product.fabric.toLocaleLowerCase("ar").includes(query) ||
-        localizeFabric(product.fabric, locale).toLocaleLowerCase(locale).includes(query) ||
-        getCategoryLabel(product.category).toLocaleLowerCase("ar").includes(query) ||
-        localizeCategory(product.category, locale).toLocaleLowerCase(locale).includes(query) ||
-        (rawShop?.name.toLocaleLowerCase("ar").includes(query) ?? false) ||
-        (localizedShop?.name.toLocaleLowerCase(locale).includes(query) ?? false);
-      return matchesPavilion && matchesShop && matchesCategory && matchesHighlight && matchesQuery;
-    });
-    return [...result].sort((a, b) => {
-      const aShop = getProductShop(a.code, shops);
-      const bShop = getProductShop(b.code, shops);
-      const vipDiff = Number(Boolean(bShop?.isVip)) - Number(Boolean(aShop?.isVip));
-      return vipDiff !== 0 ? vipDiff : a.sort_order - b.sort_order;
-    });
+      return matchesShop && matchesCategory && matchesHighlight;
+    };
+
+    const sortMatches = (entries: Array<{ product: Product; score: number }>): Product[] =>
+      entries
+        .sort((a, b) => {
+          if (trimmedQuery && b.score !== a.score) return b.score - a.score;
+          const aShop = getProductShop(a.product.code, shops);
+          const bShop = getProductShop(b.product.code, shops);
+          const vipDiff = Number(Boolean(bShop?.isVip)) - Number(Boolean(aShop?.isVip));
+          return vipDiff !== 0 ? vipDiff : a.product.sort_order - b.product.sort_order;
+        })
+        .map((entry) => entry.product);
+
+    const inPavilion: Array<{ product: Product; score: number }> = [];
+    const inAllPavilions: Array<{ product: Product; score: number }> = [];
+
+    for (const product of products) {
+      if (!matchesBaseFilters(product)) continue;
+      const score = scoreProduct(product);
+      if (score <= 0) continue;
+      inAllPavilions.push({ product, score });
+      const rawShop = getProductShop(product.code, shops);
+      if (activePavilion === "all" || rawShop?.pavilion === activePavilion) {
+        inPavilion.push({ product, score });
+      }
+    }
+
+    const shouldFallback =
+      activePavilion !== "all" &&
+      Boolean(trimmedQuery) &&
+      inPavilion.length === 0 &&
+      inAllPavilions.length > 0;
+
+    return {
+      filtered: shouldFallback ? sortMatches(inAllPavilions) : sortMatches(inPavilion),
+      usedPavilionFallback: shouldFallback,
+      fallbackAvailableCount: inAllPavilions.length,
+    };
   }, [
     products,
     shops,
     activePavilion,
     activeShopId,
-    query,
+    trimmedQuery,
     search.category,
     search.highlight,
     locale,
@@ -115,7 +161,7 @@ export function CatalogSection({
 
   useEffect(
     () => setVisibleCount(12),
-    [query, activePavilion, activeShopId, search.category, search.highlight],
+    [trimmedQuery, activePavilion, activeShopId, search.category, search.highlight],
   );
   const visible = filtered.slice(0, visibleCount);
   const activeShopPavilion = activeShop ? localizePavilion(activeShop.pavilion, locale) : null;
@@ -123,7 +169,12 @@ export function CatalogSection({
   const [chatProduct, setChatProduct] = useState<Product | null>(null);
 
   return (
-    <section id="catalog" dir={dir} className="mx-auto max-w-7xl px-4 py-8 sm:px-8 sm:py-12">
+    <section
+      ref={sectionRef}
+      id="catalog"
+      dir={dir}
+      className="mx-auto max-w-7xl scroll-mt-20 px-4 py-8 sm:px-8 sm:py-12"
+    >
       <SmartMallSearchBar
         shops={shops}
         products={products}
@@ -137,43 +188,120 @@ export function CatalogSection({
         className="mb-6"
       />
 
-      {search.q && (
-        <div
-          data-testid="search-results-banner"
-          className="mb-8 flex items-center justify-between rounded-2xl border border-gold/40 bg-champagne/25 px-4 py-3 text-xs font-bold text-ink shadow-sm"
-        >
-          <div className="flex items-center gap-2">
-            <Search className="size-4 text-gold" />
-            <span>
-              {locale === "ar"
-                ? `نتائج البحث عن: "${search.q}"`
-                : locale === "fr"
-                  ? `Résultats de recherche pour: "${search.q}"`
-                  : locale === "tr"
-                    ? `Arama sonuçları: "${search.q}"`
-                    : locale === "zh"
-                      ? `“${search.q}”的搜索结果`
-                      : `Search results for: "${search.q}"`}{" "}
-              ({filtered.length})
-            </span>
-          </div>
-          <button
-            type="button"
-            onClick={() => updateSearch({ q: "" })}
-            className="rounded-full bg-ink px-3 py-1 text-[11px] text-champagne hover:bg-ink/90"
+      <div ref={resultsAnchorRef} className="scroll-mt-20">
+        {search.q && (
+          <div
+            data-testid="search-results-banner"
+            className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-gold/40 bg-champagne/25 px-4 py-3 text-xs font-bold text-ink shadow-sm"
           >
-            {locale === "ar"
-              ? "إلغاء البحث"
-              : locale === "fr"
-                ? "Effacer"
-                : locale === "tr"
-                  ? "Temizle"
-                  : locale === "zh"
-                    ? "清除"
-                    : "Clear"}
-          </button>
-        </div>
-      )}
+            <div className="flex items-center gap-2">
+              {searchPulsing ? (
+                <LoaderCircle className="size-4 animate-spin text-gold" aria-hidden="true" />
+              ) : (
+                <Search className="size-4 text-gold" aria-hidden="true" />
+              )}
+              <span>
+                {searchPulsing
+                  ? locale === "fr"
+                    ? "Recherche en cours..."
+                    : locale === "en"
+                      ? "Searching..."
+                      : locale === "tr"
+                        ? "Aranıyor..."
+                        : locale === "zh"
+                          ? "搜索中..."
+                          : "جاري البحث..."
+                  : locale === "ar"
+                    ? `نتائج البحث عن: "${search.q}"`
+                    : locale === "fr"
+                      ? `Résultats de recherche pour: "${search.q}"`
+                      : locale === "tr"
+                        ? `Arama sonuçları: "${search.q}"`
+                        : locale === "zh"
+                          ? `“${search.q}”的搜索结果`
+                          : `Search results for: "${search.q}"`}{" "}
+                ({filtered.length})
+              </span>
+            </div>
+            <button
+              type="button"
+              data-testid="search-results-clear-btn"
+              onClick={() => updateSearch({ q: "" })}
+              className="rounded-full bg-ink px-3 py-1 text-[11px] text-champagne hover:bg-ink/90"
+            >
+              {locale === "ar"
+                ? "مسح البحث"
+                : locale === "fr"
+                  ? "Effacer"
+                  : locale === "tr"
+                    ? "Temizle"
+                    : locale === "zh"
+                      ? "清除"
+                      : "Clear"}
+            </button>
+          </div>
+        )}
+
+        {usedPavilionFallback && (
+          <div
+            data-testid="search-pavilion-fallback-banner"
+            role="status"
+            className="mb-6 flex flex-col justify-between gap-3 rounded-2xl border border-[#C8A24A]/65 bg-[#0B132B] px-4 py-3 text-xs text-[#FAF8F5] shadow-md sm:flex-row sm:items-center"
+          >
+            <div className="flex items-start gap-2.5 sm:items-center">
+              <Globe2
+                className="mt-0.5 size-4 shrink-0 text-[#F5D77F] sm:mt-0"
+                aria-hidden="true"
+              />
+              <p className="font-bold leading-relaxed">
+                {locale === "fr"
+                  ? `Aucun résultat dans ${pavilionInfo.label} — affichage de ${fallbackAvailableCount} résultats d'autres pavillons`
+                  : locale === "en"
+                    ? `No results in ${pavilionInfo.label} — showing ${fallbackAvailableCount} results from other pavilions`
+                    : locale === "tr"
+                      ? `${pavilionInfo.label} içinde sonuç yok — diğer bölümlerden ${fallbackAvailableCount} sonuç gösteriliyor`
+                      : locale === "zh"
+                        ? `${pavilionInfo.label} 暂无结果 — 正在显示其他展馆的 ${fallbackAvailableCount} 件商品`
+                        : `لا توجد نتائج في ${pavilionInfo.label} — نعرض نتائج من أجنحة أخرى (${fallbackAvailableCount})`}
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                data-testid="search-fallback-return-pavilion-btn"
+                onClick={() => updateSearch({ q: "" })}
+                className="shrink-0 rounded-full border border-[#F5D77F]/60 bg-[#FAF8F5] px-3 py-1.5 text-[11px] font-extrabold text-[#0B132B] transition hover:bg-[#F3E9D2]"
+              >
+                {locale === "fr"
+                  ? `Retour à ${pavilionInfo.label}`
+                  : locale === "en"
+                    ? `Back to ${pavilionInfo.label}`
+                    : locale === "tr"
+                      ? `${pavilionInfo.label} bölümüne dön`
+                      : locale === "zh"
+                        ? `返回 ${pavilionInfo.label}`
+                        : `الرجوع إلى ${pavilionInfo.label}`}
+              </button>
+              <button
+                type="button"
+                data-testid="search-fallback-all-pavilions-btn"
+                onClick={() => updateSearch({ pavilion: "all" })}
+                className="shrink-0 rounded-full border border-[#C8A24A] bg-[#C8A24A] px-3 py-1.5 text-[11px] font-extrabold text-[#0B132B] transition hover:bg-[#F5D77F]"
+              >
+                {locale === "fr"
+                  ? "Tous les pavillons"
+                  : locale === "en"
+                    ? "All pavilions"
+                    : locale === "tr"
+                      ? "Tüm bölümler"
+                      : locale === "zh"
+                        ? "全部展馆"
+                        : "كل الأجنحة"}
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
 
       {activeShop && activeShopRaw && (
         <div
@@ -214,7 +342,7 @@ export function CatalogSection({
             <span>
               {activeShopPavilion
                 ? `${activeShopPavilion.flag} ${activeShopPavilion.label}`
-                : activePavilion === "all"
+                : activePavilion === "all" || usedPavilionFallback
                   ? t("allPavilionProducts")
                   : `${pavilionInfo.flag} ${pavilionInfo.label}`}
             </span>
@@ -282,28 +410,68 @@ export function CatalogSection({
           ))}
         </div>
       ) : (
-        <div className="my-14 rounded-3xl border border-dashed bg-card px-6 py-14 text-center">
-          <Search className="mx-auto size-7 text-gold" />
-          <h3 className="mt-4 text-lg font-semibold">
-            {activeShop?.isUserCreated
-              ? t("emptyNewShopTitle")
-              : search.category !== "all" &&
-                  !products.some((product) => product.category === search.category)
-                ? t("emptyComingSoon")
-                : t("emptyNotFoundTitle")}
+        <div
+          data-testid="catalog-empty-state"
+          className="my-12 rounded-3xl border border-dashed border-[#C8A24A]/50 bg-[#FAF8F5] px-6 py-14 text-center shadow-xs"
+        >
+          <div className="mx-auto grid size-14 place-items-center rounded-full border border-[#C8A24A]/45 bg-[#0B132B] text-[#F5D77F] shadow-sm">
+            <Search className="size-6" aria-hidden="true" />
+          </div>
+          <h3 className="mt-4 text-lg font-extrabold text-[#0B132B]">
+            {trimmedQuery
+              ? locale === "fr"
+                ? "Aucun produit correspondant trouvé"
+                : locale === "en"
+                  ? "No matching products found"
+                  : locale === "tr"
+                    ? "Eşleşen ürün bulunamadı"
+                    : locale === "zh"
+                      ? "未找到匹配商品"
+                      : "لم نجد منتجات مطابقة"
+              : activeShop?.isUserCreated
+                ? t("emptyNewShopTitle")
+                : search.category !== "all" &&
+                    !products.some((product) => product.category === search.category)
+                  ? t("emptyComingSoon")
+                  : t("emptyNotFoundTitle")}
           </h3>
-          <p className="mt-2 text-xs text-muted-foreground">{t("emptyNotFoundSub")}</p>
+          <p className="mx-auto mt-2 max-w-md text-xs leading-relaxed text-[#0B132B]/70">
+            {trimmedQuery
+              ? locale === "fr"
+                ? "Essayez un mot plus court ou effacez la recherche pour afficher toute la collection."
+                : locale === "en"
+                  ? "Try a shorter keyword or clear the search to view all available products."
+                  : locale === "tr"
+                    ? "Daha kısa bir kelime deneyin veya tüm ürünleri görmek için aramayı temizleyin."
+                    : locale === "zh"
+                      ? "请尝试更简短的关键词，或清除搜索以查看全部商品。"
+                      : "جرّب كلمة أقصر أو اضغط على مسح البحث لعرض جميع المنتجات المتوفرة."
+              : t("emptyNotFoundSub")}
+          </p>
           <Button
+            type="button"
             variant="outline"
-            className="mt-5 rounded-full"
-            onClick={() =>
-              void navigate({
-                to: ".",
-                search: {},
-              })
-            }
+            data-testid="catalog-empty-clear-btn"
+            className="mt-5 rounded-full border-[#C8A24A] bg-[#0B132B] px-6 font-bold text-[#F5D77F] hover:bg-[#162447] hover:text-[#FAF8F5]"
+            onClick={() => {
+              if (trimmedQuery) {
+                updateSearch({ q: "" });
+              } else {
+                void navigate({ to: ".", search: {} });
+              }
+            }}
           >
-            {t("showAllProductsAndPavilions")}
+            {trimmedQuery
+              ? locale === "fr"
+                ? "Effacer la recherche"
+                : locale === "en"
+                  ? "Clear search"
+                  : locale === "tr"
+                    ? "Aramayı temizle"
+                    : locale === "zh"
+                      ? "清除搜索"
+                      : "مسح البحث"
+              : t("showAllProductsAndPavilions")}
           </Button>
         </div>
       )}

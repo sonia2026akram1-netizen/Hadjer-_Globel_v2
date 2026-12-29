@@ -6,6 +6,7 @@ import {
   requestBrowserNotificationPermission,
   showBrowserNotification,
 } from "@/lib/notifications";
+import { SEARCH_ACTIVITY_EVENT, SEARCH_SUBMITTED_EVENT } from "@/lib/smart-search-match";
 import { supabase } from "@/integrations/supabase/client";
 import { isSupabaseConfigured } from "@/lib/supabase-chat";
 import type { AppLocale } from "@/lib/translations";
@@ -148,13 +149,54 @@ export function RealtimeNotifications() {
   const { locale, dir } = useLanguage();
   const copy = NOTIF_COPY[locale];
   const [permissionBannerOpen, setPermissionBannerOpen] = useState(false);
+  const [searchActive, setSearchActive] = useState(false);
   const [lastMessageId, setLastMessageId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const checkQueryInUrl = () => {
+      try {
+        const params = new URLSearchParams(window.location.search);
+        return Boolean(params.get("q")?.trim());
+      } catch {
+        return false;
+      }
+    };
+    if (checkQueryInUrl()) {
+      setSearchActive(true);
+    }
+
+    const handleActivity = (event: Event) => {
+      const custom = event as CustomEvent<{ active?: boolean }>;
+      setSearchActive(Boolean(custom.detail?.active) || checkQueryInUrl());
+    };
+    const handleSubmitted = () => {
+      setSearchActive(true);
+      setPermissionBannerOpen(false);
+    };
+
+    window.addEventListener(SEARCH_ACTIVITY_EVENT, handleActivity);
+    window.addEventListener(SEARCH_SUBMITTED_EVENT, handleSubmitted);
+    return () => {
+      window.removeEventListener(SEARCH_ACTIVITY_EVENT, handleActivity);
+      window.removeEventListener(SEARCH_SUBMITTED_EVENT, handleSubmitted);
+    };
+  }, []);
 
   useEffect(() => {
     if (typeof window === "undefined" || !("Notification" in window)) return;
     if (Notification.permission === "default") {
       const timer = window.setTimeout(() => {
-        setPermissionBannerOpen(true);
+        const hasQuery = (() => {
+          try {
+            return Boolean(new URLSearchParams(window.location.search).get("q")?.trim());
+          } catch {
+            return false;
+          }
+        })();
+        if (!hasQuery) {
+          setPermissionBannerOpen(true);
+        }
       }, 3500);
       return () => window.clearTimeout(timer);
     }
@@ -276,13 +318,14 @@ export function RealtimeNotifications() {
     };
   }, [lastMessageId, copy, dir]);
 
-  if (!permissionBannerOpen) return null;
+  if (!permissionBannerOpen || searchActive) return null;
 
   return (
     <aside
       dir={dir}
+      data-testid="notification-permission-banner"
       aria-label={copy.bannerAria}
-      className="fixed bottom-4 start-4 z-40 max-w-[92vw] sm:max-w-sm rounded-2xl border border-gold/60 bg-ink p-4 text-champagne shadow-2xl animate-in slide-in-from-bottom-5"
+      className="fixed bottom-4 start-4 z-30 max-w-[92vw] sm:max-w-sm rounded-2xl border border-gold/60 bg-ink p-4 text-champagne shadow-2xl animate-in slide-in-from-bottom-5"
     >
       <div className="flex items-start gap-3">
         <div className="grid size-10 shrink-0 place-items-center rounded-full bg-gold/20 text-gold">

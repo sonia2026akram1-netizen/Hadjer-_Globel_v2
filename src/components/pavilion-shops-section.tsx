@@ -19,12 +19,11 @@ import {
   type PavilionId,
 } from "@/lib/mall";
 import {
-  localizeAlgerianDelivery,
-  localizeFabric,
-  localizePavilion,
-  localizeProductName,
-  localizeShop,
-} from "@/lib/translations";
+  buildProductSearchHaystacks,
+  buildShopSearchHaystacks,
+  matchesSearchQuery,
+} from "@/lib/smart-search-match";
+import { localizeAlgerianDelivery, localizePavilion, localizeShop } from "@/lib/translations";
 import { cn } from "@/lib/utils";
 import { DemoBadge } from "./demo-badge";
 import { useLanguage } from "./language-provider";
@@ -55,35 +54,18 @@ export function PavilionShopsSection({
   const { locale, dir, t } = useLanguage();
   const [chatShop, setChatShop] = useState<MallShop | null>(null);
   const info = localizePavilion(pavilion, locale);
-  const normalizedQuery = searchQuery.trim().toLocaleLowerCase(locale);
+  const trimmedQuery = searchQuery.trim();
   const visibleShops = sortShopsVipFirst(
     (pavilion === "all" ? shops : shops.filter((shop) => shop.pavilion === pavilion)).filter(
       (rawShop) => {
-        if (!normalizedQuery) return true;
-        const localized = localizeShop(rawShop, locale);
-        const hasMatchingProduct = products.some(
+        if (!trimmedQuery) return true;
+        if (matchesSearchQuery(buildShopSearchHaystacks(rawShop, locale), trimmedQuery)) {
+          return true;
+        }
+        return products.some(
           (product) =>
             rawShop.productCodes.includes(product.code) &&
-            (product.name.toLocaleLowerCase("ar").includes(normalizedQuery) ||
-              localizeProductName(product, locale)
-                .toLocaleLowerCase(locale)
-                .includes(normalizedQuery) ||
-              product.code.toLocaleLowerCase().includes(normalizedQuery) ||
-              product.fabric.toLocaleLowerCase("ar").includes(normalizedQuery) ||
-              localizeFabric(product.fabric, locale)
-                .toLocaleLowerCase(locale)
-                .includes(normalizedQuery)),
-        );
-        return (
-          rawShop.name.toLocaleLowerCase("ar").includes(normalizedQuery) ||
-          localized.name.toLocaleLowerCase(locale).includes(normalizedQuery) ||
-          rawShop.specialty.toLocaleLowerCase("ar").includes(normalizedQuery) ||
-          localized.specialty.toLocaleLowerCase(locale).includes(normalizedQuery) ||
-          rawShop.city.toLocaleLowerCase("ar").includes(normalizedQuery) ||
-          localized.city.toLocaleLowerCase(locale).includes(normalizedQuery) ||
-          rawShop.owner.toLocaleLowerCase("ar").includes(normalizedQuery) ||
-          localized.owner.toLocaleLowerCase(locale).includes(normalizedQuery) ||
-          hasMatchingProduct
+            matchesSearchQuery(buildProductSearchHaystacks(product, rawShop, locale), trimmedQuery),
         );
       },
     ),
