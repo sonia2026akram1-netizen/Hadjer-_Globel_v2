@@ -14,6 +14,7 @@ import type { z } from "zod";
 import type { orderInputSchema } from "./catalog";
 import {
   hasSupabasePublicEnv,
+  isMissingSupabaseTableError,
   logSupabaseEnvStatusOnce,
   mockOrders,
   mockProducts,
@@ -103,6 +104,14 @@ export async function fetchPublicProducts(): Promise<Product[]> {
     .range(0, 499);
 
   if (error) {
+    if (isMissingSupabaseTableError(error)) {
+      console.warn(
+        "[AI Studio] Supabase table public.products missing — serving in-memory catalog",
+      );
+      return sortProducts(mockProducts.filter((product) => product.is_active)).map(
+        attachProductDescriptions,
+      );
+    }
     console.error("Catalog read failed", error.message);
     throw new Error("تعذر تحميل التشكيلة، حاول مرة أخرى");
   }
@@ -117,9 +126,11 @@ export async function placeOrder(input: z.infer<typeof orderInputSchema>): Promi
   logSupabaseEnvStatusOnce();
   const ids = input.items.map((item) => item.product_id);
   let products: Product[];
+  let usingInMemoryProducts = false;
 
   if (!hasSupabasePublicEnv()) {
     console.warn("[AI Studio] Supabase not configured — verifying order against in-memory catalog");
+    usingInMemoryProducts = true;
     products = mockProducts.filter((product) => product.is_active && ids.includes(product.id));
   } else {
     const { data, error } = await getPublicClient()
@@ -129,11 +140,19 @@ export async function placeOrder(input: z.infer<typeof orderInputSchema>): Promi
       .in("id", ids);
 
     if (error) {
-      console.error("Order product verification failed", error.message);
-      throw new Error("تعذر التحقق من المنتجات");
+      if (isMissingSupabaseTableError(error)) {
+        console.warn(
+          "[AI Studio] Supabase table public.products missing — verifying order against in-memory catalog",
+        );
+        usingInMemoryProducts = true;
+        products = mockProducts.filter((product) => product.is_active && ids.includes(product.id));
+      } else {
+        console.error("Order product verification failed", error.message);
+        throw new Error("تعذر التحقق من المنتجات");
+      }
+    } else {
+      products = productSchema.array().parse(data ?? []);
     }
-
-    products = productSchema.array().parse(data ?? []);
   }
 
   const destUpper = input.country.toUpperCase() as CountryCode;
@@ -368,8 +387,7 @@ export async function placeOrder(input: z.infer<typeof orderInputSchema>): Promi
       : {}),
   };
 
-  if (!hasSupabasePublicEnv()) {
-    console.warn("[AI Studio] Supabase not configured — storing order in memory");
+  const saveInMemoryOrder = async (): Promise<OrderReceipt> => {
     const receipt: OrderReceipt = {
       order_number: `HH-${crypto.randomUUID().slice(0, 8).toUpperCase()}`,
       shop_name: input.shop_name,
@@ -435,6 +453,11 @@ export async function placeOrder(input: z.infer<typeof orderInputSchema>): Promi
         : Promise.resolve(),
     ]);
     return receipt;
+  };
+
+  if (!hasSupabasePublicEnv() || usingInMemoryProducts) {
+    console.warn("[AI Studio] Supabase not configured — storing order in memory");
+    return saveInMemoryOrder();
   }
 
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
@@ -452,6 +475,10 @@ export async function placeOrder(input: z.infer<typeof orderInputSchema>): Promi
     .single();
 
   if (insertError || !inserted) {
+    if (isMissingSupabaseTableError(insertError)) {
+      console.warn("[AI Studio] Supabase table public.orders missing — storing order in memory");
+      return saveInMemoryOrder();
+    }
     console.error("Order insert failed", insertError?.message);
     throw new Error("لم نتمكن من تسجيل الطلب، حاول مرة أخرى");
   }

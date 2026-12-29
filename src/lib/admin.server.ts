@@ -3,7 +3,13 @@ import { productSchema, type Product } from "./catalog";
 import type { z } from "zod";
 import type { productInputSchema } from "./catalog";
 import { FREE_TRIAL_MAX_PRODUCTS } from "./commerce-shared";
-import { hasSupabaseAdminEnv, mockImages, mockProducts, sortProducts } from "./mock-store.server";
+import {
+  hasSupabaseAdminEnv,
+  isMissingSupabaseTableError,
+  mockImages,
+  mockProducts,
+  sortProducts,
+} from "./mock-store.server";
 import { getProductShop, normalizeProductImages } from "./mall";
 import { attachProductDescriptions, saveProductDescriptions } from "./product-descriptions.server";
 
@@ -109,13 +115,21 @@ export async function fetchAdminProducts(shopId?: string): Promise<Product[]> {
       .order("code", { ascending: true })
       .range(0, 499);
     if (error) {
-      console.error("Admin catalog read failed", error.message);
-      throw new Error("تعذر تحميل المنتجات");
+      if (isMissingSupabaseTableError(error)) {
+        console.warn(
+          "[AI Studio] Supabase table public.products missing — serving in-memory admin catalog",
+        );
+        all = sortProducts(mockProducts);
+      } else {
+        console.error("Admin catalog read failed", error.message);
+        throw new Error("تعذر تحميل المنتجات");
+      }
+    } else {
+      all = productSchema
+        .array()
+        .parse(data ?? [])
+        .map(normalizeProductImages);
     }
-    all = productSchema
-      .array()
-      .parse(data ?? [])
-      .map(normalizeProductImages);
   }
   const withDescriptions = all.map(attachProductDescriptions);
   if (!shopId) return withDescriptions;
@@ -150,7 +164,7 @@ export async function saveAdminProduct(input: z.infer<typeof productInputSchema>
     }
   }
 
-  if (!hasSupabaseAdminEnv()) {
+  const saveInMemoryProduct = () => {
     if (mockProducts.some((item) => item.code === values.code && item.id !== id)) {
       throw new Error("كود الموديل مستعمل بالفعل");
     }
@@ -183,15 +197,23 @@ export async function saveAdminProduct(input: z.infer<typeof productInputSchema>
       productShopOverrides.set(created.code.toUpperCase(), shopId);
     }
     return created;
+  };
+
+  if (!hasSupabaseAdminEnv()) {
+    return saveInMemoryProduct();
   }
 
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   if (id && shopId) {
-    const { data: current } = await supabaseAdmin
+    const { data: current, error: currentErr } = await supabaseAdmin
       .from("products")
       .select("code")
       .eq("id", id)
       .single();
+    if (currentErr && isMissingSupabaseTableError(currentErr)) {
+      console.warn("[AI Studio] Supabase table public.products missing — saving product in memory");
+      return saveInMemoryProduct();
+    }
     if (current?.code && resolveProductOwnerShopId(current.code) !== shopId) {
       throw new Error("لا يمكنك تعديل منتج تابع لمحل آخر");
     }
@@ -204,6 +226,10 @@ export async function saveAdminProduct(input: z.infer<typeof productInputSchema>
     : supabaseAdmin.from("products").insert(payload);
   const { data, error } = await query.select("*").single();
   if (error) {
+    if (isMissingSupabaseTableError(error)) {
+      console.warn("[AI Studio] Supabase table public.products missing — saving product in memory");
+      return saveInMemoryProduct();
+    }
     console.error("Product save failed", error.message);
     if (error.code === "23505") throw new Error("كود الموديل مستعمل بالفعل");
     throw new Error("تعذر حفظ المنتج");
@@ -221,7 +247,7 @@ export async function changeProductVisibility(id: string, isActive: boolean, sho
     const { assertShopTrialNotExpired } = await import("./commerce-repository.server");
     await assertShopTrialNotExpired(shopId);
   }
-  if (!hasSupabaseAdminEnv()) {
+  const changeInMemoryVisibility = () => {
     const product = mockProducts.find((item) => item.id === id);
     if (!product) throw new Error("تعذر تغيير ظهور المنتج");
     if (shopId && resolveProductOwnerShopId(product.code) !== shopId) {
@@ -230,14 +256,21 @@ export async function changeProductVisibility(id: string, isActive: boolean, sho
     product.is_active = isActive;
     product.updated_at = new Date().toISOString();
     return { id, is_active: isActive };
+  };
+
+  if (!hasSupabaseAdminEnv()) {
+    return changeInMemoryVisibility();
   }
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
   if (shopId) {
-    const { data: current } = await supabaseAdmin
+    const { data: current, error: currentErr } = await supabaseAdmin
       .from("products")
       .select("code")
       .eq("id", id)
       .single();
+    if (currentErr && isMissingSupabaseTableError(currentErr)) {
+      return changeInMemoryVisibility();
+    }
     if (current?.code && resolveProductOwnerShopId(current.code) !== shopId) {
       throw new Error("لا يمكنك تعديل ظهور منتج تابع لمحل آخر");
     }
@@ -247,6 +280,9 @@ export async function changeProductVisibility(id: string, isActive: boolean, sho
     .update({ is_active: isActive, updated_at: new Date().toISOString() })
     .eq("id", id);
   if (error) {
+    if (isMissingSupabaseTableError(error)) {
+      return changeInMemoryVisibility();
+    }
     console.error("Product visibility failed", error.message);
     throw new Error("تعذر تغيير ظهور المنتج");
   }
@@ -257,10 +293,14 @@ export async function uploadAdminImage(file: File) {
   const extension = file.type === "image/png" ? "png" : file.type === "image/jpeg" ? "jpg" : "webp";
   const path = `products/${crypto.randomUUID()}.${extension}`;
 
-  if (!hasSupabaseAdminEnv()) {
+  const storeImageInMemory = async () => {
     const buffer = new Uint8Array(await file.arrayBuffer());
     mockImages.set(path, { data: buffer, type: file.type || "image/webp" });
     return { url: `/api/images/${path}` };
+  };
+
+  if (!hasSupabaseAdminEnv()) {
+    return storeImageInMemory();
   }
 
   const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
@@ -269,6 +309,10 @@ export async function uploadAdminImage(file: File) {
     upsert: false,
   });
   if (error) {
+    if (/bucket not found|not found/i.test(error.message ?? "")) {
+      console.warn("[AI Studio] Supabase bucket product-images missing — storing image in memory");
+      return storeImageInMemory();
+    }
     console.error("Product image upload failed", error.message);
     throw new Error("تعذر رفع الصورة");
   }

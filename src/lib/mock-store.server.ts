@@ -648,6 +648,21 @@ export function logSupabaseEnvStatusOnce(): void {
   );
 }
 
+export function isMissingSupabaseTableError(
+  error:
+    { code?: string | null; message?: string | null; details?: string | null } | null | undefined,
+): boolean {
+  if (!error) return false;
+  const code = (error.code ?? "").trim().toUpperCase();
+  if (code === "42P01" || code === "PGRST205") return true;
+  const msg = `${error.message ?? ""} ${error.details ?? ""}`.toLowerCase();
+  return (
+    msg.includes("could not find the table") ||
+    msg.includes("schema cache") ||
+    (msg.includes("relation") && msg.includes("does not exist"))
+  );
+}
+
 export function sortProducts(list: Product[]): Product[] {
   return [...list].sort((a, b) => a.sort_order - b.sort_order || a.code.localeCompare(b.code));
 }
