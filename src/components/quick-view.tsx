@@ -61,7 +61,7 @@ import {
 } from "@/lib/translations";
 import { cn } from "@/lib/utils";
 import { ensurePixelsInitialized } from "./analytics-pixels";
-import { DemoBadge, DemoProductNotice } from "./demo-badge";
+import { DemoBadge } from "./demo-badge";
 import { useLanguage } from "./language-provider";
 import { useMarket } from "./market-provider";
 import { useTranslatedProduct } from "@/hooks/use-product-translation";
@@ -753,7 +753,6 @@ export function QuickView({ product, onClose }: { product: Product | null; onClo
                 </div>
               </div>
 
-              {isDemo && <DemoProductNotice className="mt-2 py-1 text-[10.5px]" />}
               <div className="mt-2.5 flex flex-wrap items-stretch gap-2">
                 <Button
                   type="button"

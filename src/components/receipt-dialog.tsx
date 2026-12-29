@@ -21,10 +21,8 @@ import {
 } from "@/lib/shipping";
 import { INVOICE_COPY, buildOfficialInvoiceFromReceipt } from "@/lib/official-invoice";
 import { localizeShipmentStatus } from "@/lib/translations";
-import { isDemoProduct } from "@/lib/mall";
 import { getWhatsAppUrl } from "@/lib/whatsapp";
 import { Brand } from "./brand";
-import { DemoProductNotice } from "./demo-badge";
 import { useLanguage } from "./language-provider";
 import { PrintableInvoiceDialog } from "./printable-invoice-dialog";
 import { TrackShipmentDialog } from "./track-shipment-dialog";
@@ -49,7 +47,6 @@ export function ReceiptDialog({
   const localizedStatus = receipt.shipment_status
     ? localizeShipmentStatus(receipt.shipment_status as ShipmentStatus, locale)
     : receipt.shipment_status_label;
-  const hasDemoItems = receipt.items.some((item) => isDemoProduct(item.code));
 
   return (
     <>
@@ -240,7 +237,6 @@ export function ReceiptDialog({
               <PackageSearch className="shrink-0 text-gold" /> {t("trackShipmentNow")}
             </Button>
           )}
-          {hasDemoItems && <DemoProductNotice />}
           <Button
             asChild
             size="lg"

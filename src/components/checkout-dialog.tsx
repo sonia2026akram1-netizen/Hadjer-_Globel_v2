@@ -35,11 +35,9 @@ import {
   ALGERIAN_DELIVERY_OPTIONS,
   getAlgerianDeliveryType,
   getProductPavilion,
-  isDemoProduct,
   type AlgerianDeliveryType,
   type MallPavilionKey,
 } from "@/lib/mall";
-import { DemoProductNotice } from "./demo-badge";
 import { formatMarketPrice } from "@/lib/pricing";
 import {
   INTL_LIGHT_PARCEL_THRESHOLD_KG,
@@ -873,7 +871,6 @@ export function CheckoutDialog({
               {mutation.error instanceof Error ? mutation.error.message : t("shipmentNotFound")}
             </p>
           )}
-          {cart.some((line) => isDemoProduct(line.product.code)) && <DemoProductNotice />}
           <Button
             type="submit"
             size="lg"

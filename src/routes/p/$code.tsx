@@ -13,7 +13,7 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { ensurePixelsInitialized } from "@/components/analytics-pixels";
-import { DemoBadge, DemoProductNotice } from "@/components/demo-badge";
+import { DemoBadge } from "@/components/demo-badge";
 import { useLanguage } from "@/components/language-provider";
 import { useMarket } from "@/components/market-provider";
 import { MarketSwitcherBar } from "@/components/market-switcher-bar";
@@ -286,7 +286,6 @@ function ProductLandingPage() {
               </span>
             </div>
           </div>
-          {isDemo && <DemoProductNotice className="mt-4 text-start" />}
           <Button
             asChild
             size="lg"
@@ -394,7 +393,6 @@ function ProductLandingPage() {
               {localizeSeriesSizes(product.series_sizes, locale)}
             </p>
           )}
-          {isDemo && <DemoProductNotice className="mt-3" />}
           {translated.description && (
             <p
               data-testid="landing-product-description"
@@ -492,7 +490,6 @@ function ProductLandingPage() {
           className="mt-6 space-y-4 rounded-3xl border border-gold/45 bg-card p-5 shadow-md"
         >
           <h2 className="text-lg font-extrabold">{t("landingOrderNowTitle")}</h2>
-          {isDemo && <DemoProductNotice />}
 
           {supportsRetail(product) && supportsWholesale(product) && (
             <div className="grid grid-cols-2 gap-2">
