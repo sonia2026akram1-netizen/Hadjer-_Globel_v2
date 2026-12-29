@@ -140,3 +140,31 @@ test("فستان does not falsely match French pavilion pajama text containing �
   const hay = buildProductSearchHaystacks(frPajama, frShop, "ar");
   assert.equal(matchesSearchQuery(hay, "فستان"), false);
 });
+
+test("فستان احمر matches both fallback burgundy dress HH-02 and literal أحمر products", () => {
+  const fallbackBurgundy: Product = {
+    ...SAMPLE_DRESS_WOMEN,
+    id: "p2",
+    code: "HH-02",
+    name: "فستان عنابي بليسيه",
+    fabric: "كريب بليسيه",
+    colors: ["عنابي"],
+  };
+  const supabaseRed: Product = {
+    ...SAMPLE_DRESS_WOMEN,
+    id: "p-red",
+    code: "SB-99",
+    name: "فستان سهرة أحمر",
+    description: "قصة أنيقة باللون الأحمر الملكي",
+    colors: ["أحمر"],
+  } as Product;
+
+  const fallbackHay = buildProductSearchHaystacks(fallbackBurgundy, SAMPLE_SHOP, "ar");
+  const supabaseHay = buildProductSearchHaystacks(supabaseRed, SAMPLE_SHOP, "ar");
+
+  const fallbackScore = scoreSearchMatch(fallbackHay, "فستان احمر");
+  const supabaseScore = scoreSearchMatch(supabaseHay, "فستان احمر");
+
+  assert.ok(fallbackScore > 0, "Expected fallback HH-02 burgundy dress to match 'فستان احمر'");
+  assert.ok(supabaseScore > fallbackScore, "Expected literal 'أحمر' product to rank higher");
+});

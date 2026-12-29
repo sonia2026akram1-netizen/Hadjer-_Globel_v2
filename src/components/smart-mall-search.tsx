@@ -1178,19 +1178,37 @@ export function SmartMallSearchBar({
                   </div>
                 </div>
               ) : totalMatches === 0 ? (
-                <div className="py-3">
-                  <div className="pb-3 text-center">
+                <div className="px-1 py-3">
+                  <div className="text-center">
                     <p className="text-xs font-bold text-[#0B132B]">
                       {locale === "ar"
-                        ? "عذراً، لم يتم العثور على منتجات مطابقة، جرب كلمات أخرى"
+                        ? "لم نجد منتجات مطابقة، جرّب أحد المقترحات التالية:"
                         : locale === "fr"
-                          ? "Désolé, aucun produit correspondant trouvé, essayez d'autres mots"
+                          ? "Aucun produit correspondant, essayez une suggestion :"
                           : locale === "tr"
-                            ? "Üzgünüz, eşleşen ürün bulunamadı, başka kelimeler deneyin"
+                            ? "Eşleşen ürün bulunamadı, bir öneri deneyin:"
                             : locale === "zh"
-                              ? "抱歉，未找到匹配商品，请尝试其他关键词"
-                              : "Sorry, no matching products found, try other keywords"}
+                              ? "未找到匹配商品，请尝试以下建议："
+                              : "No matching products found, try a suggestion:"}
                     </p>
+                    <div className="mt-2.5 flex flex-wrap items-center justify-center gap-1.5">
+                      {quickSuggestions.map((keyword) => (
+                        <button
+                          key={`empty-${keyword}`}
+                          type="button"
+                          onClick={() => {
+                            onQueryChange(keyword);
+                            flushDebouncedQuery(keyword);
+                            clearAiState();
+                            setDropdownOpen(true);
+                            dismissKeyboard();
+                          }}
+                          className="rounded-full border border-[#C8A24A]/50 bg-white px-2.5 py-1 text-[11px] font-bold text-[#0B132B] transition hover:border-[#C8A24A] hover:bg-[#F3E9D2]"
+                        >
+                          {keyword}
+                        </button>
+                      ))}
+                    </div>
                     <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
                       {!aiLoading && (
                         <Button
@@ -1227,7 +1245,7 @@ export function SmartMallSearchBar({
                           setDropdownOpen(false);
                           dismissKeyboard();
                         }}
-                        className="rounded-full border border-gold bg-ink px-4 py-1.5 text-xs font-bold text-champagne hover:bg-ink/90"
+                        className="rounded-full border border-[#C8A24A] bg-[#0B132B] px-4 py-1.5 text-xs font-bold text-[#F5D77F] hover:bg-[#162447]"
                       >
                         {locale === "ar"
                           ? "عرض كل المنتجات"

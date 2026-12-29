@@ -56,22 +56,28 @@ export function PavilionShopsSection({
   const info = localizePavilion(pavilion, locale);
   const trimmedQuery = searchQuery.trim();
   const visibleShops = sortShopsVipFirst(
-    (pavilion === "all" ? shops : shops.filter((shop) => shop.pavilion === pavilion)).filter(
-      (rawShop) => {
-        if (!trimmedQuery) return true;
-        if (matchesSearchQuery(buildShopSearchHaystacks(rawShop, locale), trimmedQuery)) {
-          return true;
-        }
-        return products.some(
-          (product) =>
-            rawShop.productCodes.includes(product.code) &&
-            matchesSearchQuery(buildProductSearchHaystacks(product, rawShop, locale), trimmedQuery),
-        );
-      },
-    ),
+    (pavilion === "all" || Boolean(trimmedQuery)
+      ? shops
+      : shops.filter((shop) => shop.pavilion === pavilion)
+    ).filter((rawShop) => {
+      if (!trimmedQuery) return true;
+      if (matchesSearchQuery(buildShopSearchHaystacks(rawShop, locale), trimmedQuery)) {
+        return true;
+      }
+      return products.some(
+        (product) =>
+          rawShop.productCodes.includes(product.code) &&
+          matchesSearchQuery(buildProductSearchHaystacks(product, rawShop, locale), trimmedQuery),
+      );
+    }),
   );
   const defaultRentPavilion: MallPavilionKey = pavilion === "all" ? "dz" : pavilion;
   const DirectionArrow = dir === "rtl" ? ArrowUpLeft : ArrowUpRight;
+
+  // Hide the redundant empty-shops section when searching so only CatalogSection renders the single unified empty state
+  if (trimmedQuery && visibleShops.length === 0) {
+    return null;
+  }
 
   return (
     <section id="mall-shops" dir={dir} className="border-b bg-card/50">
@@ -86,7 +92,7 @@ export function PavilionShopsSection({
               </span>
             </span>
             <h2 className="section-heading-animated mt-3 text-3xl font-extrabold tracking-tight sm:text-4xl">
-              {pavilion === "all"
+              {pavilion === "all" || Boolean(trimmedQuery)
                 ? t("rentedShopsTitle")
                 : `${t("pavilionShopsPrefix")} ${info.label}`}
             </h2>

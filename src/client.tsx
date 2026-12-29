@@ -22,14 +22,70 @@ if (import.meta.env.DEV && typeof window !== "undefined") {
 }
 
 if (typeof window !== "undefined") {
-  try {
-    sessionStorage.removeItem("hm_mod_retry");
-    sessionStorage.removeItem("hm_mod_retry_v2");
-    sessionStorage.removeItem("hm_chunk_reload");
-    sessionStorage.removeItem("hm_sw_cleared");
-  } catch {
-    // Ignore storage access restrictions
-  }
+  const readRetryRaw = (key: string): string | null => {
+    try {
+      const val = sessionStorage.getItem(key);
+      if (val !== null) return val;
+    } catch {
+      // Ignore storage access restrictions
+    }
+    try {
+      const match = String(window.name || "").match(new RegExp(`(?:^|;)${key}=([^;]*)`));
+      if (match?.[1]) return decodeURIComponent(match[1]);
+    } catch {
+      // Ignore window.name access restrictions
+    }
+    return null;
+  };
+
+  const writeRetryRaw = (key: string, value: string): boolean => {
+    let persisted = false;
+    try {
+      sessionStorage.setItem(key, value);
+      persisted = sessionStorage.getItem(key) === value;
+    } catch {
+      persisted = false;
+    }
+    if (!persisted) {
+      try {
+        const parts = String(window.name || "")
+          .split(";")
+          .filter((entry) => entry && !entry.startsWith(`${key}=`));
+        parts.push(`${key}=${encodeURIComponent(value)}`);
+        window.name = parts.join(";");
+        persisted = window.name.startsWith(`${key}=`) || window.name.includes(`;${key}=`);
+      } catch {
+        persisted = false;
+      }
+    }
+    return persisted;
+  };
+
+  const clearRetryKey = (key: string) => {
+    try {
+      sessionStorage.removeItem(key);
+    } catch {
+      // Ignore storage access restrictions
+    }
+    try {
+      if (window.name) {
+        window.name = window.name
+          .split(";")
+          .filter((entry) => entry && !entry.startsWith(`${key}=`))
+          .join(";");
+      }
+    } catch {
+      // Ignore window.name restrictions
+    }
+  };
+
+  // Clear retry counters only after hydration settles so mid-boot errors stay bounded
+  window.setTimeout(() => {
+    clearRetryKey("hm_mod_retry");
+    clearRetryKey("hm_mod_retry_v2");
+    clearRetryKey("hm_chunk_reload");
+    clearRetryKey("hm_sw_cleared");
+  }, 1500);
 
   const isModuleLoadError = (text: string) =>
     text.includes("Failed to fetch dynamically imported module") ||
@@ -38,11 +94,15 @@ if (typeof window !== "undefined") {
     text.includes("ChunkLoadError") ||
     text.includes("Loading chunk");
 
+  let chunkReloadScheduled = false;
+  const maxRetries = import.meta.env.DEV ? 3 : 2;
+
   const recoverFromChunkError = (event: Event) => {
     event.preventDefault();
+    if (chunkReloadScheduled) return;
     try {
       const now = Date.now();
-      const raw = sessionStorage.getItem("hm_chunk_reload");
+      const raw = readRetryRaw("hm_chunk_reload");
       let state = { c: 0, t: now };
       if (raw) {
         try {
@@ -57,13 +117,16 @@ if (typeof window !== "undefined") {
       if (now - state.t > 45_000) {
         state = { c: 0, t: now };
       }
-      if (state.c < 3) {
+      if (state.c < maxRetries) {
         state.c += 1;
-        sessionStorage.setItem("hm_chunk_reload", JSON.stringify(state));
+        if (!writeRetryRaw("hm_chunk_reload", JSON.stringify(state))) {
+          return;
+        }
+        chunkReloadScheduled = true;
         window.location.reload();
       }
     } catch {
-      window.location.reload();
+      // Do not blindly reload without persisted counter to prevent infinite loops
     }
   };
 

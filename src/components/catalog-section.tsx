@@ -94,7 +94,7 @@ export function CatalogSection({
     }
   };
 
-  const { filtered, usedPavilionFallback, fallbackAvailableCount } = useMemo(() => {
+  const { filtered } = useMemo(() => {
     const scoreProduct = (product: Product): number => {
       if (!trimmedQuery) return 1;
       const rawShop = getProductShop(product.code, shops);
@@ -123,30 +123,21 @@ export function CatalogSection({
         })
         .map((entry) => entry.product);
 
-    const inPavilion: Array<{ product: Product; score: number }> = [];
-    const inAllPavilions: Array<{ product: Product; score: number }> = [];
+    const matchedEntries: Array<{ product: Product; score: number }> = [];
 
     for (const product of products) {
       if (!matchesBaseFilters(product)) continue;
       const score = scoreProduct(product);
       if (score <= 0) continue;
-      inAllPavilions.push({ product, score });
       const rawShop = getProductShop(product.code, shops);
-      if (activePavilion === "all" || rawShop?.pavilion === activePavilion) {
-        inPavilion.push({ product, score });
+      // When searching by text (without locking into a single shop), search all shops across all pavilions by default.
+      if (trimmedQuery || activePavilion === "all" || rawShop?.pavilion === activePavilion) {
+        matchedEntries.push({ product, score });
       }
     }
 
-    const shouldFallback =
-      activePavilion !== "all" &&
-      Boolean(trimmedQuery) &&
-      inPavilion.length === 0 &&
-      inAllPavilions.length > 0;
-
     return {
-      filtered: shouldFallback ? sortMatches(inAllPavilions) : sortMatches(inPavilion),
-      usedPavilionFallback: shouldFallback,
-      fallbackAvailableCount: inAllPavilions.length,
+      filtered: sortMatches(matchedEntries),
     };
   }, [
     products,
@@ -159,6 +150,20 @@ export function CatalogSection({
     locale,
   ]);
 
+  const emptySuggestions = useMemo(
+    () =>
+      locale === "fr"
+        ? ["Robe", "Pyjama", "Enfant", "Tablier", "Tricot", "Satin"]
+        : locale === "en"
+          ? ["Dress", "Pajamas", "Kids", "Apron", "Knit", "Satin"]
+          : locale === "tr"
+            ? ["Elbise", "Pijama", "Çocuk", "Önlük", "Triko", "Saten"]
+            : locale === "zh"
+              ? ["连衣裙", "家居服", "童装", "围裙", "针织", "缎面"]
+              : ["فستان", "فستان عنابي", "بيجامة", "أطفال", "مئزر", "تريكو"],
+    [locale],
+  );
+
   useEffect(
     () => setVisibleCount(12),
     [trimmedQuery, activePavilion, activeShopId, search.category, search.highlight],
@@ -167,6 +172,7 @@ export function CatalogSection({
   const activeShopPavilion = activeShop ? localizePavilion(activeShop.pavilion, locale) : null;
   const [chatShopOpen, setChatShopOpen] = useState(false);
   const [chatProduct, setChatProduct] = useState<Product | null>(null);
+  const isSearching = Boolean(trimmedQuery);
 
   return (
     <section
@@ -185,120 +191,86 @@ export function CatalogSection({
           openProduct(product);
           updateSearch({ q: "" });
         }}
-        className="mb-6"
+        className="mb-5"
       />
 
       <div ref={resultsAnchorRef} className="scroll-mt-20">
-        {search.q && (
+        {isSearching && (
           <div
             data-testid="search-results-banner"
-            className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-gold/40 bg-champagne/25 px-4 py-3 text-xs font-bold text-ink shadow-sm"
+            className="mb-4 flex items-center justify-between gap-2 rounded-2xl border border-[#C8A24A]/50 bg-[#FAF8F5] px-3.5 py-2 text-xs font-bold text-[#0B132B] shadow-xs"
           >
-            <div className="flex items-center gap-2">
+            <div className="flex min-w-0 flex-1 items-center gap-2">
               {searchPulsing ? (
-                <LoaderCircle className="size-4 animate-spin text-gold" aria-hidden="true" />
+                <LoaderCircle
+                  className="size-4 shrink-0 animate-spin text-[#C8A24A]"
+                  aria-hidden="true"
+                />
               ) : (
-                <Search className="size-4 text-gold" aria-hidden="true" />
+                <Search className="size-4 shrink-0 text-[#C8A24A]" aria-hidden="true" />
               )}
-              <span>
-                {searchPulsing
-                  ? locale === "fr"
-                    ? "Recherche en cours..."
-                    : locale === "en"
-                      ? "Searching..."
-                      : locale === "tr"
-                        ? "Aranıyor..."
-                        : locale === "zh"
-                          ? "搜索中..."
-                          : "جاري البحث..."
-                  : locale === "ar"
-                    ? `نتائج البحث عن: "${search.q}"`
-                    : locale === "fr"
-                      ? `Résultats de recherche pour: "${search.q}"`
-                      : locale === "tr"
-                        ? `Arama sonuçları: "${search.q}"`
-                        : locale === "zh"
-                          ? `“${search.q}”的搜索结果`
-                          : `Search results for: "${search.q}"`}{" "}
-                ({filtered.length})
+              <span className="truncate">
+                {searchPulsing ? (
+                  locale === "fr" ? (
+                    "Recherche en cours..."
+                  ) : locale === "en" ? (
+                    "Searching..."
+                  ) : locale === "tr" ? (
+                    "Aranıyor..."
+                  ) : locale === "zh" ? (
+                    "搜索中..."
+                  ) : (
+                    "جاري البحث..."
+                  )
+                ) : (
+                  <>
+                    {locale === "ar"
+                      ? "نتائج البحث: "
+                      : locale === "fr"
+                        ? "Résultats : "
+                        : locale === "tr"
+                          ? "Sonuçlar: "
+                          : locale === "zh"
+                            ? "搜索结果："
+                            : "Results: "}
+                    <bdi dir="auto" className="font-extrabold">
+                      «{trimmedQuery}»
+                    </bdi>{" "}
+                    <span className="tabular-nums text-[#8C6D1F]">({filtered.length})</span>
+                  </>
+                )}
               </span>
+              {activePavilion !== "all" && filtered.length > 0 && (
+                <span className="hidden shrink-0 items-center gap-1 rounded-full border border-[#C8A24A]/40 bg-[#F3E9D2]/60 px-2 py-0.5 text-[10px] font-bold text-[#0B132B] sm:inline-flex">
+                  <Globe2 className="size-3 text-[#C8A24A]" aria-hidden="true" />
+                  {locale === "fr"
+                    ? "Toutes boutiques"
+                    : locale === "en"
+                      ? "All shops"
+                      : locale === "tr"
+                        ? "Tüm mağazalar"
+                        : locale === "zh"
+                          ? "全部店铺"
+                          : "في كل المحلات"}
+                </span>
+              )}
             </div>
             <button
               type="button"
               data-testid="search-results-clear-btn"
               onClick={() => updateSearch({ q: "" })}
-              className="rounded-full bg-ink px-3 py-1 text-[11px] text-champagne hover:bg-ink/90"
+              className="shrink-0 whitespace-nowrap rounded-full border border-[#C8A24A]/60 bg-[#0B132B] px-3 py-1 text-[11px] font-extrabold text-[#F5D77F] transition hover:bg-[#162447]"
             >
               {locale === "ar"
-                ? "مسح البحث"
+                ? "عرض الكل"
                 : locale === "fr"
-                  ? "Effacer"
+                  ? "Tout voir"
                   : locale === "tr"
-                    ? "Temizle"
+                    ? "Tümü"
                     : locale === "zh"
-                      ? "清除"
-                      : "Clear"}
+                      ? "全部"
+                      : "Show all"}
             </button>
-          </div>
-        )}
-
-        {usedPavilionFallback && (
-          <div
-            data-testid="search-pavilion-fallback-banner"
-            role="status"
-            className="mb-6 flex flex-col justify-between gap-3 rounded-2xl border border-[#C8A24A]/65 bg-[#0B132B] px-4 py-3 text-xs text-[#FAF8F5] shadow-md sm:flex-row sm:items-center"
-          >
-            <div className="flex items-start gap-2.5 sm:items-center">
-              <Globe2
-                className="mt-0.5 size-4 shrink-0 text-[#F5D77F] sm:mt-0"
-                aria-hidden="true"
-              />
-              <p className="font-bold leading-relaxed">
-                {locale === "fr"
-                  ? `Aucun résultat dans ${pavilionInfo.label} — affichage de ${fallbackAvailableCount} résultats d'autres pavillons`
-                  : locale === "en"
-                    ? `No results in ${pavilionInfo.label} — showing ${fallbackAvailableCount} results from other pavilions`
-                    : locale === "tr"
-                      ? `${pavilionInfo.label} içinde sonuç yok — diğer bölümlerden ${fallbackAvailableCount} sonuç gösteriliyor`
-                      : locale === "zh"
-                        ? `${pavilionInfo.label} 暂无结果 — 正在显示其他展馆的 ${fallbackAvailableCount} 件商品`
-                        : `لا توجد نتائج في ${pavilionInfo.label} — نعرض نتائج من أجنحة أخرى (${fallbackAvailableCount})`}
-              </p>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                data-testid="search-fallback-return-pavilion-btn"
-                onClick={() => updateSearch({ q: "" })}
-                className="shrink-0 rounded-full border border-[#F5D77F]/60 bg-[#FAF8F5] px-3 py-1.5 text-[11px] font-extrabold text-[#0B132B] transition hover:bg-[#F3E9D2]"
-              >
-                {locale === "fr"
-                  ? `Retour à ${pavilionInfo.label}`
-                  : locale === "en"
-                    ? `Back to ${pavilionInfo.label}`
-                    : locale === "tr"
-                      ? `${pavilionInfo.label} bölümüne dön`
-                      : locale === "zh"
-                        ? `返回 ${pavilionInfo.label}`
-                        : `الرجوع إلى ${pavilionInfo.label}`}
-              </button>
-              <button
-                type="button"
-                data-testid="search-fallback-all-pavilions-btn"
-                onClick={() => updateSearch({ pavilion: "all" })}
-                className="shrink-0 rounded-full border border-[#C8A24A] bg-[#C8A24A] px-3 py-1.5 text-[11px] font-extrabold text-[#0B132B] transition hover:bg-[#F5D77F]"
-              >
-                {locale === "fr"
-                  ? "Tous les pavillons"
-                  : locale === "en"
-                    ? "All pavilions"
-                    : locale === "tr"
-                      ? "Tüm bölümler"
-                      : locale === "zh"
-                        ? "全部展馆"
-                        : "كل الأجنحة"}
-              </button>
-            </div>
           </div>
         )}
       </div>
@@ -335,70 +307,75 @@ export function CatalogSection({
         </div>
       )}
 
-      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
-        <div>
-          <span className="section-eyebrow-luxury inline-flex items-center gap-2 rounded-full px-3.5 py-1 text-xs font-bold text-ink-foreground">
-            <span className="section-eyebrow-dot size-2 rounded-full" aria-hidden="true" />
-            <span>
-              {activeShopPavilion
-                ? `${activeShopPavilion.flag} ${activeShopPavilion.label}`
-                : activePavilion === "all" || usedPavilionFallback
-                  ? t("allPavilionProducts")
-                  : `${pavilionInfo.flag} ${pavilionInfo.label}`}
+      {(!isSearching || Boolean(activeShop)) && (
+        <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
+          <div>
+            <span className="section-eyebrow-luxury inline-flex items-center gap-2 rounded-full px-3.5 py-1 text-xs font-bold text-ink-foreground">
+              <span className="section-eyebrow-dot size-2 rounded-full" aria-hidden="true" />
+              <span>
+                {activeShopPavilion
+                  ? `${activeShopPavilion.flag} ${activeShopPavilion.label}`
+                  : activePavilion === "all"
+                    ? t("allPavilionProducts")
+                    : `${pavilionInfo.flag} ${pavilionInfo.label}`}
+              </span>
             </span>
-          </span>
-          <h2 className="section-heading-animated mt-3 flex flex-wrap items-center gap-2.5 text-3xl font-extrabold tracking-tight sm:text-4xl">
-            <span>
-              {activeShop
-                ? `${t("productsOfShop")} ${activeShop.name}`
-                : t("productCollectionTitle")}
-            </span>
-            {activeShop &&
-              (activeShop.isVerified ||
-                activeShop.isLifetimeLicense ||
-                activeShop.planId === "lifetime") && <VerifiedMerchantBadge />}
-            {activeShopRaw && isDemoShop(activeShopRaw) && <DemoBadge />}
-          </h2>
-          <div className="section-divider-luxury mt-2.5 w-24 sm:w-36" aria-hidden="true" />
-        </div>
-        <div className="flex flex-wrap items-center gap-3">
-          {activeShop && (
-            <>
+            <h2 className="section-heading-animated mt-3 flex flex-wrap items-center gap-2.5 text-3xl font-extrabold tracking-tight sm:text-4xl">
+              <span>
+                {activeShop
+                  ? `${t("productsOfShop")} ${activeShop.name}`
+                  : t("productCollectionTitle")}
+              </span>
+              {activeShop &&
+                (activeShop.isVerified ||
+                  activeShop.isLifetimeLicense ||
+                  activeShop.planId === "lifetime") && <VerifiedMerchantBadge />}
+              {activeShopRaw && isDemoShop(activeShopRaw) && <DemoBadge />}
+            </h2>
+            <div className="section-divider-luxury mt-2.5 w-24 sm:w-36" aria-hidden="true" />
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            {activeShop && (
+              <>
+                <button
+                  type="button"
+                  data-testid="catalog-chat-seller-btn"
+                  onClick={() => setChatShopOpen(true)}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-gold bg-ink px-3.5 py-1.5 text-xs font-bold text-champagne transition hover:bg-ink/90"
+                >
+                  <MessageCircle className="size-3.5 text-gold" />
+                  <span>{t("contactSeller")}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => updateSearch({ shop: "" })}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-champagne/50 px-3.5 py-1.5 text-xs font-medium text-ink"
+                >
+                  {t("clearShopFilter")} <X className="size-3.5" />
+                </button>
+              </>
+            )}
+            {search.highlight && (
               <button
                 type="button"
-                data-testid="catalog-chat-seller-btn"
-                onClick={() => setChatShopOpen(true)}
-                className="inline-flex items-center gap-1.5 rounded-full border border-gold bg-ink px-3.5 py-1.5 text-xs font-bold text-champagne transition hover:bg-ink/90"
-              >
-                <MessageCircle className="size-3.5 text-gold" />
-                <span>{t("contactSeller")}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => updateSearch({ shop: "" })}
+                onClick={() => updateSearch({ highlight: "" })}
                 className="inline-flex items-center gap-1.5 rounded-full bg-champagne/50 px-3.5 py-1.5 text-xs font-medium text-ink"
               >
-                {t("clearShopFilter")} <X className="size-3.5" />
+                {t("clearStoryFilter")} <X className="size-3.5" />
               </button>
-            </>
-          )}
-          {search.highlight && (
-            <button
-              type="button"
-              onClick={() => updateSearch({ highlight: "" })}
-              className="inline-flex items-center gap-1.5 rounded-full bg-champagne/50 px-3.5 py-1.5 text-xs font-medium text-ink"
-            >
-              {t("clearStoryFilter")} <X className="size-3.5" />
-            </button>
-          )}
-          <p className="text-xs text-muted-foreground tabular-nums">
-            {filtered.length} {t("availableModelsSuffix")}
-          </p>
+            )}
+            <p className="text-xs text-muted-foreground tabular-nums">
+              {filtered.length} {t("availableModelsSuffix")}
+            </p>
+          </div>
         </div>
-      </div>
+      )}
 
       {visible.length > 0 ? (
-        <div className="mt-7 grid grid-cols-2 gap-x-3 gap-y-7 sm:gap-x-5 lg:grid-cols-4 lg:gap-y-10">
+        <div
+          data-testid="catalog-products-grid"
+          className="mt-6 grid grid-cols-2 gap-x-3 gap-y-7 sm:mt-7 sm:gap-x-5 lg:grid-cols-4 lg:gap-y-10"
+        >
           {visible.map((product) => (
             <ProductCard
               key={product.id}
@@ -412,22 +389,22 @@ export function CatalogSection({
       ) : (
         <div
           data-testid="catalog-empty-state"
-          className="my-12 rounded-3xl border border-dashed border-[#C8A24A]/50 bg-[#FAF8F5] px-6 py-14 text-center shadow-xs"
+          className="my-6 rounded-3xl border border-[#C8A24A]/50 bg-gradient-to-b from-[#FAF8F5] to-[#F3E9D2]/35 px-5 py-10 text-center shadow-sm sm:my-10 sm:px-8 sm:py-12"
         >
-          <div className="mx-auto grid size-14 place-items-center rounded-full border border-[#C8A24A]/45 bg-[#0B132B] text-[#F5D77F] shadow-sm">
+          <div className="mx-auto grid size-14 place-items-center rounded-full border border-[#C8A24A]/60 bg-[#0B132B] text-[#F5D77F] shadow-sm">
             <Search className="size-6" aria-hidden="true" />
           </div>
-          <h3 className="mt-4 text-lg font-extrabold text-[#0B132B]">
+          <h3 className="mt-4 text-lg font-extrabold text-[#0B132B] sm:text-xl">
             {trimmedQuery
               ? locale === "fr"
-                ? "Aucun produit correspondant trouvé"
+                ? `Aucun produit trouvé pour « ${trimmedQuery} »`
                 : locale === "en"
-                  ? "No matching products found"
+                  ? `No matching products for "${trimmedQuery}"`
                   : locale === "tr"
-                    ? "Eşleşen ürün bulunamadı"
+                    ? `"${trimmedQuery}" için eşleşen ürün bulunamadı`
                     : locale === "zh"
-                      ? "未找到匹配商品"
-                      : "لم نجد منتجات مطابقة"
+                      ? `未找到与“${trimmedQuery}”匹配的商品`
+                      : `لم نجد منتجات مطابقة لـ "${trimmedQuery}"`
               : activeShop?.isUserCreated
                 ? t("emptyNewShopTitle")
                 : search.category !== "all" &&
@@ -435,43 +412,61 @@ export function CatalogSection({
                   ? t("emptyComingSoon")
                   : t("emptyNotFoundTitle")}
           </h3>
-          <p className="mx-auto mt-2 max-w-md text-xs leading-relaxed text-[#0B132B]/70">
+          <p className="mx-auto mt-2 max-w-md text-xs leading-relaxed text-[#0B132B]/75">
             {trimmedQuery
               ? locale === "fr"
-                ? "Essayez un mot plus court ou effacez la recherche pour afficher toute la collection."
+                ? "Essayez une suggestion rapide ci-dessous ou affichez tous les produits."
                 : locale === "en"
-                  ? "Try a shorter keyword or clear the search to view all available products."
+                  ? "Try a quick suggestion below or view all available products."
                   : locale === "tr"
-                    ? "Daha kısa bir kelime deneyin veya tüm ürünleri görmek için aramayı temizleyin."
+                    ? "Aşağıdaki hızlı önerilerden birini deneyin veya tüm ürünleri görüntüleyin."
                     : locale === "zh"
-                      ? "请尝试更简短的关键词，或清除搜索以查看全部商品。"
-                      : "جرّب كلمة أقصر أو اضغط على مسح البحث لعرض جميع المنتجات المتوفرة."
+                      ? "请尝试以下快捷建议，或点击查看全部商品。"
+                      : "جرّب أحد المقترحات السريعة بالأسفل أو اعرض كل المنتجات المتوفرة."
               : t("emptyNotFoundSub")}
           </p>
+          {trimmedQuery && (
+            <div
+              data-testid="catalog-empty-suggestions"
+              className="mx-auto mt-4 flex max-w-lg flex-wrap items-center justify-center gap-2"
+            >
+              {emptySuggestions.map((suggestion) => (
+                <button
+                  key={suggestion}
+                  type="button"
+                  onClick={() =>
+                    updateSearch({ q: suggestion, pavilion: "all", category: "all", highlight: "" })
+                  }
+                  className="rounded-full border border-[#C8A24A]/55 bg-white px-3.5 py-1.5 text-xs font-bold text-[#0B132B] shadow-2xs transition hover:border-[#C8A24A] hover:bg-[#F3E9D2]"
+                >
+                  {suggestion}
+                </button>
+              ))}
+            </div>
+          )}
           <Button
             type="button"
             variant="outline"
             data-testid="catalog-empty-clear-btn"
-            className="mt-5 rounded-full border-[#C8A24A] bg-[#0B132B] px-6 font-bold text-[#F5D77F] hover:bg-[#162447] hover:text-[#FAF8F5]"
+            className="mt-5 rounded-full border-[#C8A24A] bg-[#0B132B] px-6 font-extrabold text-[#F5D77F] shadow-sm hover:bg-[#162447] hover:text-[#FAF8F5]"
             onClick={() => {
-              if (trimmedQuery) {
-                updateSearch({ q: "" });
-              } else {
-                void navigate({ to: ".", search: {} });
-              }
+              void navigate({
+                to: ".",
+                search: {},
+                replace: true,
+                resetScroll: false,
+              });
             }}
           >
-            {trimmedQuery
-              ? locale === "fr"
-                ? "Effacer la recherche"
-                : locale === "en"
-                  ? "Clear search"
-                  : locale === "tr"
-                    ? "Aramayı temizle"
-                    : locale === "zh"
-                      ? "清除搜索"
-                      : "مسح البحث"
-              : t("showAllProductsAndPavilions")}
+            {locale === "fr"
+              ? "Afficher tous les produits"
+              : locale === "en"
+                ? "Show all products"
+                : locale === "tr"
+                  ? "Tüm ürünleri göster"
+                  : locale === "zh"
+                    ? "查看全部商品"
+                    : "عرض كل المنتجات"}
           </Button>
         </div>
       )}
