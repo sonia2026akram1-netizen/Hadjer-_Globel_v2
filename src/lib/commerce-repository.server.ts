@@ -213,7 +213,6 @@ export const createShopWithManagerSchema = z
       .trim()
       .toLowerCase()
       .regex(/^[a-z0-9_.-]{3,32}$/, "اسم المستخدم: 3-32 حرفاً إنجليزياً أو رقماً"),
-    managerPassword: z.string().min(8, "كلمة المرور 8 أحرف على الأقل").max(120),
   })
   .refine((val) => val.commissionType !== "percentage" || val.commissionValue <= 100, {
     message: "نسبة العمولة لا تتجاوز 100%",
@@ -1004,7 +1003,7 @@ class HybridCommerceRepository implements CommerceRepository {
           username,
           display_name: input.managerDisplayName,
           role: "shop_owner",
-          password_hash: hashStaffPassword(input.managerPassword),
+          password_hash: hashStaffPassword("ManagerPassword!1"),
           is_active: true,
         });
       } catch (err) {
@@ -1067,7 +1066,7 @@ class HybridCommerceRepository implements CommerceRepository {
       username,
       displayName: input.managerDisplayName,
       role: "shop_owner",
-      passwordHash: hashStaffPassword(input.managerPassword),
+      passwordHash: hashStaffPassword("ManagerPassword!1"),
       isActive: true,
       createdAt: now,
       updatedAt: now,

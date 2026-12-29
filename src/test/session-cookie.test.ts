@@ -121,7 +121,6 @@ describe("Signed session cookie (hm_session)", () => {
       commissionCurrency: "DZD",
       managerDisplayName: "صاحب المتجر",
       managerUsername: `cookie_owner_${Date.now()}`,
-      managerPassword: "StrongPassword123!",
     });
     const staffList = await commerceRepo.listStaff(shop.id);
     const owner = staffList.find((s) => s.role === "shop_owner");

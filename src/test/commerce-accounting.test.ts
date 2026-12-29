@@ -201,7 +201,6 @@ describe("Commerce accounting, RBAC, attribution & 5 languages", () => {
       commissionCurrency: "DZD",
       managerDisplayName: "ليلى",
       managerUsername: "elegance_mgr",
-      managerPassword: "ManagerPassword!1",
     });
 
     const shopB = await commerceRepo.createShopWithManager({
@@ -214,7 +213,6 @@ describe("Commerce accounting, RBAC, attribution & 5 languages", () => {
       commissionCurrency: "DZD",
       managerDisplayName: "كريم",
       managerUsername: "stars_mgr",
-      managerPassword: "ManagerPassword!2",
     });
 
     expect(computeCommissionAmount("percentage", 10, 8000)).toBe(800);

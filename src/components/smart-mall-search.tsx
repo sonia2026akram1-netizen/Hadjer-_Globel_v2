@@ -201,12 +201,14 @@ export function SmartMallSearchBar({
       ) {
         setDropdownOpen(false);
         setAiError(null);
+        setVoiceError(null);
       }
     };
     const handleKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         setDropdownOpen(false);
         setAiError(null);
+        setVoiceError(null);
       }
     };
     document.addEventListener("pointerdown", handleOutside, true);

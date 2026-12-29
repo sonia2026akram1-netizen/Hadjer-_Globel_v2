@@ -117,7 +117,6 @@ export function MallOwnerDashboard({
   const [newCommValue, setNewCommValue] = useState("5");
   const [newMgrName, setNewMgrName] = useState("");
   const [newMgrUser, setNewMgrUser] = useState("");
-  const [newMgrPass, setNewMgrPass] = useState("");
 
   const [editCommType, setEditCommType] = useState<CommissionType>("percentage");
   const [editCommValue, setEditCommValue] = useState("5");
@@ -312,7 +311,6 @@ export function MallOwnerDashboard({
           commissionCurrency: "DZD",
           managerDisplayName: newMgrName,
           managerUsername: newMgrUser,
-          managerPassword: newMgrPass,
         },
       },
     });
@@ -1170,19 +1168,6 @@ export function MallOwnerDashboard({
                     className="h-10 text-xs"
                   />
                 </div>
-              </div>
-              <div className="space-y-1.5">
-                <Label className="text-xs">{t("password8CharsLabel")}</Label>
-                <Input
-                  required
-                  minLength={8}
-                  type="password"
-                  dir="ltr"
-                  value={newMgrPass}
-                  onChange={(e) => setNewMgrPass(e.target.value)}
-                  placeholder="••••••••"
-                  className="h-10 text-xs"
-                />
               </div>
             </div>
 

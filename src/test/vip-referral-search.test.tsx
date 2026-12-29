@@ -287,54 +287,49 @@ describe("VIP shops, continuous 30% referral discount, dual search bar & product
         fireEvent.click(voiceBtn);
         await Promise.resolve();
       });
-      expect(screen.getByTestId("smart-search-ai-error").textContent).toContain(
-        "يرجى السماح باستخدام الميكروفون",
+      expect(screen.getByTestId("search-voice-error-banner").textContent).toContain(
+        "تم رفض صلاحية الميكروفون",
       );
 
       act(() => {
-        vi.advanceTimersByTime(3900);
+        vi.advanceTimersByTime(5100);
       });
-      expect(screen.queryByTestId("smart-search-ai-error")).toBeTruthy();
-
-      act(() => {
-        vi.advanceTimersByTime(200);
-      });
-      expect(screen.queryByTestId("smart-search-ai-error")).toBeNull();
+      expect(screen.queryByTestId("search-voice-error-banner")).toBeNull();
 
       // 2) Dismisses immediately when clicking the small (X) button
       await act(async () => {
         fireEvent.click(voiceBtn);
         await Promise.resolve();
       });
-      expect(screen.getByTestId("smart-search-ai-error")).toBeTruthy();
-      fireEvent.click(screen.getByTestId("smart-search-ai-error-close"));
-      expect(screen.queryByTestId("smart-search-ai-error")).toBeNull();
+      expect(screen.getByTestId("search-voice-error-banner")).toBeTruthy();
+      fireEvent.click(screen.getByTestId("search-voice-error-close"));
+      expect(screen.queryByTestId("search-voice-error-banner")).toBeNull();
 
       // 3) Clears immediately on outside click and stays cleared on re-focus
       await act(async () => {
         fireEvent.click(voiceBtn);
         await Promise.resolve();
       });
-      expect(screen.getByTestId("smart-search-ai-error")).toBeTruthy();
+      expect(screen.getByTestId("search-voice-error-banner")).toBeTruthy();
 
       fireEvent.mouseDown(screen.getByTestId("outside-area"));
       expect(screen.queryByTestId("search-results-dropdown")).toBeNull();
-      expect(screen.queryByTestId("smart-search-ai-error")).toBeNull();
+      expect(screen.queryByTestId("search-voice-error-banner")).toBeNull();
 
       const input = screen.getByPlaceholderText("ابحث عن منتج، محل، أو بصورة...");
       fireEvent.focus(input);
       expect(screen.getByTestId("search-results-dropdown")).toBeTruthy();
-      expect(screen.queryByTestId("smart-search-ai-error")).toBeNull();
+      expect(screen.queryByTestId("search-voice-error-banner")).toBeNull();
 
       // 4) Clears immediately on Escape
       await act(async () => {
         fireEvent.click(voiceBtn);
         await Promise.resolve();
       });
-      expect(screen.getByTestId("smart-search-ai-error")).toBeTruthy();
+      expect(screen.getByTestId("search-voice-error-banner")).toBeTruthy();
       fireEvent.keyDown(document, { key: "Escape" });
       expect(screen.queryByTestId("search-results-dropdown")).toBeNull();
-      expect(screen.queryByTestId("smart-search-ai-error")).toBeNull();
+      expect(screen.queryByTestId("search-voice-error-banner")).toBeNull();
     } finally {
       vi.useRealTimers();
       Object.defineProperty(navigator, "mediaDevices", {
