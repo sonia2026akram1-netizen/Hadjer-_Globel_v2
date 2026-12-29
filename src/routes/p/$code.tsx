@@ -6,6 +6,7 @@ import {
   LoaderCircle,
   MessageCircle,
   Printer,
+  Share2,
   ShieldCheck,
   ShoppingBag,
   Truck,
@@ -48,16 +49,70 @@ import {
   localizeShop,
 } from "@/lib/translations";
 import { cn } from "@/lib/utils";
+import {
+  buildPinterestShareUrl,
+  buildProductUrlWithUtm,
+  getClientOrigin,
+  toAbsolutePublicUrl,
+} from "@/lib/pinterest";
 import { getWhatsAppUrl } from "@/lib/whatsapp";
 
 export const Route = createFileRoute("/p/$code")({
-  loader: ({ context }) => context.queryClient.ensureQueryData(catalogQueryOptions),
-  head: ({ params }) => ({
-    meta: [
-      { title: `${params.code.toUpperCase()} | Hadjer Global Mall` },
-      { name: "robots", content: "index,follow" },
-    ],
-  }),
+  loader: async ({ context, params }) => {
+    const products = await context.queryClient.ensureQueryData(catalogQueryOptions);
+    const product =
+      products.find((p) => p.code.toUpperCase() === params.code.toUpperCase()) ?? null;
+    const shop = product ? (getProductShop(product.code) ?? null) : null;
+    const envOrigin =
+      typeof process !== "undefined"
+        ? (process.env["APP_URL"] ?? "").trim().replace(/\/+$/, "")
+        : "";
+    const origin = envOrigin || getClientOrigin();
+    return { product, shop, origin };
+  },
+  head: ({ loaderData, params }) => {
+    const product = loaderData?.product;
+    const shop = loaderData?.shop;
+    const origin = loaderData?.origin ?? "";
+    const code = params.code.toUpperCase();
+    const title = product
+      ? `${product.name}${shop ? ` | ${shop.name}` : ""} — Hadjer Global Mall`
+      : `${code} | Hadjer Global Mall`;
+    const productDetails = product
+      ? [product.fabric, product.series_sizes].filter(Boolean).join(" · ")
+      : "";
+    const description = product
+      ? (productDetails
+          ? `${product.name} — ${productDetails} · ${product.unit_price} DZD`
+          : `${product.name} — ${product.unit_price} DZD`
+        ).slice(0, 160)
+      : "اكتشف هذا المنتج داخل هاجر مول العالمي.";
+    const ogImage = product?.images?.[0] ? toAbsolutePublicUrl(product.images[0], origin) : "";
+    const ogUrl = buildProductUrlWithUtm(origin, product?.code ?? code, "pinterest");
+    return {
+      meta: [
+        { title },
+        { name: "description", content: description },
+        { name: "robots", content: "index,follow" },
+        { property: "og:type", content: "product" },
+        { property: "og:site_name", content: "Hadjer Global Mall" },
+        { property: "og:title", content: title },
+        { property: "og:description", content: description },
+        ...(ogImage ? [{ property: "og:image", content: ogImage }] : []),
+        { property: "og:url", content: ogUrl },
+        ...(product
+          ? [
+              { property: "product:price:amount", content: String(product.unit_price) },
+              { property: "product:price:currency", content: "DZD" },
+            ]
+          : []),
+        { name: "twitter:card", content: ogImage ? "summary_large_image" : "summary" },
+        { name: "twitter:title", content: title },
+        { name: "twitter:description", content: description },
+        ...(ogImage ? [{ name: "twitter:image", content: ogImage }] : []),
+      ],
+    };
+  },
   component: ProductLandingPage,
 });
 
@@ -365,6 +420,51 @@ function ProductLandingPage() {
           <MessageCircle className="size-4 text-gold" />
           <span>{t("contactSeller")}</span>
         </Button>
+
+        {(() => {
+          const origin = getClientOrigin();
+          const pinProductUrl = buildProductUrlWithUtm(origin, product.code, "pinterest");
+          const pinImage = toAbsolutePublicUrl(
+            product.images[activeImage] ?? product.images[0],
+            origin,
+          );
+          const shopLabel = productShop
+            ? localizeShop(productShop, locale).name
+            : t("mallBrandName");
+          const priceLabel = formatMarketPrice(unitPrice, marketCurrency, locale);
+          const pinHref = buildPinterestShareUrl({
+            url: pinProductUrl,
+            media: pinImage,
+            description: `${translated.name} — ${priceLabel} | ${shopLabel} — ${t("mallBrandName")}`,
+          });
+          const pinLabel =
+            locale === "fr"
+              ? "Partager sur Pinterest"
+              : locale === "en"
+                ? "Share on Pinterest"
+                : locale === "tr"
+                  ? "Pinterest'te paylaş"
+                  : locale === "zh"
+                    ? "分享到 Pinterest"
+                    : "شارك على Pinterest";
+          return (
+            <Button
+              asChild
+              variant="outline"
+              className="mt-2.5 h-11 w-full rounded-full border-[#C8A24A]/60 bg-[#FAF8F5] text-xs font-extrabold text-[#0B132B] hover:border-[#C8A24A] hover:bg-[#F3E9D2]"
+            >
+              <a
+                href={pinHref}
+                target="_blank"
+                rel="noopener noreferrer"
+                data-testid="product-pinterest-share-btn"
+              >
+                <Share2 className="size-4 text-[#B80028]" aria-hidden="true" />
+                <span>{pinLabel}</span>
+              </a>
+            </Button>
+          );
+        })()}
 
         <OutfitPairingPanel productCode={product.code} className="mt-4" />
 

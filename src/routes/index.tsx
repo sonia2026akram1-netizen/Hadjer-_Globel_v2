@@ -66,24 +66,51 @@ function validateStoreSearch(raw: Record<string, unknown>): {
 
 export const Route = createFileRoute("/")({
   validateSearch: validateStoreSearch,
-  head: () => ({
-    meta: [
-      { title: "هاجر مول العالمي | تأجير المحلات وأجنحة التسوق الدولية" },
-      {
-        name: "description",
-        content:
-          "مول تجاري عالمي بنظام تأجير المحلات للتجار مع 5 أجنحة دولية: الجزائر، الصين، تركيا، فرنسا وتونس.",
-      },
-      { property: "og:title", content: "هاجر مول العالمي | تأجير المحلات وأجنحة التسوق الدولية" },
-      {
-        property: "og:description",
-        content: "تسوّق من محلات الجزائر، الصين، تركيا، فرنسا وتونس أو افتح محلك في المول.",
-      },
-      { property: "og:type", content: "website" },
-      { name: "twitter:card", content: "summary_large_image" },
-    ],
-  }),
-  loader: ({ context }) => context.queryClient.ensureQueryData(catalogQueryOptions),
+  loaderDeps: ({ search }) => ({ shop: search.shop }),
+  loader: async ({ context, deps }) => {
+    const products = await context.queryClient.ensureQueryData(catalogQueryOptions);
+    const shop = deps.shop ? (INITIAL_MALL_SHOPS.find((s) => s.id === deps.shop) ?? null) : null;
+    const envOrigin =
+      typeof process !== "undefined"
+        ? (process.env["APP_URL"] ?? "").trim().replace(/\/+$/, "")
+        : "";
+    const origin =
+      envOrigin ||
+      (typeof window !== "undefined" && window.location?.origin ? window.location.origin : "");
+    return { productsCount: products.length, shop, origin };
+  },
+  head: ({ loaderData }) => {
+    const shop = loaderData?.shop;
+    const origin = loaderData?.origin ?? "";
+    const title = shop
+      ? `${shop.name} | هاجر مول العالمي`
+      : "هاجر مول العالمي | تأجير المحلات وأجنحة التسوق الدولية";
+    const description = shop
+      ? `${shop.specialty} — ${shop.city}. تسوّق مباشرة من محل ${shop.name} داخل هاجر مول العالمي.`
+      : "تسوّق من محلات الجزائر، الصين، تركيا، فرنسا وتونس أو افتح محلك في المول.";
+    const rawImg = shop?.image || "/assets/aistudio/hadjer-mall-header_e44629df.png";
+    const ogImage = rawImg.startsWith("http")
+      ? rawImg
+      : origin
+        ? `${origin}${rawImg.startsWith("/") ? rawImg : `/${rawImg}`}`
+        : rawImg;
+    const ogUrl = shop ? `${origin}/?shop=${encodeURIComponent(shop.id)}` : origin || "/";
+    return {
+      meta: [
+        { title },
+        { name: "description", content: description },
+        { property: "og:title", content: title },
+        { property: "og:description", content: description },
+        { property: "og:type", content: "website" },
+        { property: "og:url", content: ogUrl },
+        { property: "og:image", content: ogImage },
+        { name: "twitter:card", content: "summary_large_image" },
+        { name: "twitter:title", content: title },
+        { name: "twitter:description", content: description },
+        { name: "twitter:image", content: ogImage },
+      ],
+    };
+  },
   component: StorefrontPage,
   pendingComponent: StorefrontPending,
   errorComponent: StorefrontError,

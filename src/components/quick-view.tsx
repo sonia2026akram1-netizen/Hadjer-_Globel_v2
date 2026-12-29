@@ -40,6 +40,12 @@ import {
   isInternationalPavilion,
 } from "@/lib/shipping";
 import { trackStoreEvent } from "@/lib/analytics";
+import {
+  buildPinterestShareUrl,
+  buildProductUrlWithUtm,
+  getClientOrigin,
+  toAbsolutePublicUrl,
+} from "@/lib/pinterest";
 import { formatMarketPrice } from "@/lib/pricing";
 import {
   localizeAlgerianDelivery,
@@ -230,11 +236,18 @@ export function QuickView({ product, onClose }: { product: Product | null; onClo
   const totalAmount = Number((quantity * currencyLineUnitPrice).toFixed(2));
   const favorite = isFavorite(product.id);
 
+  const shareOrigin = getClientOrigin();
   const shareUrl =
     typeof window !== "undefined"
       ? `${window.location.origin}/p/${encodeURIComponent(product.code)}`
       : `/p/${encodeURIComponent(product.code)}`;
   const shareMessage = `${copy.shareText} — ${translated.name} (${product.code})`;
+  const pinterestUrl = buildProductUrlWithUtm(shareOrigin, product.code, "pinterest");
+  const pinterestHref = buildPinterestShareUrl({
+    url: pinterestUrl,
+    media: toAbsolutePublicUrl(product.images[0], shareOrigin),
+    description: `${translated.name} — ${formatMarketPrice(currencyPiecePrice, marketCurrency, locale)} | ${shareMessage}`,
+  });
   const whatsappShareHref = `https://wa.me/?text=${encodeURIComponent(`${shareMessage}\n${shareUrl}`)}`;
   const messengerShareHref = `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(shareUrl)}&quote=${encodeURIComponent(shareMessage)}`;
 
@@ -378,6 +391,17 @@ export function QuickView({ product, onClose }: { product: Product | null; onClo
                     >
                       <Send className="size-4 text-sky-400" />
                       <span>{copy.messenger}</span>
+                    </a>
+                    <a
+                      href={pinterestHref}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      data-testid="share-pinterest-link"
+                      onClick={() => setShareOpen(false)}
+                      className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-semibold text-champagne transition-colors hover:bg-white/10 hover:text-gold"
+                    >
+                      <Share2 className="size-4 text-rose-400" />
+                      <span>Pinterest</span>
                     </a>
                     <button
                       type="button"

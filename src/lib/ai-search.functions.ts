@@ -4,11 +4,13 @@ import { fetchPublicProducts } from "./catalog.server";
 import {
   DEFAULT_GEMINI_MODEL,
   getGeminiClient,
+  isGeminiConfigured,
   parseDataUrlAudio,
   parseDataUrlImage,
   withGeminiRetry,
 } from "./gemini.server";
 import { getProductShop, INITIAL_MALL_SHOPS } from "./mall";
+import { normalizeVoiceQueryLocally, type VoiceNormalizedQuery } from "./voice-query-normalizer";
 
 const localeEnum = z.enum(["ar", "fr", "en", "tr", "zh"]);
 
@@ -522,4 +524,150 @@ export const suggestOutfitPairingsWithGemini = createServerFn({ method: "POST" }
     }
     outfitCache.set(cacheKey, result);
     return result;
+  });
+
+const normalizeVoiceQueryInputSchema = z.object({
+  transcript: z.string().trim().min(1).max(300),
+  locale: localeEnum.default("ar"),
+});
+
+const VOICE_NORMALIZE_JSON_SCHEMA = {
+  type: "object",
+  properties: {
+    cleanQuery: {
+      type: "string",
+      description:
+        "Clean, concise searchable product query with filler speech removed (keeping product type, color, fabric, or target audience).",
+    },
+    keywords: {
+      type: "array",
+      items: { type: "string" },
+      description: "Up to 6 core search keywords.",
+    },
+    synonyms: {
+      type: "array",
+      items: { type: "string" },
+      description:
+        "Up to 10 local/multilingual shopping synonyms (e.g. Darija/Arabic/French/English/Turkish/Chinese such as تريكو, pull, kazak, sweater).",
+    },
+    summary: {
+      type: "string",
+      description: "Short, friendly 1-line confirmation of what the shopper wants.",
+    },
+  },
+  required: ["cleanQuery", "keywords", "synonyms", "summary"],
+};
+
+function localizedFallbackNotice(locale: z.infer<typeof localeEnum>): string {
+  switch (locale) {
+    case "fr":
+      return "Analyse locale rapide utilisée.";
+    case "en":
+      return "Using fast local query cleanup.";
+    case "tr":
+      return "Hızlı yerel arama iyileştirmesi kullanıldı.";
+    case "zh":
+      return "已使用快速本地语义优化。";
+    default:
+      return "تم تنظيف البحث بالوضع المجاني المحلي.";
+  }
+}
+
+export const normalizeVoiceQueryWithGemini = createServerFn({ method: "POST" })
+  .inputValidator((data) => normalizeVoiceQueryInputSchema.parse(data))
+  .handler(async ({ data }): Promise<VoiceNormalizedQuery> => {
+    const localFallback = normalizeVoiceQueryLocally(data.transcript, data.locale);
+    if (!isGeminiConfigured()) {
+      return {
+        ...localFallback,
+        source: "local",
+        notice: localizedFallbackNotice(data.locale),
+      };
+    }
+
+    try {
+      const ai = getGeminiClient();
+      const langLabel = resolveLanguageName(data.locale);
+      const interaction = await withGeminiRetry(() =>
+        ai.interactions.create({
+          model: DEFAULT_GEMINI_MODEL,
+          system_instruction: [
+            "You normalize shopping voice transcripts for 'Hadjer Global Mall' (هاجر مول العالمي).",
+            "Shoppers may speak Algerian Darija (e.g. 'راني نحوس على تريكو كحل', 'وريني روبا ساتان'), Modern Arabic, French, English, Turkish, or Chinese.",
+            "Remove greetings and filler words, fix obvious speech-to-text errors, extract clean search terms, and supply useful multilingual local synonyms matching fashion/home/kitchen/cosmetics/kids terms (e.g. تريكو / pull / kazak / sweater, روبا / فستان / robe / elbise).",
+            `Write 'summary' in ${langLabel}. Keep it concise and polite.`,
+          ].join(" "),
+          input: `Voice transcript: ${data.transcript}`,
+          generation_config: { thinking_level: "low" },
+          response_format: {
+            type: "text",
+            mime_type: "application/json",
+            schema: VOICE_NORMALIZE_JSON_SCHEMA,
+          },
+          store: false,
+        }),
+      );
+
+      const rawText = interaction.output_text?.trim();
+      if (!rawText) {
+        return {
+          ...localFallback,
+          source: "local",
+          notice: localizedFallbackNotice(data.locale),
+        };
+      }
+
+      const parsed = JSON.parse(rawText) as {
+        cleanQuery?: unknown;
+        keywords?: unknown;
+        synonyms?: unknown;
+        summary?: unknown;
+      };
+
+      const cleanQuery =
+        typeof parsed.cleanQuery === "string" && parsed.cleanQuery.trim()
+          ? parsed.cleanQuery.trim().slice(0, 140)
+          : localFallback.cleanQuery;
+
+      const geminiKeywords = Array.isArray(parsed.keywords)
+        ? parsed.keywords
+            .filter((k): k is string => typeof k === "string" && k.trim().length > 0)
+            .map((k) => k.trim())
+            .slice(0, 6)
+        : [];
+
+      const geminiSynonyms = Array.isArray(parsed.synonyms)
+        ? parsed.synonyms
+            .filter((s): s is string => typeof s === "string" && s.trim().length > 0)
+            .map((s) => s.trim())
+            .slice(0, 10)
+        : [];
+
+      const keywords = Array.from(new Set([...geminiKeywords, ...localFallback.keywords])).slice(
+        0,
+        6,
+      );
+      const synonyms = Array.from(new Set([...geminiSynonyms, ...localFallback.synonyms])).slice(
+        0,
+        12,
+      );
+
+      return {
+        rawQuery: data.transcript,
+        cleanQuery,
+        keywords,
+        synonyms,
+        source: "gemini",
+        summary:
+          typeof parsed.summary === "string" && parsed.summary.trim()
+            ? parsed.summary.trim().slice(0, 140)
+            : localFallback.summary,
+      };
+    } catch {
+      return {
+        ...localFallback,
+        source: "local",
+        notice: localizedFallbackNotice(data.locale),
+      };
+    }
   });

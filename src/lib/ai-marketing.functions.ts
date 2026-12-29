@@ -5,9 +5,12 @@ import { assertShopSession } from "./commerce-repository.server";
 import {
   DEFAULT_GEMINI_MODEL,
   getGeminiClient,
+  isGeminiConfigured,
   parseDataUrlImage,
   withGeminiRetry,
 } from "./gemini.server";
+import { getProductShop } from "./mall";
+import { buildLocalMarketingCopy, type FiveLanguageMarketingCopy } from "./pinterest";
 
 const tokenSchema = z.string().trim().min(16).max(256);
 
@@ -430,3 +433,252 @@ export const suggestPhotoStudioPresetWithGemini = createServerFn({ method: "POST
           : copy.studioDefaultTip,
     };
   });
+
+// --- Marketing Studio (Merchant-only, free-first with optional Gemini) ---
+
+const studioStatusInputSchema = z.object({
+  token: tokenSchema,
+});
+
+export const getMarketingStudioAiStatus = createServerFn({ method: "POST" })
+  .inputValidator((data) => studioStatusInputSchema.parse(data))
+  .handler(async ({ data }): Promise<{ geminiConfigured: boolean }> => {
+    await assertShopSession(data.token, ["shop_owner", "shop_manager"]);
+    return { geminiConfigured: isGeminiConfigured() };
+  });
+
+const localizedCopyItemSchema = {
+  type: "object",
+  properties: {
+    title: { type: "string" },
+    description: { type: "string" },
+    hashtags: { type: "array", items: { type: "string" } },
+    altText: { type: "string" },
+  },
+  required: ["title", "description", "hashtags", "altText"],
+};
+
+const FIVE_LANG_COPY_SCHEMA = {
+  type: "object",
+  properties: {
+    ar: localizedCopyItemSchema,
+    fr: localizedCopyItemSchema,
+    en: localizedCopyItemSchema,
+    tr: localizedCopyItemSchema,
+    zh: localizedCopyItemSchema,
+  },
+  required: ["ar", "fr", "en", "tr", "zh"],
+};
+
+const studioCopyInputSchema = z.object({
+  token: tokenSchema,
+  productName: z.string().trim().min(1).max(180),
+  shortDesc: z.string().trim().max(500).optional(),
+  shopName: z.string().trim().min(1).max(120),
+  priceLabel: z.string().trim().max(60).optional(),
+  productUrl: z.string().trim().max(500).optional(),
+});
+
+function sanitizeHashtagArray(raw: unknown, fallback: string[]): string[] {
+  if (!Array.isArray(raw)) return fallback;
+  const cleaned = raw
+    .filter((item): item is string => typeof item === "string")
+    .map((tag) => {
+      const normalized = tag.trim().replace(/\s+/g, "_");
+      return normalized.startsWith("#") ? normalized : `#${normalized}`;
+    })
+    .filter((tag) => tag.length > 1)
+    .slice(0, 8);
+  return cleaned.length > 0 ? cleaned : fallback;
+}
+
+export const generateMarketingStudioCopyWithGemini = createServerFn({ method: "POST" })
+  .inputValidator((data) => studioCopyInputSchema.parse(data))
+  .handler(
+    async ({
+      data,
+    }): Promise<{ mode: "gemini" | "free"; copy: FiveLanguageMarketingCopy; notice?: string }> => {
+      await assertShopSession(data.token, ["shop_owner", "shop_manager"]);
+      const safeUrl = sanitizeProductUrl(data.productUrl);
+      const localFallback = buildLocalMarketingCopy({
+        productName: data.productName,
+        ...(data.shortDesc ? { shortDesc: data.shortDesc } : {}),
+        shopName: data.shopName,
+        ...(data.priceLabel ? { priceLabel: data.priceLabel } : {}),
+        ...(safeUrl ? { productUrl: safeUrl } : {}),
+      });
+
+      if (!isGeminiConfigured()) {
+        return {
+          mode: "free",
+          copy: localFallback,
+          notice: "الوضع المجاني نشط — تم توليد النصوص الخمس لغات محلياً بدون مفتاح.",
+        };
+      }
+
+      try {
+        const ai = getGeminiClient();
+        const prompt = [
+          `Shop: ${data.shopName}`,
+          `Product: ${data.productName}`,
+          data.priceLabel ? `Price: ${data.priceLabel}` : "",
+          data.shortDesc ? `Short description: ${data.shortDesc}` : "",
+          safeUrl ? `Link to include: ${safeUrl}` : "",
+          "Generate high-converting Pinterest SEO copy in ALL 5 languages: Arabic (ar), French (fr), English (en), Turkish (tr), and Simplified Chinese (zh).",
+          "For each language provide: title (concise & clickable), description (2-3 crisp lines ending with a call to action), hashtags (5-7 clean tags starting with #), and altText (accurate image description).",
+          "Do NOT invent discounts or fake stock numbers.",
+        ]
+          .filter(Boolean)
+          .join("\n");
+
+        const interaction = await withGeminiRetry(() =>
+          ai.interactions.create({
+            model: DEFAULT_GEMINI_MODEL,
+            system_instruction:
+              "You are a senior multilingual Pinterest & e-commerce SEO copywriter for Hadjer Global Mall.",
+            input: prompt,
+            generation_config: { thinking_level: "low" },
+            response_format: {
+              type: "text",
+              mime_type: "application/json",
+              schema: FIVE_LANG_COPY_SCHEMA,
+            },
+            store: false,
+          }),
+        );
+
+        const rawText = interaction.output_text?.trim();
+        if (!rawText) {
+          return { mode: "free", copy: localFallback };
+        }
+        const parsed = JSON.parse(rawText) as Partial<
+          Record<keyof FiveLanguageMarketingCopy, Partial<FiveLanguageMarketingCopy["ar"]>>
+        >;
+        const locales: Array<keyof FiveLanguageMarketingCopy> = ["ar", "fr", "en", "tr", "zh"];
+        const merged = { ...localFallback };
+        for (const loc of locales) {
+          const item = parsed[loc];
+          if (!item) continue;
+          merged[loc] = {
+            title:
+              typeof item.title === "string" && item.title.trim()
+                ? item.title.trim()
+                : localFallback[loc].title,
+            description:
+              typeof item.description === "string" && item.description.trim()
+                ? item.description.trim()
+                : localFallback[loc].description,
+            hashtags: sanitizeHashtagArray(item.hashtags, localFallback[loc].hashtags),
+            altText:
+              typeof item.altText === "string" && item.altText.trim()
+                ? item.altText.trim()
+                : localFallback[loc].altText,
+          };
+        }
+        return { mode: "gemini", copy: merged };
+      } catch {
+        return {
+          mode: "free",
+          copy: localFallback,
+          notice: "تعذر الاتصال بـ Gemini حالياً — تم توليد النصوص بالوضع المجاني المحلي.",
+        };
+      }
+    },
+  );
+
+const studioBgInputSchema = z.object({
+  token: tokenSchema,
+  imageDataUrl: z.string().min(32).max(7_000_000),
+  promptAr: z.string().trim().min(3).max(400),
+  count: z.number().int().min(1).max(4).default(2),
+  productCode: z.string().trim().max(64).optional(),
+});
+
+export const generateProductBackgroundsWithGemini = createServerFn({ method: "POST" })
+  .inputValidator((data) => studioBgInputSchema.parse(data))
+  .handler(
+    async ({ data }): Promise<{ mode: "gemini" | "free"; images: string[]; notice?: string }> => {
+      const session = await assertShopSession(data.token, ["shop_owner", "shop_manager"]);
+
+      // Strict shop isolation check if productCode is provided
+      if (data.productCode && session.shopId) {
+        const ownerShop = getProductShop(data.productCode);
+        if (ownerShop && ownerShop.id !== session.shopId) {
+          throw new Error("غير مصرح بالوصول إلى منتج محل آخر.");
+        }
+      }
+
+      if (!isGeminiConfigured()) {
+        return {
+          mode: "free",
+          images: [],
+          notice: "الوضع المجاني نشط — مفتاح Gemini غير مُعدّ، استخدم القوالب المجانية بالمتصفح.",
+        };
+      }
+
+      const { mimeType, base64Data } = parseDataUrlImage(data.imageDataUrl);
+      const ai = getGeminiClient();
+      const targetCount = Math.min(4, Math.max(1, data.count));
+      const images: string[] = [];
+
+      try {
+        for (let i = 0; i < targetCount; i += 1) {
+          const variationHint =
+            i === 0
+              ? "clean hero commercial composition, soft studio key light"
+              : i === 1
+                ? "slightly angled lifestyle composition, warm ambient glow and natural shadow"
+                : i === 2
+                  ? "luxury editorial pedestal presentation, crisp highlights"
+                  : "minimal boutique display with subtle depth of field";
+
+          const interaction = await withGeminiRetry(
+            () =>
+              ai.interactions.create({
+                model: "gemini-3.1-flash-lite-image",
+                input: [
+                  { type: "image", data: base64Data, mime_type: mimeType },
+                  {
+                    type: "text",
+                    text: [
+                      "Keep the exact main product from the uploaded image intact (preserve its shape, color, fabric, and details).",
+                      `Place the product on a completely new, unique commercial photography background matching this merchant request: ${data.promptAr}.`,
+                      `Art direction: ${variationHint}.`,
+                      "Do NOT add text, watermarks, or logos.",
+                    ].join(" "),
+                  },
+                ],
+                response_format: {
+                  type: "image",
+                  aspect_ratio: "2:3",
+                },
+                store: false,
+              }),
+            1,
+          );
+
+          const out = interaction.output_image;
+          if (out?.data) {
+            images.push(`data:${out.mime_type || "image/png"};base64,${out.data}`);
+          }
+        }
+      } catch {
+        if (images.length === 0) {
+          return {
+            mode: "free",
+            images: [],
+            notice:
+              "توليد الصور بالذكاء الاصطناعي غير متاح حالياً (قد يتطلب مفتاح Gemini مفعّل للفوترة). يمكنك المتابعة فوراً بالوضع المجاني بالمتصفح.",
+          };
+        }
+      }
+
+      return {
+        mode: images.length > 0 ? "gemini" : "free",
+        images,
+        ...(images.length === 0
+          ? { notice: "لم تُنتج صور جديدة؛ يمكنك استخدام الخلفيات المجانية بالمتصفح مباشرة." }
+          : {}),
+      };
+    },
+  );

@@ -20,6 +20,7 @@ import {
   ScanLine,
   ShieldBan,
   ShoppingBag,
+  Sparkles,
   Store,
   Tag,
   TrendingUp,
@@ -78,6 +79,7 @@ import { DirectSaleDialog } from "./direct-sale-dialog";
 import { LanguageMenuButton } from "./language-menu-button";
 import { useLanguage } from "./language-provider";
 import { MerchantVerificationCard } from "./merchant-verification-card";
+import { MarketingStudioPanel } from "./marketing-studio-panel";
 import { PostGeneratorDialog } from "./post-generator-dialog";
 import { QuickBarcodePosDialog } from "./quick-barcode-pos-dialog";
 import { VerifiedMerchantBadge } from "./verified-merchant-badge";
@@ -87,6 +89,7 @@ type AdminTab =
   | "products"
   | "orders"
   | "messages"
+  | "marketing"
   | "customers"
   | "shipping"
   | "reports"
@@ -100,6 +103,7 @@ const ADMIN_UI_COPY: Record<
     logoSaved: string;
     logoFailed: string;
     tabMessages: string;
+    tabMarketing: string;
     logoBtnTitle: string;
     changeLogo: string;
     uploadLogo: string;
@@ -112,6 +116,7 @@ const ADMIN_UI_COPY: Record<
     logoSaved: "تم حفظ شعار المحل بنجاح",
     logoFailed: "تعذر حفظ شعار المحل",
     tabMessages: "💬 رسائل الزبائن",
+    tabMarketing: "استوديو التسويق",
     logoBtnTitle: "رفع أو تغيير شعار المحل (Logo)",
     changeLogo: "تغيير الشعار",
     uploadLogo: "رفع شعار المحل",
@@ -123,6 +128,7 @@ const ADMIN_UI_COPY: Record<
     logoSaved: "Logo de la boutique enregistré",
     logoFailed: "Impossible d'enregistrer le logo",
     tabMessages: "💬 Messages clients",
+    tabMarketing: "Studio marketing",
     logoBtnTitle: "Téléverser ou changer le logo",
     changeLogo: "Changer le logo",
     uploadLogo: "Ajouter un logo",
@@ -134,6 +140,7 @@ const ADMIN_UI_COPY: Record<
     logoSaved: "Shop logo saved",
     logoFailed: "Could not save shop logo",
     tabMessages: "💬 Customer Messages",
+    tabMarketing: "Marketing Studio",
     logoBtnTitle: "Upload or change shop logo",
     changeLogo: "Change Logo",
     uploadLogo: "Upload Shop Logo",
@@ -145,6 +152,7 @@ const ADMIN_UI_COPY: Record<
     logoSaved: "Mağaza logosu kaydedildi",
     logoFailed: "Mağaza logosu kaydedilemedi",
     tabMessages: "💬 Müşteri Mesajları",
+    tabMarketing: "Pazarlama Stüdyosu",
     logoBtnTitle: "Mağaza logosunu yükle veya değiştir",
     changeLogo: "Logoyu Değiştir",
     uploadLogo: "Mağaza Logosu Yükle",
@@ -156,6 +164,7 @@ const ADMIN_UI_COPY: Record<
     logoSaved: "店铺标志已保存",
     logoFailed: "无法保存店铺标志",
     tabMessages: "💬 顾客消息",
+    tabMarketing: "营销工作室",
     logoBtnTitle: "上传或更换店铺标志 (Logo)",
     changeLogo: "更换标志",
     uploadLogo: "上传店铺标志",
@@ -305,6 +314,12 @@ export function AdminDashboard({
       icon: MessageCircle,
       visible: canSeeOrders,
       badge: unreadMessagesCount,
+    },
+    {
+      id: "marketing",
+      label: ui.tabMarketing,
+      icon: Sparkles,
+      visible: canManageOperations,
     },
     { id: "customers", label: t("tabCustomers"), icon: Users, visible: canSeeFinance },
     { id: "shipping", label: t("tabShipping"), icon: Globe, visible: canManageOperations },
@@ -795,6 +810,15 @@ export function AdminDashboard({
             token={session.token}
             shopId={session.shopId}
             onUnreadChange={setUnreadMessagesCount}
+          />
+        )}
+
+        {activeTab === "marketing" && canManageOperations && (
+          <MarketingStudioPanel
+            products={products}
+            token={session.token}
+            shopName={session.shopName ?? t("mallBrandName")}
+            shopLogoDataUrl={shopLogoUrl}
           />
         )}
 
