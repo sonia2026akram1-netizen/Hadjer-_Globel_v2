@@ -58,6 +58,7 @@ export type ShopDataJsonb = {
   due_commission_total?: number;
   paid_commission_total?: number;
   commission_payments?: CommissionPaymentRecord[];
+  recovery_code_hash?: string;
 };
 
 export type ShopSubscriptionStatus = {
@@ -177,6 +178,7 @@ export type PendingShopRegistrationResult = {
   planName: string;
   isActive: false;
   createdAt: string;
+  recoveryCode?: string;
 };
 
 export type MallOwnerOverview = {

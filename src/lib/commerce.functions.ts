@@ -17,6 +17,7 @@ import {
   recordCommissionPaymentSchema,
   recordPaymentSchema,
   registerPendingShopSchema,
+  resetStaffPasswordSchema,
   resolveOrderSubtotalsByShop,
   updateInvoiceVersementSchema,
   updateShopCommissionSchema,
@@ -167,6 +168,12 @@ export const loginMerchantAccount = createServerFn({ method: "POST" })
         ? await fetchAdminProducts(session.shopId)
         : [];
     return { session, products };
+  });
+
+export const resetMerchantPassword = createServerFn({ method: "POST" })
+  .inputValidator((data) => resetStaffPasswordSchema.parse(data))
+  .handler(async ({ data }) => {
+    return commerceRepo.resetStaffPasswordWithRecoveryCode(data);
   });
 
 export const registerPendingShop = createServerFn({ method: "POST" })

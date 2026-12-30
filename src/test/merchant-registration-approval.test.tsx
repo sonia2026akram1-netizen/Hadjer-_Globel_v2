@@ -928,4 +928,56 @@ describe("Merchant pending self-registration, approval workflow, and portal", ()
     expect(screen.getByTestId("add-model-btn")).toBeDisabled();
     expect(screen.getByTestId("quick-barcode-pos-btn")).toBeDisabled();
   });
+
+  it("enables merchant password recovery using secret recovery code and rejects incorrect code", async () => {
+    const username = `recovery_user_${Date.now()}`;
+    const initialPass = "OldPassword#123";
+    const customRecoveryCode = "SEC-778899";
+
+    const reg = await commerceRepo.registerPendingShop({
+      ownerName: "ياسين",
+      shopName: "متجر الهدى",
+      pavilion: "dz",
+      city: "الجزائر",
+      specialty: "عطور",
+      phone: "+213555990011",
+      planId: "monthly",
+      username,
+      password: initialPass,
+      recoveryCode: customRecoveryCode,
+    });
+
+    expect(reg.recoveryCode).toBe(customRecoveryCode);
+
+    // Activate shop so merchant can login
+    await commerceRepo.setShopActive(reg.shopId, true);
+
+    // Merchant logs in with initial password
+    const auth1 = await commerceRepo.authenticateStaff(username, initialPass);
+    expect(auth1.username).toBe(username);
+
+    // Wrong recovery code is rejected
+    await expect(
+      commerceRepo.resetStaffPasswordWithRecoveryCode({
+        username,
+        recoveryCode: "WRONG-CODE",
+        newPassword: "BrandNewPassword#999",
+      }),
+    ).rejects.toThrow("الرمز السري للاسترجاع غير صحيح");
+
+    // Correct recovery code resets password successfully
+    const resetRes = await commerceRepo.resetStaffPasswordWithRecoveryCode({
+      username,
+      recoveryCode: customRecoveryCode,
+      newPassword: "BrandNewPassword#999",
+    });
+    expect(resetRes.success).toBe(true);
+
+    // Old password no longer works
+    await expect(commerceRepo.authenticateStaff(username, initialPass)).rejects.toThrow();
+
+    // New password authenticates successfully
+    const auth2 = await commerceRepo.authenticateStaff(username, "BrandNewPassword#999");
+    expect(auth2.username).toBe(username);
+  });
 });

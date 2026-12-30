@@ -2,6 +2,7 @@ import { useServerFn } from "@tanstack/react-start";
 import {
   ArrowDown,
   Check,
+  Copy,
   Crown,
   Eye,
   EyeOff,
@@ -53,6 +54,7 @@ type SubmittedShopSummary = {
   specialty: string;
   planId: ShopPackageType;
   isVerified: boolean;
+  recoveryCode?: string;
 };
 
 export function OpenShopDialog({
@@ -76,10 +78,12 @@ export function OpenShopDialog({
   const [planId, setPlanId] = useState<ShopPackageType>("lifetime");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
+  const [recoveryCode, setRecoveryCode] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [createdShop, setCreatedShop] = useState<SubmittedShopSummary | null>(null);
+  const [copiedCode, setCopiedCode] = useState(false);
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const formSectionRef = useRef<HTMLFormElement>(null);
   const ownerInputRef = useRef<HTMLInputElement>(null);
@@ -105,6 +109,8 @@ export function OpenShopDialog({
       setError("");
       setCreatedShop(null);
       setShowPassword(false);
+      setRecoveryCode("");
+      setCopiedCode(false);
     }
   }, [open, defaultPavilion]);
 
@@ -204,6 +210,15 @@ export function OpenShopDialog({
       );
       return null;
     }
+    const trimmedRec = recoveryCode.trim();
+    if (trimmedRec && trimmedRec.length < 4) {
+      setError(
+        locale === "ar"
+          ? "الرمز السري للاسترجاع يجب أن لا يقل عن 4 خانات"
+          : "Recovery code must be at least 4 characters long",
+      );
+      return null;
+    }
 
     return {
       ownerName: trimmedOwner,
@@ -215,6 +230,7 @@ export function OpenShopDialog({
       planId,
       username: normalizedUsername,
       password,
+      ...(trimmedRec ? { recoveryCode: trimmedRec } : {}),
     };
   };
 
@@ -228,6 +244,7 @@ export function OpenShopDialog({
     try {
       const res = await registerFn({ data: payload });
       setPassword("");
+      setRecoveryCode("");
       setError("");
       setCreatedShop({
         id: res.shopId,
@@ -239,6 +256,7 @@ export function OpenShopDialog({
         specialty: res.specialty,
         planId: res.planId,
         isVerified: res.planId === "lifetime",
+        recoveryCode: res.recoveryCode,
       });
     } catch (err) {
       setError(err instanceof Error ? err.message : "تعذر إرسال طلب تسجيل المحل");
@@ -347,6 +365,52 @@ export function OpenShopDialog({
                 ({localizedSelectedPlan.period})
               </p>
             </div>
+
+            {createdShop.recoveryCode && (
+              <div
+                data-testid="open-shop-recovery-code-card"
+                className="mx-auto mt-4 w-full max-w-md rounded-2xl border-2 border-gold/70 bg-champagne/30 p-4 text-start shadow-sm"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-ink">
+                    {t("merchantRecoveryCodeCardTitle")}
+                  </span>
+                  <span
+                    data-testid="open-shop-recovery-code-display"
+                    className="rounded-md border border-gold/60 bg-background px-3 py-1 font-mono text-base font-black tracking-widest text-ink select-all tabular-nums"
+                  >
+                    {createdShop.recoveryCode}
+                  </span>
+                </div>
+                <p className="mt-2 text-xs leading-5 text-neutral-700">
+                  {t("merchantRecoveryCodeCardHint")}
+                </p>
+                <div className="mt-3 flex justify-end">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    data-testid="open-shop-copy-recovery-btn"
+                    onClick={() => {
+                      if (createdShop.recoveryCode) {
+                        void navigator.clipboard?.writeText?.(createdShop.recoveryCode);
+                        setCopiedCode(true);
+                        setTimeout(() => setCopiedCode(false), 2500);
+                      }
+                    }}
+                    className="h-8 gap-1.5 rounded-full border-gold/60 text-xs font-bold hover:bg-gold/20"
+                  >
+                    {copiedCode ? (
+                      <Check className="size-3.5 text-emerald-600" />
+                    ) : (
+                      <Copy className="size-3.5 text-gold" />
+                    )}
+                    <span>{copiedCode ? t("copiedToClipboard") : t("copyRecoveryCodeBtn")}</span>
+                  </Button>
+                </div>
+              </div>
+            )}
+
             <div className="mt-6 flex flex-col justify-center gap-3 sm:flex-row">
               <Button
                 asChild
@@ -948,6 +1012,37 @@ export function OpenShopDialog({
                         {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
                       </button>
                     </div>
+                  </div>
+
+                  <div className="min-w-0 space-y-1.5 sm:col-span-2">
+                    <div className="flex items-center justify-between">
+                      <Label htmlFor="rent-shop-recovery" className="text-xs font-bold">
+                        {t("openShopRecoveryCodeLabel")}
+                      </Label>
+                      <button
+                        type="button"
+                        data-testid="open-shop-generate-recovery-btn"
+                        onClick={() => {
+                          const rand = Math.floor(100000 + Math.random() * 900000).toString();
+                          setRecoveryCode(rand);
+                        }}
+                        className="text-[11px] font-bold text-gold hover:underline focus-visible:outline-none"
+                      >
+                        {locale === "ar" ? "توليد كود تلقائي" : "Generate code"}
+                      </button>
+                    </div>
+                    <Input
+                      id="rent-shop-recovery"
+                      data-testid="open-shop-recovery-input"
+                      dir="ltr"
+                      value={recoveryCode}
+                      onChange={(e) => setRecoveryCode(e.target.value)}
+                      placeholder={t("openShopRecoveryCodePlaceholder")}
+                      className="h-10 bg-background font-mono text-start"
+                    />
+                    <p className="text-[11px] leading-4 text-muted-foreground">
+                      {t("openShopRecoveryCodeHint")}
+                    </p>
                   </div>
                 </div>
 

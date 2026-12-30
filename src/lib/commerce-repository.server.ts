@@ -118,6 +118,7 @@ export type ShopRecord = {
   dueCommissionTotal?: number;
   paidCommissionTotal?: number;
   commissionPayments?: CommissionPaymentRecord[];
+  recoveryCodeHash?: string;
   createdAt: string;
   updatedAt: string;
 };
@@ -143,6 +144,7 @@ type ShopExtraMeta = {
   deliveredSalesTotal?: number;
   dueCommissionTotal?: number;
   paidCommissionTotal?: number;
+  recoveryCodeHash?: string;
   commissionPayments?: CommissionPaymentRecord[];
 };
 
@@ -181,6 +183,7 @@ type CommissionLedgerEntry = {
 
 type StaffAccountRecord = StaffAccountPublic & {
   passwordHash: string;
+  recoveryCodeHash?: string;
 };
 
 export type AuthSession = {
@@ -236,6 +239,26 @@ export const registerPendingShopSchema = z.object({
     .toLowerCase()
     .regex(/^[a-z0-9_.-]{3,32}$/, "اسم المستخدم: 3-32 حرفاً إنجليزياً أو رقماً"),
   password: z.string().min(8, "كلمة السر يجب أن تكون 8 أحرف على الأقل").max(120),
+  recoveryCode: z
+    .string()
+    .trim()
+    .min(4, "الرمز السري للاسترجاع لا يقل عن 4 أحرف")
+    .max(64)
+    .optional(),
+});
+
+export const resetStaffPasswordSchema = z.object({
+  username: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .regex(/^[a-z0-9_.-]{3,32}$/, "اسم المستخدم: 3-32 حرفاً إنجليزياً أو رقماً"),
+  recoveryCode: z
+    .string()
+    .trim()
+    .min(4, "الرمز السري للاسترجاع يجب ألا يقل عن 4 خانات")
+    .max(64),
+  newPassword: z.string().min(8, "كلمة المرور الجديدة يجب أن تكون 8 أحرف على الأقل").max(120),
 });
 
 export const updateShopCommissionSchema = z
@@ -684,6 +707,11 @@ class HybridCommerceRepository implements CommerceRepository {
         : Array.isArray(extra?.commissionPayments)
           ? { commissionPayments: extra.commissionPayments }
           : {}),
+      ...(typeof rawData?.recovery_code_hash === "string"
+        ? { recoveryCodeHash: rawData.recovery_code_hash }
+        : typeof extra?.recoveryCodeHash === "string"
+          ? { recoveryCodeHash: extra.recoveryCodeHash }
+          : {}),
       createdAt: row.created_at,
       updatedAt: row.updated_at,
     };
@@ -718,6 +746,7 @@ class HybridCommerceRepository implements CommerceRepository {
       ...(Array.isArray(shop.commissionPayments)
         ? { commission_payments: shop.commissionPayments }
         : {}),
+      ...(shop.recoveryCodeHash ? { recovery_code_hash: shop.recoveryCodeHash } : {}),
     };
   }
 
@@ -969,6 +998,9 @@ class HybridCommerceRepository implements CommerceRepository {
 
     const monthlyPlanInfo = RENTAL_PLANS.find((p) => p.id === "monthly");
     const monthlyPlanName = monthlyPlanInfo?.name ?? "الباقة الشهرية";
+    const recoveryCode = Math.floor(100000 + Math.random() * 900000).toString();
+    const recoveryCodeHash = hashStaffPassword(recoveryCode);
+
     const createdShopData: ShopDataJsonb = {
       package_type: "monthly",
       plan_name: monthlyPlanName,
@@ -976,6 +1008,7 @@ class HybridCommerceRepository implements CommerceRepository {
       trial_ends_at: null,
       max_products: null,
       commission_rate: Number(input.commissionValue.toFixed(2)),
+      recovery_code_hash: recoveryCodeHash,
     };
 
     if (hasSupabaseAdminEnv()) {
@@ -1022,6 +1055,7 @@ class HybridCommerceRepository implements CommerceRepository {
         ...(referredByCode ? { referredByCode } : {}),
         subscriptionPaidMonth: currentMonth,
         monthlyPlanPriceDzd: DEFAULT_MONTHLY_PLAN_PRICE_DZD,
+        recoveryCodeHash,
       });
 
       const shop = this.mapDbShopRow(insertedShop);
@@ -1055,6 +1089,7 @@ class HybridCommerceRepository implements CommerceRepository {
       commissionType: input.commissionType,
       commissionValue: Number(input.commissionValue.toFixed(2)),
       commissionCurrency: input.commissionCurrency,
+      recoveryCodeHash,
       createdAt: now,
       updatedAt: now,
     };
@@ -1067,6 +1102,7 @@ class HybridCommerceRepository implements CommerceRepository {
       displayName: input.managerDisplayName,
       role: "shop_owner",
       passwordHash: hashStaffPassword("ManagerPassword!1"),
+      recoveryCodeHash,
       isActive: true,
       createdAt: now,
       updatedAt: now,
@@ -1091,6 +1127,13 @@ class HybridCommerceRepository implements CommerceRepository {
     const trialDays = isFreeTrial ? FREE_TRIAL_DAYS : 0;
     const maxProducts = isFreeTrial ? FREE_TRIAL_MAX_PRODUCTS : null;
     const city = input.city.trim();
+    const rawRecovery = input.recoveryCode?.trim();
+    const recoveryCode =
+      rawRecovery && rawRecovery.length >= 4
+        ? rawRecovery
+        : Math.floor(100000 + Math.random() * 900000).toString();
+    const recoveryCodeHash = hashStaffPassword(recoveryCode);
+
     const shopData: ShopDataJsonb = {
       package_type: input.planId,
       plan_name: planName,
@@ -1100,6 +1143,7 @@ class HybridCommerceRepository implements CommerceRepository {
       commission_rate: DEFAULT_MALL_COMMISSION_RATE,
       specialty: input.specialty,
       owner_name: input.ownerName,
+      recovery_code_hash: recoveryCodeHash,
     };
 
     if (hasSupabaseAdminEnv()) {
@@ -1149,6 +1193,7 @@ class HybridCommerceRepository implements CommerceRepository {
         referralCode,
         subscriptionPaidMonth: null,
         monthlyPlanPriceDzd: isFreeTrial ? 0 : DEFAULT_MONTHLY_PLAN_PRICE_DZD,
+        recoveryCodeHash,
       });
 
       return {
@@ -1163,6 +1208,7 @@ class HybridCommerceRepository implements CommerceRepository {
         planName,
         isActive: false,
         createdAt: insertedShop.created_at,
+        recoveryCode,
       };
     }
 
@@ -1194,6 +1240,7 @@ class HybridCommerceRepository implements CommerceRepository {
       commissionType: "percentage",
       commissionValue: DEFAULT_MALL_COMMISSION_RATE,
       commissionCurrency: "DZD",
+      recoveryCodeHash,
       createdAt: now,
       updatedAt: now,
     };
@@ -1207,6 +1254,7 @@ class HybridCommerceRepository implements CommerceRepository {
         displayName: input.ownerName,
         role: "shop_owner",
         passwordHash: hashStaffPassword(input.password),
+        recoveryCodeHash,
         isActive: false,
         createdAt: now,
         updatedAt: now,
@@ -1229,6 +1277,7 @@ class HybridCommerceRepository implements CommerceRepository {
       planName,
       isActive: false,
       createdAt: shop.createdAt,
+      recoveryCode,
     };
   }
 
@@ -2265,6 +2314,81 @@ class HybridCommerceRepository implements CommerceRepository {
     if (input.newPassword) record.passwordHash = hashStaffPassword(input.newPassword);
     record.updatedAt = new Date().toISOString();
     return this.toPublicStaff(record);
+  }
+
+  async resetStaffPasswordWithRecoveryCode(
+    input: z.infer<typeof resetStaffPasswordSchema>,
+  ): Promise<{ success: true; message: string }> {
+    const normalizedUsername = input.username.trim().toLowerCase();
+
+    if (hasSupabaseAdminEnv()) {
+      const staffRow = await supabaseShopsDal.findStaffForAuth(normalizedUsername);
+      if (!staffRow) {
+        throw new Error("اسم المستخدم غير موجود");
+      }
+      if (!staffRow.shop_id) {
+        throw new Error("هذا الحساب غير مرتبط بمحل تجاري");
+      }
+      const shopRow = await supabaseShopsDal.findShopById(staffRow.shop_id);
+      const recoveryHash =
+        shopRow?.data?.recovery_code_hash ||
+        this.shopExtraMeta.get(staffRow.shop_id)?.recoveryCodeHash ||
+        this.fallbackStaff.get(staffRow.id)?.recoveryCodeHash;
+
+      if (!recoveryHash) {
+        throw new Error("لم يتم العثور على رمز سري للاسترجاع لهذا الحساب");
+      }
+
+      if (!verifyStaffPassword(input.recoveryCode.trim(), recoveryHash)) {
+        throw new Error("الرمز السري للاسترجاع غير صحيح");
+      }
+
+      const newPasswordHash = hashStaffPassword(input.newPassword);
+      await supabaseShopsDal.updateStaffAccount(
+        staffRow.id,
+        { password_hash: newPasswordHash },
+        staffRow.shop_id,
+      );
+
+      const inMem = this.fallbackStaff.get(staffRow.id);
+      if (inMem) {
+        inMem.passwordHash = newPasswordHash;
+      }
+
+      return {
+        success: true,
+        message: "تمت إعادة تعيين كلمة المرور بنجاح. يمكنك الآن تسجيل الدخول.",
+      };
+    }
+
+    const inMemStaff = [...this.fallbackStaff.values()].find(
+      (s) => s.username.toLowerCase() === normalizedUsername,
+    );
+    if (!inMemStaff) {
+      throw new Error("اسم المستخدم غير موجود");
+    }
+    const shop = inMemStaff.shopId ? this.fallbackShops.get(inMemStaff.shopId) : null;
+    const recoveryHash =
+      inMemStaff.recoveryCodeHash ||
+      shop?.recoveryCodeHash ||
+      (inMemStaff.shopId ? this.shopExtraMeta.get(inMemStaff.shopId)?.recoveryCodeHash : undefined);
+
+    if (!recoveryHash) {
+      throw new Error("لم يتم العثور على رمز سري للاسترجاع لهذا الحساب");
+    }
+
+    if (!verifyStaffPassword(input.recoveryCode.trim(), recoveryHash)) {
+      throw new Error("الرمز السري للاسترجاع غير صحيح");
+    }
+
+    inMemStaff.passwordHash = hashStaffPassword(input.newPassword);
+    if (shop) {
+      shop.updatedAt = new Date().toISOString();
+    }
+    return {
+      success: true,
+      message: "تمت إعادة تعيين كلمة المرور بنجاح. يمكنك الآن تسجيل الدخول.",
+    };
   }
 
   async authenticateStaff(username: string, password: string): Promise<PublicSessionInfo> {

@@ -1,12 +1,23 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useMutation } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { ArrowLeft, ArrowRight, Eye, EyeOff, KeyRound, LoaderCircle, User } from "lucide-react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  Check,
+  Eye,
+  EyeOff,
+  KeyRound,
+  LoaderCircle,
+  ShieldCheck,
+  User,
+} from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
 import type { Product } from "@/lib/catalog";
 import {
   loginStaffAccount,
   logoutCommerceSession,
+  resetMerchantPassword,
   restoreCommerceSession,
 } from "@/lib/commerce.functions";
 import type { PublicSessionInfo } from "@/lib/commerce-shared";
@@ -38,9 +49,21 @@ function MerchantPortalPage() {
   const [session, setSession] = useState<PublicSessionInfo | null>(null);
   const [products, setProducts] = useState<Product[]>([]);
 
+  // Recovery / Reset mode states
+  const [isResetMode, setIsResetMode] = useState(false);
+  const [resetUsername, setResetUsername] = useState("");
+  const [resetRecoveryCode, setResetRecoveryCode] = useState("");
+  const [resetNewPassword, setResetNewPassword] = useState("");
+  const [resetConfirmPassword, setResetConfirmPassword] = useState("");
+  const [showResetRecoveryCode, setShowResetRecoveryCode] = useState(false);
+  const [showResetNewPassword, setShowResetNewPassword] = useState(false);
+  const [resetSuccess, setResetSuccess] = useState("");
+  const [resetError, setResetError] = useState("");
+
   const loginFn = useServerFn(loginStaffAccount);
   const logoutFn = useServerFn(logoutCommerceSession);
   const restoreFn = useServerFn(restoreCommerceSession);
+  const resetFn = useServerFn(resetMerchantPassword);
 
   useEffect(() => {
     let active = true;
@@ -78,6 +101,23 @@ function MerchantPortalPage() {
     },
   });
 
+  const resetMutation = useMutation({
+    mutationFn: resetFn,
+    onSuccess: (res) => {
+      setResetSuccess(res.message || t("merchantResetSuccessNotice"));
+      setUsername(resetUsername);
+      setPassword("");
+      setResetRecoveryCode("");
+      setResetNewPassword("");
+      setResetConfirmPassword("");
+      setResetError("");
+      setIsResetMode(false);
+    },
+    onError: (err) => {
+      setResetError(err instanceof Error ? err.message : "تعذر استرجاع كلمة المرور");
+    },
+  });
+
   const handleLogout = () => {
     if (session?.token) {
       void logoutFn({ data: { token: session.token } }).catch(() => {});
@@ -94,6 +134,32 @@ function MerchantPortalPage() {
   const submitLogin = (event: FormEvent) => {
     event.preventDefault();
     loginMutation.mutate({ data: { username, password } });
+  };
+
+  const submitReset = (event: FormEvent) => {
+    event.preventDefault();
+    setResetError("");
+    if (resetNewPassword.length < 8) {
+      setResetError(
+        locale === "ar"
+          ? "كلمة المرور يجب أن لا تقل عن 8 أحرف"
+          : "Password must be at least 8 characters long",
+      );
+      return;
+    }
+    if (resetNewPassword !== resetConfirmPassword) {
+      setResetError(
+        locale === "ar" ? "كلمتا المرور غير متطابقتين" : "Passwords do not match",
+      );
+      return;
+    }
+    resetMutation.mutate({
+      data: {
+        username: resetUsername,
+        recoveryCode: resetRecoveryCode,
+        newPassword: resetNewPassword,
+      },
+    });
   };
 
   const BackIcon = dir === "rtl" ? ArrowRight : ArrowLeft;
@@ -134,91 +200,263 @@ function MerchantPortalPage() {
             </span>
           </Link>
         </div>
-        <div className="mt-8 rounded-3xl border border-gold/35 bg-card p-6 shadow-xl shadow-black/5 sm:p-8">
-          <h1 className="text-center text-xl font-extrabold text-ink">
-            {t("merchantPortalTitle")}
-          </h1>
-          <p className="mt-2 text-center text-xs leading-6 text-muted-foreground">
-            {t("merchantPortalSub")}
-          </p>
 
-          <form onSubmit={submitLogin} className="mt-6 space-y-4">
-            <div className="space-y-2">
-              <Label htmlFor="merchant-username">{t("staffUsernameLabel")}</Label>
-              <div className="relative">
-                <User className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-                <Input
-                  id="merchant-username"
-                  data-testid="merchant-login-username"
-                  required
-                  autoComplete="username"
-                  dir="ltr"
-                  value={username}
-                  onChange={(e) => setUsername(e.target.value)}
-                  className={cn("h-12 text-start", dir === "rtl" ? "pr-10 pl-3" : "pl-10 pr-3")}
-                  placeholder={t("openShopUsernamePlaceholder")}
-                />
+        {isResetMode ? (
+          <div className="mt-8 rounded-3xl border border-gold/35 bg-card p-6 shadow-xl shadow-black/5 sm:p-8">
+            <h1 className="text-center text-xl font-extrabold text-ink">
+              {t("merchantResetPasswordTitle")}
+            </h1>
+            <p className="mt-2 text-center text-xs leading-6 text-muted-foreground">
+              {t("merchantResetPasswordDesc")}
+            </p>
+
+            <form onSubmit={submitReset} className="mt-6 space-y-4">
+              <div className="space-y-1.5">
+                <Label htmlFor="reset-username">{t("staffUsernameLabel")}</Label>
+                <div className="relative">
+                  <User className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                  <Input
+                    id="reset-username"
+                    data-testid="merchant-reset-username"
+                    required
+                    autoComplete="username"
+                    dir="ltr"
+                    value={resetUsername}
+                    onChange={(e) => setResetUsername(e.target.value)}
+                    className={cn("h-11 text-start", dir === "rtl" ? "pr-10 pl-3" : "pl-10 pr-3")}
+                    placeholder={t("openShopUsernamePlaceholder")}
+                  />
+                </div>
               </div>
-            </div>
 
-            <div className="space-y-2">
-              <Label htmlFor="merchant-password">{t("passwordLabel")}</Label>
-              <div className="relative">
-                <KeyRound className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-                <Input
-                  id="merchant-password"
-                  data-testid="merchant-login-password"
-                  type={showPassword ? "text" : "password"}
-                  required
-                  minLength={6}
-                  autoComplete="current-password"
-                  dir="ltr"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  className={cn("h-12 text-start", dir === "rtl" ? "pr-10 pl-11" : "pl-10 pr-11")}
-                  placeholder="••••••••"
-                />
+              <div className="space-y-1.5">
+                <Label htmlFor="reset-recovery-code">{t("merchantRecoveryCodeLabel")}</Label>
+                <div className="relative">
+                  <ShieldCheck className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                  <Input
+                    id="reset-recovery-code"
+                    data-testid="merchant-reset-recovery-code"
+                    required
+                    type={showResetRecoveryCode ? "text" : "password"}
+                    dir="ltr"
+                    value={resetRecoveryCode}
+                    onChange={(e) => setResetRecoveryCode(e.target.value)}
+                    className={cn("h-11 text-start font-mono", dir === "rtl" ? "pr-10 pl-11" : "pl-10 pr-11")}
+                    placeholder={t("merchantRecoveryCodePlaceholder")}
+                  />
+                  <button
+                    type="button"
+                    data-testid="merchant-recovery-code-toggle"
+                    aria-label={showResetRecoveryCode ? t("hidePasswordAria") : t("showPasswordAria")}
+                    onClick={() => setShowResetRecoveryCode((prev) => !prev)}
+                    className="absolute inset-y-0 end-0 flex items-center px-3 text-muted-foreground transition-colors hover:text-foreground"
+                  >
+                    {showResetRecoveryCode ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                  </button>
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="reset-new-password">{t("merchantNewPasswordLabel")}</Label>
+                <div className="relative">
+                  <KeyRound className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                  <Input
+                    id="reset-new-password"
+                    data-testid="merchant-reset-new-password"
+                    type={showResetNewPassword ? "text" : "password"}
+                    required
+                    minLength={8}
+                    dir="ltr"
+                    value={resetNewPassword}
+                    onChange={(e) => setResetNewPassword(e.target.value)}
+                    className={cn("h-11 text-start", dir === "rtl" ? "pr-10 pl-11" : "pl-10 pr-11")}
+                    placeholder="••••••••"
+                  />
+                  <button
+                    type="button"
+                    data-testid="merchant-new-password-toggle"
+                    aria-label={showResetNewPassword ? t("hidePasswordAria") : t("showPasswordAria")}
+                    onClick={() => setShowResetNewPassword((prev) => !prev)}
+                    className="absolute inset-y-0 end-0 flex items-center px-3 text-muted-foreground transition-colors hover:text-foreground"
+                  >
+                    {showResetNewPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                  </button>
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="reset-confirm-password">{t("merchantConfirmPasswordLabel")}</Label>
+                <div className="relative">
+                  <KeyRound className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                  <Input
+                    id="reset-confirm-password"
+                    data-testid="merchant-reset-confirm-password"
+                    type={showResetNewPassword ? "text" : "password"}
+                    required
+                    minLength={8}
+                    dir="ltr"
+                    value={resetConfirmPassword}
+                    onChange={(e) => setResetConfirmPassword(e.target.value)}
+                    className={cn("h-11 text-start", dir === "rtl" ? "pr-10 pl-3" : "pl-10 pr-3")}
+                    placeholder="••••••••"
+                  />
+                </div>
+              </div>
+
+              {resetError && (
+                <p
+                  role="alert"
+                  data-testid="merchant-reset-error"
+                  className="rounded-xl bg-destructive/10 p-3 text-xs leading-5 text-destructive"
+                >
+                  {resetError}
+                </p>
+              )}
+
+              <Button
+                type="submit"
+                size="lg"
+                data-testid="merchant-reset-submit"
+                disabled={resetMutation.isPending}
+                className="h-11 w-full rounded-full border border-gold/55 bg-ink text-champagne hover:bg-ink/90"
+              >
+                {resetMutation.isPending ? (
+                  <>
+                    <LoaderCircle className="animate-spin" /> {t("verifyingLoader")}
+                  </>
+                ) : (
+                  t("merchantResetSubmitBtn")
+                )}
+              </Button>
+
+              <div className="pt-2 text-center">
                 <button
                   type="button"
-                  data-testid="merchant-password-toggle"
-                  aria-label={showPassword ? t("hidePasswordAria") : t("showPasswordAria")}
-                  onClick={() => setShowPassword((prev) => !prev)}
-                  className="absolute inset-y-0 end-0 flex items-center px-3 text-muted-foreground transition-colors hover:text-foreground"
+                  data-testid="merchant-reset-back-btn"
+                  onClick={() => {
+                    setIsResetMode(false);
+                    setResetError("");
+                  }}
+                  className="text-xs font-semibold text-muted-foreground hover:text-foreground"
                 >
-                  {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                  {t("authBackToSignIn")}
                 </button>
               </div>
-            </div>
+            </form>
+          </div>
+        ) : (
+          <div className="mt-8 rounded-3xl border border-gold/35 bg-card p-6 shadow-xl shadow-black/5 sm:p-8">
+            <h1 className="text-center text-xl font-extrabold text-ink">
+              {t("merchantPortalTitle")}
+            </h1>
+            <p className="mt-2 text-center text-xs leading-6 text-muted-foreground">
+              {t("merchantPortalSub")}
+            </p>
 
-            {loginMutation.isError && (
-              <p
-                role="alert"
-                data-testid="merchant-login-error"
-                className="rounded-xl bg-destructive/10 p-3 text-xs leading-5 text-destructive"
+            {resetSuccess && (
+              <div
+                role="status"
+                data-testid="merchant-reset-success-banner"
+                className="mt-4 flex items-center gap-2 rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-3 text-xs font-bold leading-5 text-emerald-700"
               >
-                {loginMutation.error instanceof Error
-                  ? loginMutation.error.message
-                  : t("enterShopDashboard")}
-              </p>
+                <Check className="size-4 shrink-0 text-emerald-600" />
+                <span>{resetSuccess}</span>
+              </div>
             )}
 
-            <Button
-              type="submit"
-              size="lg"
-              data-testid="merchant-login-submit"
-              disabled={loginMutation.isPending}
-              className="h-12 w-full rounded-full border border-gold/55 bg-ink text-champagne hover:bg-ink/90"
-            >
-              {loginMutation.isPending ? (
-                <>
-                  <LoaderCircle className="animate-spin" /> {t("verifyingLoader")}
-                </>
-              ) : (
-                t("enterShopDashboard")
+            <form onSubmit={submitLogin} className="mt-6 space-y-4">
+              <div className="space-y-2">
+                <Label htmlFor="merchant-username">{t("staffUsernameLabel")}</Label>
+                <div className="relative">
+                  <User className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                  <Input
+                    id="merchant-username"
+                    data-testid="merchant-login-username"
+                    required
+                    autoComplete="username"
+                    dir="ltr"
+                    value={username}
+                    onChange={(e) => setUsername(e.target.value)}
+                    className={cn("h-12 text-start", dir === "rtl" ? "pr-10 pl-3" : "pl-10 pr-3")}
+                    placeholder={t("openShopUsernamePlaceholder")}
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="merchant-password">{t("passwordLabel")}</Label>
+                <div className="relative">
+                  <KeyRound className="pointer-events-none absolute start-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                  <Input
+                    id="merchant-password"
+                    data-testid="merchant-login-password"
+                    type={showPassword ? "text" : "password"}
+                    required
+                    minLength={6}
+                    autoComplete="current-password"
+                    dir="ltr"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    className={cn("h-12 text-start", dir === "rtl" ? "pr-10 pl-11" : "pl-10 pr-11")}
+                    placeholder="••••••••"
+                  />
+                  <button
+                    type="button"
+                    data-testid="merchant-password-toggle"
+                    aria-label={showPassword ? t("hidePasswordAria") : t("showPasswordAria")}
+                    onClick={() => setShowPassword((prev) => !prev)}
+                    className="absolute inset-y-0 end-0 flex items-center px-3 text-muted-foreground transition-colors hover:text-foreground"
+                  >
+                    {showPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                  </button>
+                </div>
+                <div className="flex justify-end pt-1">
+                  <button
+                    type="button"
+                    data-testid="merchant-forgot-password-btn"
+                    onClick={() => {
+                      setIsResetMode(true);
+                      setResetUsername(username);
+                      setResetError("");
+                      setResetSuccess("");
+                    }}
+                    className="text-xs font-semibold text-gold hover:underline focus-visible:outline-none"
+                  >
+                    {t("merchantForgotPassword")}
+                  </button>
+                </div>
+              </div>
+
+              {loginMutation.isError && (
+                <p
+                  role="alert"
+                  data-testid="merchant-login-error"
+                  className="rounded-xl bg-destructive/10 p-3 text-xs leading-5 text-destructive"
+                >
+                  {loginMutation.error instanceof Error
+                    ? loginMutation.error.message
+                    : t("enterShopDashboard")}
+                </p>
               )}
-            </Button>
-          </form>
-        </div>
+
+              <Button
+                type="submit"
+                size="lg"
+                data-testid="merchant-login-submit"
+                disabled={loginMutation.isPending}
+                className="h-12 w-full rounded-full border border-gold/55 bg-ink text-champagne hover:bg-ink/90"
+              >
+                {loginMutation.isPending ? (
+                  <>
+                    <LoaderCircle className="animate-spin" /> {t("verifyingLoader")}
+                  </>
+                ) : (
+                  t("enterShopDashboard")
+                )}
+              </Button>
+            </form>
+          </div>
+        )}
       </div>
     </main>
   );
