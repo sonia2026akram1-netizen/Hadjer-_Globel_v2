@@ -242,7 +242,7 @@ export const registerPendingShopSchema = z.object({
   recoveryCode: z
     .string()
     .trim()
-    .min(4, "الرمز السري للاسترجاع لا يقل عن 4 أحرف")
+    .min(8, "الرمز السري للاسترجاع يجب أن يكون 8 أحرف على الأقل")
     .max(64)
     .optional(),
 });
@@ -256,7 +256,7 @@ export const resetStaffPasswordSchema = z.object({
   recoveryCode: z
     .string()
     .trim()
-    .min(4, "الرمز السري للاسترجاع يجب ألا يقل عن 4 خانات")
+    .min(8, "الرمز السري للاسترجاع يجب ألا يقل عن 8 أحرف")
     .max(64),
   newPassword: z.string().min(8, "كلمة المرور الجديدة يجب أن تكون 8 أحرف على الأقل").max(120),
 });
