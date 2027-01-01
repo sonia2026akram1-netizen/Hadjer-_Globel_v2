@@ -16,7 +16,7 @@ function AboutPage() {
         {/* Hero Banner / Vision Statement */}
         <div className="relative overflow-hidden rounded-3xl border border-gold/40 bg-gradient-to-br from-ink via-[#132047] to-ink p-8 text-champagne shadow-xl sm:p-10">
           <div className="absolute -end-10 -top-10 size-48 rounded-full bg-gold/10 blur-3xl pointer-events-none" />
-          <div className="relative z-10 max-w-2xl">
+          <div className="relative z-10 max-w-3xl">
             <span className="inline-flex items-center gap-1.5 rounded-full border border-gold/40 bg-gold/15 px-3 py-1 text-xs font-extrabold text-gold">
               <Building2 className="size-3.5" />
               <span>
@@ -42,17 +42,41 @@ function AboutPage() {
                       ? "连结全球顶尖商户与追求品质的尊贵买家"
                       : "بوابة التجارة العالمية العابرة للحدود لتألق المتاجر والبراندات"}
             </h2>
-            <p className="mt-3 text-xs leading-7 text-champagne/85 sm:text-sm">
-              {locale === "fr"
-                ? "Hadjer Global Mall réunit des pavillons d'exception (Algérie, France, Turquie, Chine, Tunisie) au sein d'un écosystème e-commerce moderne, sécurisé et multilingue."
-                : locale === "en"
-                  ? "Hadjer Global Mall unites exceptional pavilions (Algeria, France, Turkey, China, Tunisia) within a modern, secure, and multilingual e-commerce ecosystem."
-                  : locale === "tr"
-                    ? "Hadjer Global Mall; Cezayir, Fransa, Türkiye, Çin ve Tunus'tan seçkin pavilyonları modern, güvenli ve çok dilli bir ekosistemde buluşturur."
-                    : locale === "zh"
-                      ? "哈杰尔全球商城汇聚阿尔及利亚、法国、土耳其、中国、突尼斯等地的卓越展馆，打造安全、现代的多语言跨境电商生态。"
-                      : "يجمع هاجر مول العالمي نخبة المتاجر والبراندات ضمن أجنحة دولية متكاملة (الجزائر، فرنسا، تركيا، الصين، تونس)، مقدماً تجربة تسوق رقمية راقية، سريعة، وآمنة بمعايير عالمية."}
-            </p>
+            <div className="mt-3 space-y-3 text-xs leading-7 text-champagne/85 sm:text-sm">
+              <p>
+                {locale === "fr"
+                  ? "Hajer-Mall est le premier complexe commercial numérique qui réunit les commerçants et les clients algériens en Algérie et à l'étranger sous un même toit, pour offrir à tous une expérience d'achat internationale à l'âme algérienne."
+                  : locale === "en"
+                    ? "Hajer-Mall is the first digital shopping mall uniting Algerian merchants and shoppers at home and abroad under one roof, delivering a global shopping experience with an Algerian spirit."
+                    : locale === "tr"
+                      ? "Hajer-Mall, Cezayir içindeki ve yurt dışındaki Cezayirli satıcıları ve müşterileri tek çatı altında buluşturan ilk dijital ticaret merkezidir; herkese Cezayir ruhuyla küresel bir alışveriş deneyimi sunar."
+                      : locale === "zh"
+                        ? "Hajer-Mall 是首个将海内外阿尔及利亚商户与消费者汇聚于同一屋檐下的数字商城，为所有人带来蕴含阿尔及利亚精神的全球购物体验。"
+                        : "هاجر مول العالمي (Hajer-Mall) هو أول صرح تجاري رقمي يجمع التجار والزبائن الجزائريين في الداخل والخارج تحت سقف واحد، ليمنح الجميع تجربة تسوق عالمية بروح جزائرية."}
+              </p>
+              <p>
+                {locale === "fr"
+                  ? "À travers 5 pavillons internationaux (Algérie, France, Tunisie, Turquie, Chine), nous relions le client algérien où qu'il réside aux marchés mondiaux : la diaspora peut acquérir des produits authentiques du pays ou acheter auprès des commerçants de la communauté locale, tandis que les clients en Algérie commandent depuis les pavillons internationaux en dinar algérien."
+                  : locale === "en"
+                    ? "Through 5 international pavilions (Algeria, France, Tunisia, Turkey, China), we connect Algerian shoppers wherever they live to global markets: diaspora customers can buy authentic home products or shop from community merchants abroad, while customers in Algeria shop international pavilions and pay in Algerian dinars."
+                    : locale === "tr"
+                      ? "5 uluslararası pavilyon (Cezayir, Fransa, Tunus, Türkiye, Çin) aracılığıyla Cezayirli müşterileri nerede yaşarlarsa yaşasınlar dünya pazarlarına bağlıyoruz: yurt dışındaki müşteriler özgün ülke ürünlerine veya yerel topluluk satıcılarına ulaşırken, Cezayir'deki müşteriler uluslararası pavilyonlardan Cezayir dinarı ile alışveriş yapar."
+                      : locale === "zh"
+                        ? "通过 5 大国际展馆（阿尔及利亚、法国、突尼斯、土耳其、中国），我们将身处世界各地的阿尔及利亚消费者与全球市场紧密相连：海外侨胞既可购买地道家乡商品，也可向当地社区商户选购；阿尔及利亚境内消费者则可从国际展馆购物并以阿尔及利亚第纳尔结算。"
+                        : "من خلال 5 أجنحة دولية (الجزائر، فرنسا، تونس، تركيا، الصين)، نربط الزبون الجزائري أينما أقام بأسواق العالم؛ حيث يمكن للزبون في المهجر اقتناء منتجات الوطن الأصيلة أو التسوق من تجار الجالية في بلد إقامته، بينما يتسوق الزبون داخل الجزائر من الأجنحة الدولية وتصله طلباته بالدينار الجزائري."}
+              </p>
+              <p>
+                {locale === "fr"
+                  ? "En parallèle, nous ouvrons aux commerçants et importateurs algériens les portes de la visibilité et de l'exportation grâce à un écosystème complet offrant des boutiques en ligne intelligentes et des outils marketing intégrés qui rendent leurs produits visibles en Algérie et dans le monde entier."
+                  : locale === "en"
+                    ? "At the same time, we open doors of reach and export for Algerian merchants and importers through an integrated ecosystem featuring smart online storefronts and built-in marketing tools that make their goods visible across Algeria and worldwide."
+                    : locale === "tr"
+                      ? "Aynı zamanda Cezayirli satıcılara ve ithalatçılara, ürünlerini Cezayir'de ve tüm dünyada görünür kılan akıllı çevrimiçi mağazalar ve entegre pazarlama araçları sunan bütüncül bir sistemle büyüme ve ihracat kapılarını açıyoruz."
+                      : locale === "zh"
+                        ? "与此同时，我们通过集智能网店与内置营销工具于一体的综合生态，为阿尔及利亚商户和进口商打开推广与出口之门，让他们的商品在阿尔及利亚乃至全球被看见。"
+                        : "وفي الوقت ذاته، نفتح للتاجر الجزائري والمستورد أبواب الانتشار والتصدير عبر منظومة متكاملة توفر محلات إلكترونية ذكية وأدوات تسويق مدمجة تجعل بضاعته مرئية في الجزائر وكل العالم."}
+              </p>
+            </div>
           </div>
         </div>
 
