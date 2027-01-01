@@ -133,15 +133,25 @@ export function PavilionShopsSection({
             <div className="col-span-full rounded-2xl border border-dashed border-gold/40 bg-card/80 px-6 py-10 text-center">
               <Store className="mx-auto size-7 text-gold" />
               <p className="mt-3 text-sm font-bold text-ink">
-                {locale === "fr"
-                  ? "Aucune boutique trouvée pour cette recherche"
-                  : locale === "en"
-                    ? "No matching shops found for this search"
-                    : locale === "tr"
-                      ? "Bu arama için eşleşen mağaza bulunamadı"
-                      : locale === "zh"
-                        ? "未找到符合该搜索条件的店铺"
-                        : "لا توجد محلات مطابقة لبحثك حالياً"}
+                {trimmedQuery
+                  ? locale === "fr"
+                    ? "Aucune boutique trouvée pour cette recherche"
+                    : locale === "en"
+                      ? "No matching shops found for this search"
+                      : locale === "tr"
+                        ? "Bu arama için eşleşen mağaza bulunamadı"
+                        : locale === "zh"
+                          ? "未找到符合该搜索条件的店铺"
+                          : "لا توجد محلات مطابقة لبحثك حالياً"
+                  : locale === "fr"
+                    ? "Aucune boutique active dans ce pavillon pour le moment"
+                    : locale === "en"
+                      ? "No active shops in this pavilion yet"
+                      : locale === "tr"
+                        ? "Bu pavilyonda henüz aktif mağaza yok"
+                        : locale === "zh"
+                          ? "该展馆暂无营业中的店铺"
+                          : "لا توجد محلات مفعّلة في هذا الجناح حالياً"}
               </p>
             </div>
           )}
@@ -161,16 +171,25 @@ export function PavilionShopsSection({
                   isSelected ? "border-gold ring-2 ring-gold/40" : "border-border",
                 )}
               >
-                <div className="relative aspect-[16/10] overflow-hidden bg-muted">
-                  <img
-                    src={shop.image}
-                    alt={shop.name}
-                    width={640}
-                    height={400}
-                    loading="lazy"
-                    referrerPolicy="no-referrer"
-                    className="size-full object-cover transition-transform duration-500 group-hover:scale-105"
-                  />
+                <div className="relative aspect-[16/10] overflow-hidden bg-gradient-to-br from-[#0B132B] via-[#162447] to-[#2B2012]">
+                  {shop.image ? (
+                    <img
+                      src={shop.image}
+                      alt={shop.name}
+                      width={640}
+                      height={400}
+                      loading="lazy"
+                      referrerPolicy="no-referrer"
+                      onError={(event) => {
+                        event.currentTarget.style.display = "none";
+                      }}
+                      className="size-full object-cover transition-transform duration-500 group-hover:scale-105"
+                    />
+                  ) : (
+                    <div className="flex size-full items-center justify-center">
+                      <Store className="size-10 text-[#C8A24A]/65" aria-hidden="true" />
+                    </div>
+                  )}
                   <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[50%] bg-gradient-to-t from-[#0B132B]/84 via-[#0B132B]/34 to-transparent" />
                   {isDemoShop(rawShop) && <DemoBadge className="absolute start-3 top-3 z-10" />}
                   {shop.isVip && (

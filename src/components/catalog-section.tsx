@@ -1,4 +1,4 @@
-import { Globe2, LoaderCircle, MessageCircle, Search, Star, X } from "lucide-react";
+import { Globe2, LoaderCircle, MessageCircle, Search, Star, Store, X } from "lucide-react";
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import type { Product } from "@/lib/catalog-core";
@@ -13,7 +13,6 @@ import { localizePavilion, localizeProductName, localizeShop } from "@/lib/trans
 import { DemoBadge } from "./demo-badge";
 import { useLanguage } from "./language-provider";
 import { ProductCard } from "./product-card";
-import { SmartMallSearchBar } from "./smart-mall-search";
 import { VerifiedMerchantBadge } from "./verified-merchant-badge";
 import { Button } from "./ui/button";
 
@@ -184,19 +183,6 @@ export function CatalogSection({
       dir={dir}
       className="mx-auto max-w-7xl scroll-mt-20 px-4 py-8 sm:px-8 sm:py-12"
     >
-      <SmartMallSearchBar
-        shops={shops}
-        products={products}
-        queryValue={search.q}
-        onQueryChange={(q) => updateSearch({ q })}
-        onSelectShop={(shopId) => updateSearch({ shop: shopId, q: "" })}
-        onSelectProduct={(product) => {
-          openProduct(product);
-          updateSearch({ q: "" });
-        }}
-        className="mb-5"
-      />
-
       <div ref={resultsAnchorRef} className="scroll-mt-20">
         {isSearching && (
           <div
@@ -281,14 +267,19 @@ export function CatalogSection({
       {activeShop && activeShopRaw && (
         <div
           data-testid="active-shop-cover"
-          className="relative mb-6 aspect-[21/9] max-h-48 w-full overflow-hidden rounded-2xl border border-[#C8A24A]/40 bg-muted shadow-sm sm:rounded-3xl"
+          className="relative mb-6 aspect-[21/9] max-h-48 w-full overflow-hidden rounded-2xl border border-[#C8A24A]/40 bg-gradient-to-br from-[#0B132B] via-[#162447] to-[#2B2012] shadow-sm sm:rounded-3xl"
         >
-          <img
-            src={activeShop.image}
-            alt={activeShop.name}
-            referrerPolicy="no-referrer"
-            className="size-full object-cover"
-          />
+          {activeShop.image && (
+            <img
+              src={activeShop.image}
+              alt={activeShop.name}
+              referrerPolicy="no-referrer"
+              onError={(event) => {
+                event.currentTarget.style.display = "none";
+              }}
+              className="size-full object-cover"
+            />
+          )}
           <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#0B132B]/85 via-[#0B132B]/30 to-transparent" />
           {isDemoShop(activeShopRaw) && (
             <DemoBadge className="absolute start-3 top-3 z-10 sm:start-4 sm:top-4" />
@@ -424,9 +415,11 @@ export function CatalogSection({
                 {t("clearStoryFilter")} <X className="size-3.5" />
               </button>
             )}
-            <p className="text-xs text-muted-foreground tabular-nums">
-              {filtered.length} {t("availableModelsSuffix")}
-            </p>
+            {filtered.length > 0 && (
+              <p className="text-xs text-muted-foreground tabular-nums">
+                {filtered.length} {t("availableModelsSuffix")}
+              </p>
+            )}
           </div>
         </div>
       )}
@@ -452,10 +445,14 @@ export function CatalogSection({
           className="my-6 rounded-3xl border border-[#C8A24A]/50 bg-gradient-to-b from-[#FAF8F5] to-[#F3E9D2]/35 px-5 py-10 text-center shadow-sm sm:my-10 sm:px-8 sm:py-12"
         >
           <div className="mx-auto grid size-14 place-items-center rounded-full border border-[#C8A24A]/60 bg-[#0B132B] text-[#F5D77F] shadow-sm">
-            <Search className="size-6" aria-hidden="true" />
+            {isSearching ? (
+              <Search className="size-6" aria-hidden="true" />
+            ) : (
+              <Store className="size-6" aria-hidden="true" />
+            )}
           </div>
           <h3 className="mt-4 text-lg font-extrabold text-[#0B132B] sm:text-xl">
-            {trimmedQuery
+            {isSearching
               ? locale === "fr"
                 ? `Aucun produit trouvé pour « ${trimmedQuery} »`
                 : locale === "en"
@@ -465,15 +462,23 @@ export function CatalogSection({
                     : locale === "zh"
                       ? `未找到与“${trimmedQuery}”匹配的商品`
                       : `لم نجد منتجات مطابقة لـ "${trimmedQuery}"`
-              : activeShop?.isUserCreated
-                ? t("emptyNewShopTitle")
+              : activeShop
+                ? t("addingProductsSoon")
                 : search.category !== "all" &&
                     !products.some((product) => product.category === search.category)
                   ? t("emptyComingSoon")
-                  : t("emptyNotFoundTitle")}
+                  : locale === "fr"
+                    ? "Aucun produit affiché pour le moment"
+                    : locale === "en"
+                      ? "No products displayed right now"
+                      : locale === "tr"
+                        ? "Şu anda listelenen ürün yok"
+                        : locale === "zh"
+                          ? "当前暂无展示商品"
+                          : "لا توجد منتجات معروضة حالياً"}
           </h3>
           <p className="mx-auto mt-2 max-w-md text-xs leading-relaxed text-[#0B132B]/75">
-            {trimmedQuery
+            {isSearching
               ? locale === "fr"
                 ? "Essayez une suggestion rapide ci-dessous ou affichez tous les produits."
                 : locale === "en"
@@ -483,9 +488,17 @@ export function CatalogSection({
                     : locale === "zh"
                       ? "请尝试以下快捷建议，或点击查看全部商品。"
                       : "جرّب أحد المقترحات السريعة بالأسفل أو اعرض كل المنتجات المتوفرة."
-              : t("emptyNotFoundSub")}
+              : locale === "fr"
+                ? "Parcourez les boutiques actives des pavillons en attendant l'ajout de nouveaux produits."
+                : locale === "en"
+                  ? "Browse active shops across the pavilions while new products are being added."
+                  : locale === "tr"
+                    ? "Yeni ürünler eklenirken pavilyonlardaki aktif mağazalara göz atabilirsiniz."
+                    : locale === "zh"
+                      ? "新品正在上架中，欢迎先浏览各展馆的活跃店铺。"
+                      : "تصفّح المحلات المفعّلة في أجنحة المول ريثما تتم إضافة المنتجات."}
           </p>
-          {trimmedQuery && (
+          {isSearching && (
             <div
               data-testid="catalog-empty-suggestions"
               className="mx-auto mt-4 flex max-w-lg flex-wrap items-center justify-center gap-2"
@@ -510,23 +523,45 @@ export function CatalogSection({
             data-testid="catalog-empty-clear-btn"
             className="mt-5 rounded-full border-[#C8A24A] bg-[#0B132B] px-6 font-extrabold text-[#F5D77F] shadow-sm hover:bg-[#162447] hover:text-[#FAF8F5]"
             onClick={() => {
-              void navigate({
-                to: ".",
-                search: {},
-                replace: true,
-                resetScroll: false,
-              });
+              if (isSearching) {
+                void navigate({
+                  to: ".",
+                  search: {},
+                  replace: true,
+                  resetScroll: false,
+                });
+              } else {
+                void navigate({
+                  to: ".",
+                  search: (previous) => ({ ...previous, shop: "", category: "all", highlight: "" }),
+                  replace: true,
+                  resetScroll: false,
+                });
+                window.setTimeout(() => {
+                  document.getElementById("mall-shops")?.scrollIntoView({ behavior: "smooth" });
+                }, 40);
+              }
             }}
           >
-            {locale === "fr"
-              ? "Afficher tous les produits"
-              : locale === "en"
-                ? "Show all products"
-                : locale === "tr"
-                  ? "Tüm ürünleri göster"
-                  : locale === "zh"
-                    ? "查看全部商品"
-                    : "عرض كل المنتجات"}
+            {isSearching
+              ? locale === "fr"
+                ? "Afficher tous les produits"
+                : locale === "en"
+                  ? "Show all products"
+                  : locale === "tr"
+                    ? "Tüm ürünleri göster"
+                    : locale === "zh"
+                      ? "查看全部商品"
+                      : "عرض كل المنتجات"
+              : locale === "fr"
+                ? "Parcourir les boutiques"
+                : locale === "en"
+                  ? "Browse shops"
+                  : locale === "tr"
+                    ? "Mağazaları keşfet"
+                    : locale === "zh"
+                      ? "浏览店铺"
+                      : "تصفّح المحلات"}
           </Button>
         </div>
       )}

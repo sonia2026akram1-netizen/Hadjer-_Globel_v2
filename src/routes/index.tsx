@@ -4,7 +4,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { createFileRoute, useNavigate, type ErrorComponentProps } from "@tanstack/react-router";
 import type { Product } from "@/lib/catalog-core";
 import { catalogQueryOptions } from "@/lib/catalog-query";
-import { getPublicShopFlags } from "@/lib/public-store.functions";
+import { getPublicActiveShops, getPublicShopFlags } from "@/lib/public-store.functions";
 import { getShopReviewsSummaries } from "@/lib/reviews.functions";
 import type { PublicShopFlag } from "@/lib/commerce-shared";
 import type { ShopReviewsMap } from "@/lib/reviews-shared";
@@ -70,8 +70,15 @@ export const Route = createFileRoute("/")({
   validateSearch: validateStoreSearch,
   loaderDeps: ({ search }) => ({ shop: search.shop }),
   loader: async ({ context, deps }) => {
-    const products = await context.queryClient.ensureQueryData(catalogQueryOptions);
-    const shop = deps.shop ? (INITIAL_MALL_SHOPS.find((s) => s.id === deps.shop) ?? null) : null;
+    const [products, serverShops] = await Promise.all([
+      context.queryClient.ensureQueryData(catalogQueryOptions),
+      getPublicActiveShops().catch(() => [] as MallShop[]),
+    ]);
+    const shop = deps.shop
+      ? (serverShops.find((s) => s.id === deps.shop) ??
+        INITIAL_MALL_SHOPS.find((s) => s.id === deps.shop) ??
+        null)
+      : null;
     const envOrigin =
       typeof process !== "undefined"
         ? (process.env["APP_URL"] ?? "").trim().replace(/\/+$/, "")
@@ -79,7 +86,7 @@ export const Route = createFileRoute("/")({
     const origin =
       envOrigin ||
       (typeof window !== "undefined" && window.location?.origin ? window.location.origin : "");
-    return { productsCount: products.length, shop, origin };
+    return { productsCount: products.length, shop, origin, serverShops };
   },
   head: ({ loaderData }) => {
     const shop = loaderData?.shop;
@@ -131,6 +138,7 @@ function StorefrontNotFound() {
 function StorefrontPage() {
   const { locale, dir } = useLanguage();
   const { data: products } = useSuspenseQuery(catalogQueryOptions);
+  const loaderData = Route.useLoaderData();
   const navigate = useNavigate({ from: "/" });
   const rawSearch = Route.useSearch();
   const search = {
@@ -142,8 +150,10 @@ function StorefrontPage() {
     shop: rawSearch.shop ?? "",
   };
   const fetchFlagsFn = useServerFn(getPublicShopFlags);
+  const fetchActiveShopsFn = useServerFn(getPublicActiveShops);
   const fetchReviewsFn = useServerFn(getShopReviewsSummaries);
 
+  const [serverShops, setServerShops] = useState<MallShop[]>(() => loaderData.serverShops ?? []);
   const [customShops, setCustomShops] = useState<MallShop[]>([]);
   const [shopFlags, setShopFlags] = useState<PublicShopFlag[]>([]);
   const [shopReviews, setShopReviews] = useState<ShopReviewsMap>({});
@@ -201,6 +211,16 @@ function StorefrontPage() {
             setShopFlags(cachedFlags);
           }
         });
+
+      void fetchActiveShopsFn()
+        .then((shopsList) => {
+          if (active && Array.isArray(shopsList)) {
+            setServerShops(shopsList);
+          }
+        })
+        .catch(() => {
+          // Keep SSR loader shops or fallback list on transient network error
+        });
     };
 
     syncFlags();
@@ -215,7 +235,13 @@ function StorefrontPage() {
   const allShops = useMemo(() => {
     void verificationTick;
     const flagMap = new Map(shopFlags.map((f) => [f.id, f]));
-    return [...customShops, ...INITIAL_MALL_SHOPS]
+    const deduped = new Map<string, MallShop>();
+    for (const shop of [...serverShops, ...customShops, ...INITIAL_MALL_SHOPS]) {
+      if (!deduped.has(shop.id)) {
+        deduped.set(shop.id, shop);
+      }
+    }
+    return [...deduped.values()]
       .filter((shop) => flagMap.get(shop.id)?.isActive !== false)
       .map((shop) => {
         const flag = flagMap.get(shop.id);
@@ -229,7 +255,7 @@ function StorefrontPage() {
           isVerified,
         };
       });
-  }, [customShops, shopFlags, verificationTick]);
+  }, [serverShops, customShops, shopFlags, verificationTick]);
 
   const selectPavilion = (pavilion: PavilionId) => {
     void navigate({
