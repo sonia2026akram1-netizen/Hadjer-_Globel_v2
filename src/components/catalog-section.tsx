@@ -267,37 +267,39 @@ export function CatalogSection({
       {activeShop && activeShopRaw && (
         <div
           data-testid="active-shop-cover"
-          className="relative mb-6 aspect-[21/9] max-h-48 w-full overflow-hidden rounded-2xl border border-[#C8A24A]/40 bg-gradient-to-br from-[#0B132B] via-[#162447] to-[#2B2012] shadow-sm sm:rounded-3xl"
+          className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#C8A24A]/45 bg-[#FAF8F5] px-4 py-3 text-[#0B132B] shadow-xs"
         >
-          {activeShop.image && (
-            <img
-              src={activeShop.image}
-              alt={activeShop.name}
-              referrerPolicy="no-referrer"
-              onError={(event) => {
-                event.currentTarget.style.display = "none";
-              }}
-              className="size-full object-cover"
-            />
-          )}
-          <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#0B132B]/85 via-[#0B132B]/30 to-transparent" />
-          {isDemoShop(activeShopRaw) && (
-            <DemoBadge className="absolute start-3 top-3 z-10 sm:start-4 sm:top-4" />
-          )}
-          <div className="absolute inset-x-4 bottom-3 flex flex-wrap items-end justify-between gap-2 text-[#FAF8F5] sm:inset-x-6 sm:bottom-4">
-            <div className="min-w-0">
-              {activeShopPavilion && (
-                <p className="text-[11px] font-semibold text-[#F5D77F]">
-                  <span aria-hidden="true">{activeShopPavilion.flag}</span>{" "}
-                  {activeShopPavilion.label}
-                </p>
-              )}
-              <p className="mt-0.5 text-lg font-extrabold leading-tight break-words sm:text-2xl">
+          <div className="min-w-0 flex-1">
+            {activeShopPavilion && (
+              <span className="inline-flex items-center gap-1 rounded-full border border-[#C8A24A]/45 bg-[#0B132B] px-2.5 py-0.5 text-[11px] font-bold text-[#F5D77F]">
+                <span aria-hidden="true">{activeShopPavilion.flag}</span>
+                <span>{activeShopPavilion.label}</span>
+              </span>
+            )}
+            <div className="mt-1.5 flex flex-wrap items-center gap-2">
+              <h2 className="text-base font-extrabold leading-tight break-words text-[#0B132B] sm:text-lg">
                 {activeShop.name}
-              </p>
-              <p className="mt-0.5 text-[11px] text-[#FAF8F5]/85">{activeShop.specialty}</p>
+              </h2>
+              {(activeShop.isVerified ||
+                activeShop.isLifetimeLicense ||
+                activeShop.planId === "lifetime") && <VerifiedMerchantBadge compact />}
+              {isDemoShop(activeShopRaw) && <DemoBadge />}
+              {filtered.length > 0 && (
+                <span className="text-[11px] font-semibold text-muted-foreground tabular-nums">
+                  ({filtered.length})
+                </span>
+              )}
             </div>
           </div>
+          <button
+            type="button"
+            data-testid="catalog-chat-seller-btn"
+            onClick={() => setChatShopOpen(true)}
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-[#C8A24A] bg-[#0B132B] px-3 py-1.5 text-xs font-bold text-[#F5D77F] transition hover:bg-[#162447]"
+          >
+            <MessageCircle className="size-3.5 text-[#C8A24A]" />
+            <span>{t("contactSeller")}</span>
+          </button>
         </div>
       )}
 
@@ -358,54 +360,23 @@ export function CatalogSection({
           );
         })()}
 
-      {(!isSearching || Boolean(activeShop)) && (
+      {!isSearching && !activeShop && (
         <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
           <div>
             <span className="section-eyebrow-luxury inline-flex items-center gap-2 rounded-full px-3.5 py-1 text-xs font-bold text-ink-foreground">
               <span className="section-eyebrow-dot size-2 rounded-full" aria-hidden="true" />
               <span>
-                {activeShopPavilion
-                  ? `${activeShopPavilion.flag} ${activeShopPavilion.label}`
-                  : activePavilion === "all"
-                    ? t("allPavilionProducts")
-                    : `${pavilionInfo.flag} ${pavilionInfo.label}`}
+                {activePavilion === "all"
+                  ? t("allPavilionProducts")
+                  : `${pavilionInfo.flag} ${pavilionInfo.label}`}
               </span>
             </span>
             <h2 className="section-heading-animated mt-3 flex flex-wrap items-center gap-2.5 text-3xl font-extrabold tracking-tight sm:text-4xl">
-              <span>
-                {activeShop
-                  ? `${t("productsOfShop")} ${activeShop.name}`
-                  : t("productCollectionTitle")}
-              </span>
-              {activeShop &&
-                (activeShop.isVerified ||
-                  activeShop.isLifetimeLicense ||
-                  activeShop.planId === "lifetime") && <VerifiedMerchantBadge />}
-              {activeShopRaw && isDemoShop(activeShopRaw) && <DemoBadge />}
+              <span>{t("productCollectionTitle")}</span>
             </h2>
             <div className="section-divider-luxury mt-2.5 w-24 sm:w-36" aria-hidden="true" />
           </div>
           <div className="flex flex-wrap items-center gap-3">
-            {activeShop && (
-              <>
-                <button
-                  type="button"
-                  data-testid="catalog-chat-seller-btn"
-                  onClick={() => setChatShopOpen(true)}
-                  className="inline-flex items-center gap-1.5 rounded-full border border-gold bg-ink px-3.5 py-1.5 text-xs font-bold text-champagne transition hover:bg-ink/90"
-                >
-                  <MessageCircle className="size-3.5 text-gold" />
-                  <span>{t("contactSeller")}</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => updateSearch({ shop: "" })}
-                  className="inline-flex items-center gap-1.5 rounded-full bg-champagne/50 px-3.5 py-1.5 text-xs font-medium text-ink"
-                >
-                  {t("clearShopFilter")} <X className="size-3.5" />
-                </button>
-              </>
-            )}
             {search.highlight && (
               <button
                 type="button"
@@ -439,6 +410,54 @@ export function CatalogSection({
             />
           ))}
         </div>
+      ) : activeShop && !isSearching ? (
+        <div
+          data-testid="catalog-empty-state"
+          className="my-4 rounded-2xl border border-[#C8A24A]/40 bg-[#FAF8F5] px-4 py-6 text-center shadow-xs"
+        >
+          <div className="mx-auto grid size-10 place-items-center rounded-full border border-[#C8A24A]/50 bg-[#0B132B] text-[#F5D77F]">
+            <Store className="size-4" aria-hidden="true" />
+          </div>
+          <p className="mt-3 text-sm font-bold text-[#0B132B] break-words">
+            {locale === "fr"
+              ? `Aucun produit affiché actuellement dans ${activeShop.name}.`
+              : locale === "en"
+                ? `No products currently displayed in ${activeShop.name}.`
+                : locale === "tr"
+                  ? `${activeShop.name} mağazasında şu anda listelenen ürün yok.`
+                  : locale === "zh"
+                    ? `${activeShop.name} 当前暂无展示商品。`
+                    : `لا توجد منتجات معروضة حالياً في محل ${activeShop.name}.`}
+          </p>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            data-testid="catalog-empty-clear-btn"
+            className="mt-3.5 rounded-full border-[#C8A24A] bg-[#0B132B] px-5 text-xs font-bold text-[#F5D77F] hover:bg-[#162447] hover:text-[#FAF8F5]"
+            onClick={() => {
+              void navigate({
+                to: ".",
+                search: (previous) => ({ ...previous, shop: "", category: "all", highlight: "" }),
+                replace: true,
+                resetScroll: false,
+              });
+              window.setTimeout(() => {
+                document.getElementById("mall-shops")?.scrollIntoView({ behavior: "smooth" });
+              }, 40);
+            }}
+          >
+            {locale === "fr"
+              ? "Retour à toutes les boutiques"
+              : locale === "en"
+                ? "Back to all shops"
+                : locale === "tr"
+                  ? "Tüm mağazalara dön"
+                  : locale === "zh"
+                    ? "返回全部店铺"
+                    : "العودة إلى كل المحلات"}
+          </Button>
+        </div>
       ) : (
         <div
           data-testid="catalog-empty-state"
@@ -462,20 +481,18 @@ export function CatalogSection({
                     : locale === "zh"
                       ? `未找到与“${trimmedQuery}”匹配的商品`
                       : `لم نجد منتجات مطابقة لـ "${trimmedQuery}"`
-              : activeShop
-                ? t("addingProductsSoon")
-                : search.category !== "all" &&
-                    !products.some((product) => product.category === search.category)
-                  ? t("emptyComingSoon")
-                  : locale === "fr"
-                    ? "Aucun produit affiché pour le moment"
-                    : locale === "en"
-                      ? "No products displayed right now"
-                      : locale === "tr"
-                        ? "Şu anda listelenen ürün yok"
-                        : locale === "zh"
-                          ? "当前暂无展示商品"
-                          : "لا توجد منتجات معروضة حالياً"}
+              : search.category !== "all" &&
+                  !products.some((product) => product.category === search.category)
+                ? t("emptyComingSoon")
+                : locale === "fr"
+                  ? "Aucun produit affiché pour le moment"
+                  : locale === "en"
+                    ? "No products displayed right now"
+                    : locale === "tr"
+                      ? "Şu anda listelenen ürün yok"
+                      : locale === "zh"
+                        ? "当前暂无展示商品"
+                        : "لا توجد منتجات معروضة حالياً"}
           </h3>
           <p className="mx-auto mt-2 max-w-md text-xs leading-relaxed text-[#0B132B]/75">
             {isSearching
