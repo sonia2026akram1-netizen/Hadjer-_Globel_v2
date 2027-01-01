@@ -36,14 +36,30 @@ export function PublicInfoLayout({
         {customHeader ? (
           customHeader
         ) : (
-          <header className="mt-6 rounded-3xl border border-gold/35 bg-ink px-6 py-8 text-champagne shadow-sm sm:px-10 sm:py-10">
-            {eyebrow && <p className="text-xs font-bold tracking-wider text-gold">{eyebrow}</p>}
-            {title && <h1 className="mt-2 text-2xl font-extrabold sm:text-3xl">{title}</h1>}
-            {intro && <p className="mt-3 max-w-2xl text-sm leading-7 text-champagne/85">{intro}</p>}
+          <header className="mt-6 flex flex-col items-start gap-2.5">
+            {(eyebrow || title) && (
+              <div className="gold-title-plaque px-5 py-3 sm:px-7 sm:py-3.5">
+                {eyebrow && (
+                  <p className="relative z-10 text-[11px] font-bold tracking-wider text-ink/75">
+                    {eyebrow}
+                  </p>
+                )}
+                {title && (
+                  <h1 className="relative z-10 mt-0.5 text-xl font-extrabold leading-tight text-ink sm:text-2xl">
+                    {title}
+                  </h1>
+                )}
+              </div>
+            )}
+            {intro && (
+              <p className="max-w-2xl text-xs leading-6 text-muted-foreground sm:text-sm sm:leading-7">
+                {intro}
+              </p>
+            )}
           </header>
         )}
 
-        <div className="mt-6 space-y-5 sm:space-y-6">{children}</div>
+        <div className="mt-5 space-y-5 sm:mt-6 sm:space-y-6">{children}</div>
       </main>
       <SiteFooter />
       <CommercePanels />

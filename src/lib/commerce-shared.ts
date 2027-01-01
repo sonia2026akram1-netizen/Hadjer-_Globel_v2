@@ -59,7 +59,30 @@ export type ShopDataJsonb = {
   paid_commission_total?: number;
   commission_payments?: CommissionPaymentRecord[];
   recovery_code_hash?: string;
+  last_login_at?: string | null;
 };
+
+export const DORMANT_SHOP_DAYS = 14;
+export type ShopActivityStatus = "active" | "dormant" | "empty";
+
+export function computeShopActivityStatus(
+  input: {
+    productCount: number;
+    lastLoginAt?: string | null;
+    createdAt?: string | null;
+    isActive: boolean;
+  },
+  nowMs = Date.now(),
+): ShopActivityStatus {
+  if (!input.isActive) return "dormant";
+  if (input.productCount <= 0) return "empty";
+  const refIso = input.lastLoginAt ?? input.createdAt ?? null;
+  if (!refIso) return "dormant";
+  const refMs = Date.parse(refIso);
+  if (!Number.isFinite(refMs)) return "dormant";
+  const daysSince = (nowMs - refMs) / 86_400_000;
+  return daysSince > DORMANT_SHOP_DAYS ? "dormant" : "active";
+}
 
 export type ShopSubscriptionStatus = {
   packageType: ShopPackageType;
@@ -131,6 +154,9 @@ export type MallOwnerShopSummary = {
   managerUsername?: string | undefined;
   managerDisplayName?: string | undefined;
   managerActive?: boolean | undefined;
+  lastLoginAt?: string | null;
+  productCount: number;
+  activityStatus: ShopActivityStatus;
   createdAt: string;
   updatedAt: string;
 };

@@ -9,13 +9,17 @@ const CheckoutDialog = lazy(() =>
 const FavoritesSheet = lazy(() =>
   import("./favorites-sheet").then((m) => ({ default: m.FavoritesSheet })),
 );
-const ReceiptDialog = lazy(() =>
-  import("./receipt-dialog").then((m) => ({ default: m.ReceiptDialog })),
+const OrderThankYouDialog = lazy(() =>
+  import("./order-thank-you-dialog").then((m) => ({ default: m.OrderThankYouDialog })),
+);
+const TrackShipmentDialog = lazy(() =>
+  import("./track-shipment-dialog").then((m) => ({ default: m.TrackShipmentDialog })),
 );
 
 export function CommercePanels() {
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [receipt, setReceipt] = useState<OrderReceipt | null>(null);
+  const [trackingCode, setTrackingCode] = useState<string | null>(null);
   const { cartOpen, favoritesOpen, clearCart } = useStore();
 
   return (
@@ -33,7 +37,25 @@ export function CommercePanels() {
           }}
         />
       )}
-      {receipt && <ReceiptDialog receipt={receipt} onClose={() => setReceipt(null)} />}
+      {receipt && (
+        <OrderThankYouDialog
+          receipt={receipt}
+          onTrackOrder={(orderNumber) => {
+            setReceipt(null);
+            setTrackingCode(orderNumber);
+          }}
+          onClose={() => setReceipt(null)}
+        />
+      )}
+      {trackingCode !== null && (
+        <TrackShipmentDialog
+          open={trackingCode !== null}
+          initialCode={trackingCode}
+          onOpenChange={(open) => {
+            if (!open) setTrackingCode(null);
+          }}
+        />
+      )}
     </Suspense>
   );
 }

@@ -270,6 +270,37 @@ export function StoreHero({
           </div>
         </Carousel>
 
+        <div
+          data-testid="hero-visible-intro"
+          className="hero-welcome-ribbon mx-auto mt-3.5 max-w-4xl px-4 py-3 sm:px-7 sm:py-3.5"
+        >
+          <p className="relative z-10 flex items-center justify-center gap-2.5 text-center text-xs font-bold leading-6 text-[#f9ebd0] sm:text-sm">
+            <span
+              aria-hidden="true"
+              className="hidden shrink-0 text-[11px] text-[#f0cf7a] sm:inline"
+            >
+              ✦
+            </span>
+            <span>
+              {locale === "fr"
+                ? "Une seule plateforme et 5 pavillons internationaux (Algérie, France, Tunisie, Turquie, Chine) réunissant commerçants et importateurs sous un même toit."
+                : locale === "en"
+                  ? "One platform and 5 international pavilions (Algeria, France, Tunisia, Turkey, China) connecting merchants and importers under one roof."
+                  : locale === "tr"
+                    ? "Tek platform ve 5 uluslararası pavyon (Cezayir, Fransa, Tunus, Türkiye, Çin) ile tüccar ve ithalatçıları tek çatı altında buluşturur."
+                    : locale === "zh"
+                      ? "一个平台与5大国际展馆（阿尔及利亚、法国、突尼斯、土耳其、中国），汇聚商户与进口商于同一屋檐下。"
+                      : "منصة واحدة و5 أجنحة دولية (الجزائر، فرنسا، تونس، تركيا، الصين) تربط التاجر الجزائري بالعالمية وتجمع التجار والمستوردين تحت سقف واحد 🇩🇿🌍"}
+            </span>
+            <span
+              aria-hidden="true"
+              className="hidden shrink-0 text-[11px] text-[#f0cf7a] sm:inline"
+            >
+              ✦
+            </span>
+          </p>
+        </div>
+
         <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-1.5 py-3 text-xs font-medium text-foreground sm:text-sm">
           <span className="inline-flex items-center gap-1.5 tabular-nums">
             <Globe2 className="size-4 text-gold" /> {t("statsPavilions")}

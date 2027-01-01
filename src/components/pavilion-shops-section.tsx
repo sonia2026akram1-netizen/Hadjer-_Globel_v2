@@ -5,12 +5,14 @@ import {
   MapPin,
   MessageCircle,
   Plus,
+  Star,
   Store,
   Truck,
   Users,
 } from "lucide-react";
 import { Suspense, lazy, useState } from "react";
 import type { Product } from "@/lib/catalog";
+import type { ShopReviewsMap } from "@/lib/reviews-shared";
 import {
   isDemoShop,
   sortShopsVipFirst,
@@ -40,6 +42,7 @@ export function PavilionShopsSection({
   products,
   activeShopId,
   searchQuery = "",
+  shopReviews,
   onSelectShop,
   onOpenRentShop,
 }: {
@@ -48,6 +51,7 @@ export function PavilionShopsSection({
   products: Product[];
   activeShopId: string;
   searchQuery?: string;
+  shopReviews?: ShopReviewsMap;
   onSelectShop: (shopId: string) => void;
   onOpenRentShop: (pavilion: MallPavilionKey) => void;
 }) {
@@ -184,6 +188,20 @@ export function PavilionShopsSection({
                         <h3 className="text-lg font-bold leading-tight break-words [text-shadow:0_1px_8px_rgba(11,19,43,0.95)]">
                           {shop.name}
                         </h3>
+                        {(() => {
+                          const reviewSummary = shopReviews?.[shop.id];
+                          if (!reviewSummary || reviewSummary.count < 3) return null;
+                          return (
+                            <span
+                              data-testid={`shop-card-rating-${shop.id}`}
+                              className="inline-flex shrink-0 items-center gap-1 rounded-full border border-[#C8A24A]/70 bg-[#0B132B]/85 px-2 py-0.5 text-[11px] font-bold text-[#F5D77F] backdrop-blur-sm tabular-nums"
+                            >
+                              <Star className="size-3 fill-[#F5D77F] text-[#F5D77F]" />
+                              <span>{reviewSummary.average.toFixed(1)}</span>
+                              <span className="text-[#FAF8F5]/80">({reviewSummary.count})</span>
+                            </span>
+                          );
+                        })()}
                         {(shop.isVerified ||
                           shop.isLifetimeLicense ||
                           shop.planId === "lifetime") && (

@@ -6,11 +6,14 @@ import {
   PackageSearch,
   Scale,
   ShieldCheck,
+  Star,
   Truck,
   AlertTriangle,
   Users,
 } from "lucide-react";
 import { useEffect, useState, type FormEvent } from "react";
+import { getOrderReviewStatus, submitOrderReview } from "@/lib/reviews.functions";
+import type { PublicReview } from "@/lib/reviews-shared";
 import { trackShipment } from "@/lib/shipping.functions";
 import {
   getCustomsNoticeText,
@@ -35,7 +38,19 @@ export function TrackShipmentDialog({
   const { locale, dir, t } = useLanguage();
   const [code, setCode] = useState(initialCode);
   const trackFn = useServerFn(trackShipment);
+  const reviewStatusFn = useServerFn(getOrderReviewStatus);
+  const submitReviewFn = useServerFn(submitOrderReview);
   const mutation = useMutation({ mutationFn: trackFn });
+
+  const [reviewAvailable, setReviewAvailable] = useState(false);
+  const [reviewLoading, setReviewLoading] = useState(false);
+  const [existingReview, setExistingReview] = useState<PublicReview | null>(null);
+  const [justSubmitted, setJustSubmitted] = useState(false);
+  const [rating, setRating] = useState(0);
+  const [hoverRating, setHoverRating] = useState(0);
+  const [comment, setComment] = useState("");
+  const [reviewError, setReviewError] = useState<string | null>(null);
+  const [reviewSubmitting, setReviewSubmitting] = useState(false);
 
   useEffect(() => {
     if (open && initialCode) {
@@ -44,6 +59,13 @@ export function TrackShipmentDialog({
     }
     if (!open) {
       mutation.reset();
+      setReviewAvailable(false);
+      setExistingReview(null);
+      setJustSubmitted(false);
+      setRating(0);
+      setHoverRating(0);
+      setComment("");
+      setReviewError(null);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, initialCode]);
@@ -55,6 +77,76 @@ export function TrackShipmentDialog({
   };
 
   const result = mutation.data;
+
+  useEffect(() => {
+    let active = true;
+    setReviewAvailable(false);
+    setExistingReview(null);
+    setJustSubmitted(false);
+    setReviewError(null);
+    setRating(0);
+    setComment("");
+
+    if (!result || result.shipment_status !== "delivered") {
+      setReviewLoading(false);
+      return;
+    }
+
+    setReviewLoading(true);
+    void reviewStatusFn({ data: { orderNumber: result.order_number } })
+      .then((res) => {
+        if (!active) return;
+        setReviewAvailable(Boolean(res?.available));
+        setExistingReview(res?.review ?? null);
+      })
+      .catch(() => {
+        if (active) setReviewAvailable(false);
+      })
+      .finally(() => {
+        if (active) setReviewLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [result?.order_number, result?.shipment_status]);
+
+  const handleReviewSubmit = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!result || result.shipment_status !== "delivered") return;
+    if (rating < 1 || rating > 5) {
+      setReviewError("يرجى اختيار عدد النجوم (1 إلى 5).");
+      return;
+    }
+
+    setReviewError(null);
+    setReviewSubmitting(true);
+    try {
+      const response = await submitReviewFn({
+        data: {
+          orderNumber: result.order_number,
+          rating,
+          comment: comment.trim(),
+        },
+      });
+      if (response.ok) {
+        setExistingReview(response.review);
+        setJustSubmitted(true);
+      } else if (response.code === "already_reviewed" && response.existingReview) {
+        setExistingReview(response.existingReview);
+        setReviewError(null);
+      } else if (response.code === "unavailable") {
+        setReviewAvailable(false);
+      } else {
+        setReviewError(response.message);
+      }
+    } catch {
+      setReviewError("تعذّر حفظ التقييم حالياً، حاول مرة أخرى.");
+    } finally {
+      setReviewSubmitting(false);
+    }
+  };
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -181,6 +273,93 @@ export function TrackShipmentDialog({
                 {getCustomsNoticeText(Boolean(result.customs_included), locale)}
               </span>
             </div>
+
+            {result.shipment_status === "delivered" && !reviewLoading && reviewAvailable && (
+              <div
+                data-testid="order-review-section"
+                className="rounded-xl border border-[#C8A24A]/45 bg-[#FAF8F5] p-3.5 text-[#0B132B]"
+              >
+                {existingReview ? (
+                  <div className="space-y-1.5">
+                    <p className="text-xs font-extrabold text-[#0B132B]">
+                      {justSubmitted ? "شكراً لتقييمك" : "تقييمك لهذا الطلب"}
+                    </p>
+                    <div
+                      className="flex items-center gap-0.5"
+                      aria-label={`${existingReview.rating} / 5`}
+                    >
+                      {[1, 2, 3, 4, 5].map((star) => (
+                        <Star
+                          key={star}
+                          className={
+                            star <= existingReview.rating
+                              ? "size-4 fill-[#C8A24A] text-[#C8A24A]"
+                              : "size-4 text-[#C8A24A]/30"
+                          }
+                        />
+                      ))}
+                    </div>
+                    {existingReview.comment && (
+                      <p className="text-xs leading-5 text-[#0B132B]/80 break-words">
+                        {existingReview.comment}
+                      </p>
+                    )}
+                  </div>
+                ) : (
+                  <form onSubmit={handleReviewSubmit} className="space-y-2.5">
+                    <p className="text-xs font-extrabold text-[#0B132B]">قيّم تجربتك مع هذا الطلب</p>
+                    <div className="flex items-center gap-1" role="radiogroup" aria-label="التقييم">
+                      {[1, 2, 3, 4, 5].map((star) => {
+                        const activeStar = star <= (hoverRating || rating);
+                        return (
+                          <button
+                            key={star}
+                            type="button"
+                            role="radio"
+                            aria-checked={rating === star}
+                            aria-label={`${star} نجوم`}
+                            onMouseEnter={() => setHoverRating(star)}
+                            onMouseLeave={() => setHoverRating(0)}
+                            onClick={() => setRating(star)}
+                            className="p-0.5 transition-transform hover:scale-110 focus:outline-none"
+                          >
+                            <Star
+                              className={
+                                activeStar
+                                  ? "size-6 fill-[#C8A24A] text-[#C8A24A]"
+                                  : "size-6 text-[#C8A24A]/40"
+                              }
+                            />
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <textarea
+                      rows={2}
+                      maxLength={500}
+                      value={comment}
+                      onChange={(e) => setComment(e.target.value)}
+                      placeholder="تعليق اختياري عن تجربتك..."
+                      className="w-full resize-none rounded-md border border-input bg-white px-3 py-2 text-xs text-[#0B132B] placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-[#C8A24A]"
+                    />
+                    {reviewError && (
+                      <p className="text-[11px] font-medium text-destructive">{reviewError}</p>
+                    )}
+                    <Button
+                      type="submit"
+                      disabled={reviewSubmitting || rating === 0}
+                      className="h-9 w-full rounded-full border border-[#C8A24A] bg-[#0B132B] text-xs font-bold text-[#F5D77F] hover:bg-[#162447]"
+                    >
+                      {reviewSubmitting ? (
+                        <LoaderCircle className="size-3.5 animate-spin text-[#F5D77F]" />
+                      ) : (
+                        "إرسال التقييم"
+                      )}
+                    </Button>
+                  </form>
+                )}
+              </div>
+            )}
           </div>
         )}
       </DialogContent>

@@ -3,6 +3,7 @@ import bcrypt from "bcryptjs";
 import { z } from "zod";
 import {
   assertAdminPassword,
+  fetchProductCountsByShop,
   getConfiguredAdminPasscode,
   resolveProductOwnerShopId,
 } from "./admin.server";
@@ -18,6 +19,7 @@ import {
   SHOP_STAFF_ROLES,
   STAFF_ROLES,
   STAFF_ROLE_LABELS,
+  computeShopActivityStatus,
   isShopTrialExpired,
   type CommissionPaymentRecord,
   type CommissionType,
@@ -119,6 +121,7 @@ export type ShopRecord = {
   paidCommissionTotal?: number;
   commissionPayments?: CommissionPaymentRecord[];
   recoveryCodeHash?: string;
+  lastLoginAt?: string | null;
   createdAt: string;
   updatedAt: string;
 };
@@ -145,6 +148,7 @@ type ShopExtraMeta = {
   dueCommissionTotal?: number;
   paidCommissionTotal?: number;
   recoveryCodeHash?: string;
+  lastLoginAt?: string | null;
   commissionPayments?: CommissionPaymentRecord[];
 };
 
@@ -712,6 +716,11 @@ class HybridCommerceRepository implements CommerceRepository {
         : typeof extra?.recoveryCodeHash === "string"
           ? { recoveryCodeHash: extra.recoveryCodeHash }
           : {}),
+      ...(rawData && "last_login_at" in rawData
+        ? { lastLoginAt: rawData.last_login_at ?? null }
+        : extra && "lastLoginAt" in extra
+          ? { lastLoginAt: extra.lastLoginAt ?? null }
+          : {}),
       createdAt: row.created_at,
       updatedAt: row.updated_at,
     };
@@ -747,6 +756,7 @@ class HybridCommerceRepository implements CommerceRepository {
         ? { commission_payments: shop.commissionPayments }
         : {}),
       ...(shop.recoveryCodeHash ? { recovery_code_hash: shop.recoveryCodeHash } : {}),
+      ...(shop.lastLoginAt ? { last_login_at: shop.lastLoginAt } : {}),
     };
   }
 
@@ -861,6 +871,7 @@ class HybridCommerceRepository implements CommerceRepository {
     shop: ShopRecord,
     allShops: ShopRecord[],
     allStaff: StaffAccountPublic[],
+    productCount = 0,
   ): MallOwnerShopSummary {
     let deliveredSales = 0;
     let dueCommission = 0;
@@ -942,6 +953,14 @@ class HybridCommerceRepository implements CommerceRepository {
             managerActive: shopOwner.isActive,
           }
         : {}),
+      lastLoginAt: shop.lastLoginAt ?? null,
+      productCount,
+      activityStatus: computeShopActivityStatus({
+        productCount,
+        lastLoginAt: shop.lastLoginAt ?? null,
+        createdAt: shop.createdAt,
+        isActive: shop.isActive,
+      }),
       createdAt: shop.createdAt,
       updatedAt: shop.updatedAt,
     };
@@ -955,10 +974,14 @@ class HybridCommerceRepository implements CommerceRepository {
   }
 
   async getMallOwnerOverview(): Promise<MallOwnerOverview> {
-    const [allShops, allStaff] = await Promise.all([this.listAllShops(), this.getAllPublicStaff()]);
+    const [allShops, allStaff, productCounts] = await Promise.all([
+      this.listAllShops(),
+      this.getAllPublicStaff(),
+      fetchProductCountsByShop(),
+    ]);
     const shops = allShops
       .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
-      .map((s) => this.buildShopSummary(s, allShops, allStaff));
+      .map((s) => this.buildShopSummary(s, allShops, allStaff, productCounts.get(s.id) ?? 0));
 
     let totalDue = 0;
     let totalPaid = 0;
@@ -2329,7 +2352,7 @@ class HybridCommerceRepository implements CommerceRepository {
       if (!staffRow.shop_id) {
         throw new Error("هذا الحساب غير مرتبط بمحل تجاري");
       }
-      const shopRow = await supabaseShopsDal.findShopById(staffRow.shop_id);
+      const shopRow = await supabaseShopsDal.getShopById(staffRow.shop_id);
       const recoveryHash =
         shopRow?.data?.recovery_code_hash ||
         this.shopExtraMeta.get(staffRow.shop_id)?.recoveryCodeHash ||
@@ -2443,6 +2466,28 @@ class HybridCommerceRepository implements CommerceRepository {
       }
       shopName = shop.name;
       subscription = this.toSubscriptionStatus(shop);
+
+      const loginIso = new Date().toISOString();
+      const extra = this.shopExtraMeta.get(shop.id) ?? {};
+      extra.lastLoginAt = loginIso;
+      this.shopExtraMeta.set(shop.id, extra);
+      shop.lastLoginAt = loginIso;
+
+      if (hasSupabaseAdminEnv()) {
+        try {
+          await supabaseShopsDal.updateShop(shop.id, {
+            data: this.toShopDataJsonb(shop),
+          });
+        } catch {
+          // Never block merchant login if activity timestamp persistence fails transiently
+        }
+      } else {
+        const fallback = this.fallbackShops.get(shop.id);
+        if (fallback) {
+          fallback.lastLoginAt = loginIso;
+          fallback.updatedAt = loginIso;
+        }
+      }
     }
 
     const token = randomBytes(32).toString("hex");

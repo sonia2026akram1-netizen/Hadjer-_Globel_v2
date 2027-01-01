@@ -5,7 +5,9 @@ import { createFileRoute, useNavigate, type ErrorComponentProps } from "@tanstac
 import type { Product } from "@/lib/catalog-core";
 import { catalogQueryOptions } from "@/lib/catalog-query";
 import { getPublicShopFlags } from "@/lib/public-store.functions";
+import { getShopReviewsSummaries } from "@/lib/reviews.functions";
 import type { PublicShopFlag } from "@/lib/commerce-shared";
+import type { ShopReviewsMap } from "@/lib/reviews-shared";
 import { loadCachedShopFlags, saveCachedCatalog, saveCachedShopFlags } from "@/lib/offline-cache";
 import {
   INITIAL_MALL_SHOPS,
@@ -140,13 +142,32 @@ function StorefrontPage() {
     shop: rawSearch.shop ?? "",
   };
   const fetchFlagsFn = useServerFn(getPublicShopFlags);
+  const fetchReviewsFn = useServerFn(getShopReviewsSummaries);
 
   const [customShops, setCustomShops] = useState<MallShop[]>([]);
   const [shopFlags, setShopFlags] = useState<PublicShopFlag[]>([]);
+  const [shopReviews, setShopReviews] = useState<ShopReviewsMap>({});
   const [verificationTick, setVerificationTick] = useState(0);
   const [quickViewProduct, setQuickViewProduct] = useState<Product | null>(null);
   const [rentDialogOpen, setRentDialogOpen] = useState(false);
   const [rentDefaultPavilion, setRentDefaultPavilion] = useState<MallPavilionKey>("dz");
+
+  useEffect(() => {
+    let active = true;
+    void fetchReviewsFn()
+      .then((map) => {
+        if (active && map && typeof map === "object") {
+          setShopReviews(map);
+        }
+      })
+      .catch(() => {
+        // Silently hide reviews if table or backend is unavailable
+      });
+    return () => {
+      active = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     return subscribeMerchantVerification(() => setVerificationTick((n) => n + 1));
@@ -304,6 +325,7 @@ function StorefrontPage() {
           products={products}
           activeShopId={search.shop}
           searchQuery={search.q}
+          shopReviews={shopReviews}
           onSelectShop={selectShop}
           onOpenRentShop={openRentShop}
         />
@@ -312,6 +334,7 @@ function StorefrontPage() {
           shops={allShops}
           activePavilion={search.pavilion}
           activeShopId={search.shop}
+          shopReviews={shopReviews}
           onSelectProduct={(product) => setQuickViewProduct(product)}
         />
         <ValueStrip />

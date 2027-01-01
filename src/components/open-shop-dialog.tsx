@@ -467,7 +467,7 @@ export function OpenShopDialog({
                       ? "Paketinizi seçin ve talebinizi güvenle göndermek için formu doldurun."
                       : locale === "zh"
                         ? "选择您的套餐并填写下方资料，安全提交开店申请。"
-                        : "اختر الباقة المناسبة ثم أكمل النموذج لإرسال طلب فتح محلك بأمان."}
+                        : "افتح أبواب محلك للزبائن في الجزائر والخارج — اختر باقتك وانطلق في صرح تجاري يربط أسواق الجزائر، فرنسا، تونس، تركيا، والصين."}
               </DialogDescription>
             </DialogHeader>
 

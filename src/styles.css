@@ -524,6 +524,76 @@
   transform: scale(0.98);
 }
 
+/* Compact shimmering metallic gold title plaque sized tightly to its text */
+.gold-title-plaque {
+  position: relative;
+  overflow: hidden;
+  display: inline-flex;
+  flex-direction: column;
+  width: fit-content;
+  max-width: 100%;
+  border-radius: 1rem;
+  border: 1.5px solid #f7e3a1;
+  background-image: linear-gradient(
+    115deg,
+    #b68624 0%,
+    #e5bc53 26%,
+    #fff1bd 50%,
+    #d4a234 74%,
+    #b68624 100%
+  );
+  background-size: 240% 100%;
+  color: #14110d;
+  box-shadow:
+    0 6px 20px -8px rgba(182, 134, 36, 0.55),
+    inset 0 1px 0 rgba(255, 252, 236, 0.85);
+  animation: luxury-shimmer 5.5s ease-in-out infinite;
+}
+
+.gold-title-plaque::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 44%;
+  background: linear-gradient(90deg, transparent, rgba(255, 253, 240, 0.6), transparent);
+  pointer-events: none;
+  animation: sheen-sweep 4.2s ease-in-out infinite;
+}
+
+/* Sculptural dark-brown & metallic-gold welcome ribbon below the hero carousel */
+.hero-welcome-ribbon {
+  position: relative;
+  overflow: hidden;
+  border-radius: 1.35rem 0.4rem 1.35rem 0.4rem;
+  border: 1.5px solid #d4a234;
+  background-image: linear-gradient(
+    118deg,
+    #1a0f09 0%,
+    #2f1c11 32%,
+    #462a18 50%,
+    #2b190f 68%,
+    #180e08 100%
+  );
+  background-size: 200% 100%;
+  box-shadow:
+    0 10px 26px -12px rgba(26, 15, 9, 0.72),
+    0 0 0 1px rgba(245, 215, 127, 0.18),
+    inset 0 0 0 4px rgba(26, 15, 9, 0.45),
+    inset 0 0 0 5px rgba(212, 162, 52, 0.34);
+  color: #f9ebd0;
+  animation: luxury-shimmer 7s ease-in-out infinite;
+}
+
+.hero-welcome-ribbon::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 40%;
+  background: linear-gradient(90deg, transparent, rgba(245, 215, 127, 0.18), transparent);
+  pointer-events: none;
+  animation: sheen-sweep 5.2s ease-in-out infinite;
+}
+
 /* Subtle, calm shimmering wave effect for the main logo (masked to PNG silhouette) */
 @keyframes logo-wave-motion {
   0%,
@@ -1010,6 +1080,10 @@
   .open-shop-luxury-btn::after,
   .admin-mall-btn-luxury,
   .admin-mall-btn-luxury::after,
+  .gold-title-plaque,
+  .gold-title-plaque::after,
+  .hero-welcome-ribbon,
+  .hero-welcome-ribbon::after,
   .logo-wave-wrap,
   .logo-gleam-overlay,
   .brand-gold-shimmer,

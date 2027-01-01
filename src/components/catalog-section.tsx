@@ -1,8 +1,9 @@
-import { Globe2, LoaderCircle, MessageCircle, Search, X } from "lucide-react";
+import { Globe2, LoaderCircle, MessageCircle, Search, Star, X } from "lucide-react";
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import type { Product } from "@/lib/catalog-core";
 import { getProductShop, isDemoShop, type MallShop, type PavilionId } from "@/lib/mall";
+import type { ShopReviewsMap } from "@/lib/reviews-shared";
 import {
   SEARCH_SUBMITTED_EVENT,
   buildProductSearchHaystacks,
@@ -26,12 +27,14 @@ export function CatalogSection({
   shops,
   activePavilion = "all",
   activeShopId = "",
+  shopReviews,
   onSelectProduct,
 }: {
   products: Product[];
   shops: MallShop[];
   activePavilion?: PavilionId;
   activeShopId?: string;
+  shopReviews?: ShopReviewsMap;
   onSelectProduct?: (product: Product) => void;
 }) {
   const { locale, dir, t } = useLanguage();
@@ -306,6 +309,63 @@ export function CatalogSection({
           </div>
         </div>
       )}
+
+      {activeShopRaw &&
+        (() => {
+          const summary = shopReviews?.[activeShopRaw.id];
+          if (!summary || summary.count === 0) return null;
+          return (
+            <section
+              data-testid="active-shop-reviews-card"
+              className="mb-6 rounded-2xl border border-[#C8A24A]/35 bg-[#FAF8F5] p-4 shadow-sm"
+            >
+              <div className="flex flex-wrap items-center gap-2 border-b border-[#C8A24A]/20 pb-2.5">
+                <Star className="size-4 fill-[#C8A24A] text-[#C8A24A]" />
+                <p className="text-sm font-extrabold text-[#0B132B] tabular-nums">
+                  {summary.average.toFixed(1)} من {summary.count} تقييم
+                </p>
+              </div>
+              {summary.recent.length > 0 && (
+                <ul className="mt-3 divide-y divide-[#C8A24A]/15">
+                  {summary.recent.slice(0, 3).map((review) => (
+                    <li key={review.id} className="py-2.5 first:pt-0 last:pb-0">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-xs font-bold text-[#0B132B]">
+                          {review.customer_name}
+                        </span>
+                        <div className="flex items-center gap-2">
+                          <span
+                            className="inline-flex items-center gap-0.5"
+                            aria-label={`${review.rating} / 5`}
+                          >
+                            {[1, 2, 3, 4, 5].map((star) => (
+                              <Star
+                                key={star}
+                                className={
+                                  star <= review.rating
+                                    ? "size-3 fill-[#C8A24A] text-[#C8A24A]"
+                                    : "size-3 text-[#C8A24A]/35"
+                                }
+                              />
+                            ))}
+                          </span>
+                          <span className="text-[10px] text-muted-foreground tabular-nums">
+                            {new Date(review.created_at).toLocaleDateString("ar-DZ")}
+                          </span>
+                        </div>
+                      </div>
+                      {review.comment && (
+                        <p className="mt-1 text-xs leading-5 text-[#0B132B]/80 break-words">
+                          {review.comment}
+                        </p>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          );
+        })()}
 
       {(!isSearching || Boolean(activeShop)) && (
         <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">

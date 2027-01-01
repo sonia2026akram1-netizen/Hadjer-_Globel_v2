@@ -26,8 +26,8 @@ function stripNodeModulesDevSourceMapsPlugin(): Plugin {
       const clientEnv = server.environments?.client;
       if (!clientEnv || typeof clientEnv.transformRequest !== "function") return;
       const origTransformRequest = clientEnv.transformRequest.bind(clientEnv);
-      clientEnv.transformRequest = async (url, options) => {
-        const result = await origTransformRequest(url, options);
+      clientEnv.transformRequest = async (url) => {
+        const result = await origTransformRequest(url);
         if (result && url.includes("/node_modules/")) {
           return { ...result, map: EMPTY_DEV_SOURCEMAP as typeof result.map };
         }

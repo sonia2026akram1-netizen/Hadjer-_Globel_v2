@@ -1081,35 +1081,24 @@ export function AdminProductForm({
                 onChange={(event) => set("name", event.target.value)}
               />
             </div>
-            <div className="space-y-3 sm:col-span-2 rounded-2xl border border-gold/25 bg-muted/30 p-3.5">
-              <p className="text-xs font-bold text-foreground">{ui.multilingualTitle}</p>
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div className="space-y-1.5">
-                  <Label htmlFor="product-name-fr" className="text-xs text-muted-foreground">
-                    {ui.nameFrLabel}
-                  </Label>
-                  <Input
-                    id="product-name-fr"
-                    placeholder="Ex: Robe de soirée en satin"
-                    value={form.name_fr}
-                    onChange={(event) => set("name_fr", event.target.value)}
-                    className="text-xs"
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="product-name-en" className="text-xs text-muted-foreground">
-                    {ui.nameEnLabel}
-                  </Label>
-                  <Input
-                    id="product-name-en"
-                    placeholder="Ex: Satin Evening Dress"
-                    value={form.name_en}
-                    onChange={(event) => set("name_en", event.target.value)}
-                    className="text-xs"
-                  />
-                </div>
+            {locale !== "ar" && (
+              <div className="space-y-3 sm:col-span-2 rounded-2xl border border-gold/25 bg-muted/30 p-3.5">
+                <p className="text-xs font-bold text-foreground">
+                  {locale === "fr" ? "Nom de l'article" : locale === "en" ? "Product Name" : locale === "tr" ? "Ürün Adı" : "产品名称"}
+                </p>
+                <Input
+                  placeholder={locale === "fr" ? "Nom du produit..." : "Product name..."}
+                  value={locale === "fr" ? form.name_fr : locale === "en" ? form.name_en : form.name_fr}
+                  onChange={(event) => {
+                    const val = event.target.value;
+                    if (locale === "fr") set("name_fr", val);
+                    else if (locale === "en") set("name_en", val);
+                    else set("name_fr", val);
+                  }}
+                  className="text-xs"
+                />
               </div>
-            </div>
+            )}
             <div className="space-y-3 sm:col-span-2 rounded-2xl border border-gold/40 bg-champagne/10 p-3.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <Label htmlFor="product-description" className="text-xs font-bold text-foreground">
@@ -1139,47 +1128,25 @@ export function AdminProductForm({
               <Textarea
                 id="product-description"
                 rows={3}
-                value={form.description}
-                onChange={(event) => set("description", event.target.value)}
+                value={
+                  locale === "ar"
+                    ? form.description
+                    : locale === "fr"
+                      ? form.description_fr || form.description
+                      : locale === "en"
+                        ? form.description_en || form.description
+                        : form.description
+                }
+                onChange={(event) => {
+                  const val = event.target.value;
+                  if (locale === "ar") set("description", val);
+                  else if (locale === "fr") set("description_fr", val);
+                  else if (locale === "en") set("description_en", val);
+                  else set("description", val);
+                }}
                 placeholder={ui.descPlaceholder}
                 className="text-xs leading-6"
               />
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div className="space-y-1.5">
-                  <Label
-                    htmlFor="product-description-fr"
-                    className="text-[11px] text-muted-foreground"
-                  >
-                    {ui.descFrLabel}
-                  </Label>
-                  <Textarea
-                    id="product-description-fr"
-                    rows={2}
-                    dir="ltr"
-                    value={form.description_fr}
-                    onChange={(event) => set("description_fr", event.target.value)}
-                    placeholder="Description élégante en français..."
-                    className="text-xs leading-5"
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label
-                    htmlFor="product-description-en"
-                    className="text-[11px] text-muted-foreground"
-                  >
-                    {ui.descEnLabel}
-                  </Label>
-                  <Textarea
-                    id="product-description-en"
-                    rows={2}
-                    dir="ltr"
-                    value={form.description_en}
-                    onChange={(event) => set("description_en", event.target.value)}
-                    placeholder="Compelling English description..."
-                    className="text-xs leading-5"
-                  />
-                </div>
-              </div>
             </div>
             {form.code.trim().length >= 2 && (
               <div className="flex items-center justify-between gap-3 rounded-2xl border border-gold/40 bg-champagne/15 px-3.5 py-2.5 sm:col-span-2">

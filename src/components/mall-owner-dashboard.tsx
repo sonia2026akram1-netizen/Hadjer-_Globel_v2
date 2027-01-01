@@ -13,6 +13,7 @@ import {
   KeyRound,
   LoaderCircle,
   LogOut,
+  Package,
   Percent,
   Phone,
   Plus,
@@ -42,12 +43,14 @@ import {
   upgradeMallShopPackage,
 } from "@/lib/commerce.functions";
 import {
+  DORMANT_SHOP_DAYS,
   FREE_TRIAL_DAYS,
   type CommissionPaymentRecord,
   type CommissionType,
   type MallOwnerOverview,
   type MallOwnerShopSummary,
   type PublicSessionInfo,
+  type ShopActivityStatus,
 } from "@/lib/commerce-shared";
 import { MALL_PAVILIONS, type MallPavilionKey } from "@/lib/mall";
 import { localizeCommissionSummary, localizePavilion, type AppLocale } from "@/lib/translations";
@@ -74,6 +77,89 @@ function fmtAmount(value: number, currency = "DZD", locale: AppLocale = "ar") {
   return `${new Intl.NumberFormat(numLocale, { maximumFractionDigits: 2 }).format(value)} ${currency}`;
 }
 
+function getActivityLabels(locale: AppLocale) {
+  switch (locale) {
+    case "fr":
+      return {
+        all: "Tous",
+        active: "Actif",
+        dormant: `Inactif (+${DORMANT_SHOP_DAYS}j)`,
+        empty: "Vide (0 prod.)",
+        products: "Produits",
+        lastLogin: "Dernière connexion",
+        neverLoggedIn: "Aucune connexion",
+        today: "aujourd'hui",
+        daysAgo: (d: number) => `il y a ${d} j`,
+        noMatching: "Aucune boutique ne correspond à ce filtre.",
+      };
+    case "en":
+      return {
+        all: "All",
+        active: "Active",
+        dormant: `Dormant (${DORMANT_SHOP_DAYS}d+)`,
+        empty: "Empty (0 items)",
+        products: "Products",
+        lastLogin: "Last login",
+        neverLoggedIn: "Never logged in",
+        today: "today",
+        daysAgo: (d: number) => `${d}d ago`,
+        noMatching: "No shops match this filter.",
+      };
+    case "tr":
+      return {
+        all: "Tümü",
+        active: "Aktif",
+        dormant: `Pasif (+${DORMANT_SHOP_DAYS}g)`,
+        empty: "Boş (0 ürün)",
+        products: "Ürün",
+        lastLogin: "Son giriş",
+        neverLoggedIn: "Henüz giriş yok",
+        today: "bugün",
+        daysAgo: (d: number) => `${d} gün önce`,
+        noMatching: "Bu filtreyle eşleşen mağaza yok.",
+      };
+    case "zh":
+      return {
+        all: "全部",
+        active: "活跃",
+        dormant: `休眠 (${DORMANT_SHOP_DAYS}天+)`,
+        empty: "空店 (0商品)",
+        products: "商品",
+        lastLogin: "上次登录",
+        neverLoggedIn: "尚未登录",
+        today: "今天",
+        daysAgo: (d: number) => `${d}天前`,
+        noMatching: "没有符合此筛选条件的店铺。",
+      };
+    default:
+      return {
+        all: "الكل",
+        active: "نشط",
+        dormant: `خامل (+${DORMANT_SHOP_DAYS} يوم)`,
+        empty: "فارغ (0 منتج)",
+        products: "المنتجات",
+        lastLogin: "آخر دخول",
+        neverLoggedIn: "لم يسجّل دخولاً بعد",
+        today: "اليوم",
+        daysAgo: (d: number) => (d === 1 ? "منذ يوم" : d === 2 ? "منذ يومين" : `منذ ${d} يوم`),
+        noMatching: "لا توجد محلات مطابقة لهذا الفلتر.",
+      };
+  }
+}
+
+function formatLastLogin(
+  lastLoginAt: string | null | undefined,
+  labels: ReturnType<typeof getActivityLabels>,
+) {
+  if (!lastLoginAt) return labels.neverLoggedIn;
+  const ms = Date.parse(lastLoginAt);
+  if (!Number.isFinite(ms)) return labels.neverLoggedIn;
+  const dateStr = lastLoginAt.slice(0, 10);
+  const diffDays = Math.max(0, Math.floor((Date.now() - ms) / 86_400_000));
+  const relative = diffDays === 0 ? labels.today : labels.daysAgo(diffDays);
+  return `${dateStr} (${relative})`;
+}
+
 export function MallOwnerDashboard({
   session,
   onLogout,
@@ -98,6 +184,7 @@ export function MallOwnerDashboard({
 
   const [overview, setOverview] = useState<MallOwnerOverview | null>(null);
   const [loading, setLoading] = useState(true);
+  const [activityFilter, setActivityFilter] = useState<"all" | ShopActivityStatus>("all");
 
   const [addOpen, setAddOpen] = useState(false);
   const [commissionShop, setCommissionShop] = useState<MallOwnerShopSummary | null>(null);
@@ -161,7 +248,6 @@ export function MallOwnerDashboard({
       setNewCommValue("5");
       setNewMgrName("");
       setNewMgrUser("");
-      setNewMgrPass("");
       toast.success(
         locale === "fr"
           ? `Boutique « ${res.shop.name} » créée avec son compte propriétaire`
@@ -322,6 +408,17 @@ export function MallOwnerDashboard({
 
   const pendingShops = overview?.shops.filter((shop) => !shop.isActive) ?? [];
   const activeShops = overview?.shops.filter((shop) => shop.isActive) ?? [];
+  const activityLabels = getActivityLabels(locale);
+  const activityCounts = {
+    all: activeShops.length,
+    active: activeShops.filter((s) => s.activityStatus === "active").length,
+    dormant: activeShops.filter((s) => s.activityStatus === "dormant").length,
+    empty: activeShops.filter((s) => s.activityStatus === "empty").length,
+  };
+  const filteredActiveShops =
+    activityFilter === "all"
+      ? activeShops
+      : activeShops.filter((shop) => shop.activityStatus === activityFilter);
   const expiredTrialShops = activeShops.filter(
     (shop) => shop.packageType === "free_trial" && shop.isTrialExpired,
   );
@@ -674,7 +771,63 @@ export function MallOwnerDashboard({
         )}
 
         <section className="mt-7 space-y-3" aria-label={t("shopsListTitle")}>
-          <h2 className="text-base font-bold">{t("shopsListTitle")}</h2>
+          <div className="flex flex-wrap items-center justify-between gap-2.5">
+            <h2 className="text-base font-bold">{t("shopsListTitle")}</h2>
+            {!loading && activeShops.length > 0 && (
+              <div
+                className="flex flex-wrap items-center gap-1.5"
+                role="tablist"
+                aria-label={t("shopsListTitle")}
+              >
+                {(
+                  [
+                    { key: "all", label: activityLabels.all, count: activityCounts.all },
+                    { key: "active", label: activityLabels.active, count: activityCounts.active },
+                    {
+                      key: "dormant",
+                      label: activityLabels.dormant,
+                      count: activityCounts.dormant,
+                    },
+                    { key: "empty", label: activityLabels.empty, count: activityCounts.empty },
+                  ] as const
+                ).map((item) => {
+                  const selected = activityFilter === item.key;
+                  return (
+                    <button
+                      key={item.key}
+                      type="button"
+                      role="tab"
+                      aria-selected={selected}
+                      data-testid={`shop-activity-filter-${item.key}`}
+                      onClick={() => setActivityFilter(item.key)}
+                      className={cn(
+                        "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-bold transition-colors",
+                        selected
+                          ? item.key === "dormant"
+                            ? "border-destructive bg-destructive text-destructive-foreground"
+                            : item.key === "empty"
+                              ? "border-amber-600 bg-amber-600 text-white"
+                              : item.key === "active"
+                                ? "border-emerald-600 bg-emerald-600 text-white"
+                                : "border-ink bg-ink text-champagne"
+                          : "border-border bg-card text-muted-foreground hover:border-gold/50 hover:text-foreground",
+                      )}
+                    >
+                      <span>{item.label}</span>
+                      <span
+                        className={cn(
+                          "rounded-full px-1.5 py-0.2 text-[10px] tabular-nums",
+                          selected ? "bg-white/20" : "bg-muted text-foreground",
+                        )}
+                      >
+                        {item.count}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
 
           {loading ? (
             <div className="rounded-2xl border bg-card p-10 text-center text-xs text-muted-foreground">
@@ -685,9 +838,13 @@ export function MallOwnerDashboard({
             <div className="rounded-2xl border border-dashed border-gold/45 bg-card p-10 text-center text-xs text-muted-foreground">
               {t("noShopsYet")}
             </div>
+          ) : filteredActiveShops.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-gold/45 bg-card p-8 text-center text-xs text-muted-foreground">
+              {activityLabels.noMatching}
+            </div>
           ) : (
             <div className="grid gap-4 md:grid-cols-2">
-              {activeShops.map((shop) => (
+              {filteredActiveShops.map((shop) => (
                 <article
                   key={shop.id}
                   data-testid={`active-shop-card-${shop.id}`}
@@ -740,6 +897,57 @@ export function MallOwnerDashboard({
                       >
                         {shop.isActive ? t("activeStatus") : t("suspendedStatus")}
                       </span>
+                    </div>
+
+                    <div
+                      data-testid={`shop-activity-bar-${shop.id}`}
+                      className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border/70 bg-background px-3 py-2 text-[11px]"
+                    >
+                      <span
+                        data-testid={`shop-activity-badge-${shop.id}`}
+                        className={cn(
+                          "inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-0.5 text-[10px] font-extrabold",
+                          shop.activityStatus === "active"
+                            ? "bg-emerald-500/15 text-emerald-700"
+                            : shop.activityStatus === "empty"
+                              ? "bg-amber-500/15 text-amber-800"
+                              : "bg-destructive/15 text-destructive",
+                        )}
+                      >
+                        {shop.activityStatus === "active" ? (
+                          <CheckCircle2 className="size-3" />
+                        ) : shop.activityStatus === "empty" ? (
+                          <AlertTriangle className="size-3" />
+                        ) : (
+                          <Clock className="size-3" />
+                        )}
+                        {shop.activityStatus === "active"
+                          ? activityLabels.active
+                          : shop.activityStatus === "empty"
+                            ? activityLabels.empty
+                            : activityLabels.dormant}
+                      </span>
+
+                      <div className="flex flex-wrap items-center gap-3 text-muted-foreground">
+                        <span
+                          data-testid={`shop-product-count-${shop.id}`}
+                          className="inline-flex items-center gap-1 font-semibold text-foreground"
+                        >
+                          <Package className="size-3.5 text-gold" />
+                          <span>{activityLabels.products}:</span>
+                          <span className="tabular-nums">{shop.productCount}</span>
+                        </span>
+                        <span
+                          data-testid={`shop-last-login-${shop.id}`}
+                          className="inline-flex items-center gap-1"
+                        >
+                          <Clock className="size-3 text-gold" />
+                          <span>{activityLabels.lastLogin}:</span>
+                          <span className="font-medium text-foreground tabular-nums">
+                            {formatLastLogin(shop.lastLoginAt, activityLabels)}
+                          </span>
+                        </span>
+                      </div>
                     </div>
 
                     <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-muted/45 px-3 py-2 text-xs">

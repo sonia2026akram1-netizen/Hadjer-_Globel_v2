@@ -136,6 +136,41 @@ export async function fetchAdminProducts(shopId?: string): Promise<Product[]> {
   return withDescriptions.filter((product) => resolveProductOwnerShopId(product.code) === shopId);
 }
 
+/**
+ * Returns ONLY numeric product counts keyed by shopId (never product details/prices).
+ * Used strictly by mall_owner overview to distinguish active vs empty/abandoned shops.
+ */
+export async function fetchProductCountsByShop(): Promise<Map<string, number>> {
+  const counts = new Map<string, number>();
+  let codes: string[] = [];
+
+  if (!hasSupabaseAdminEnv()) {
+    codes = mockProducts.map((product) => product.code);
+  } else {
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { data, error } = await supabaseAdmin.from("products").select("code").range(0, 999);
+    if (error) {
+      if (isMissingSupabaseTableError(error)) {
+        codes = mockProducts.map((product) => product.code);
+      } else {
+        console.warn("[AI Studio] Product count read failed:", error.message);
+        return counts;
+      }
+    } else {
+      codes = (data ?? [])
+        .map((row) => (typeof row?.code === "string" ? row.code : ""))
+        .filter(Boolean);
+    }
+  }
+
+  for (const code of codes) {
+    const ownerShopId = resolveProductOwnerShopId(code);
+    if (!ownerShopId) continue;
+    counts.set(ownerShopId, (counts.get(ownerShopId) ?? 0) + 1);
+  }
+  return counts;
+}
+
 export async function saveAdminProduct(input: z.infer<typeof productInputSchema>, shopId?: string) {
   const {
     id,
