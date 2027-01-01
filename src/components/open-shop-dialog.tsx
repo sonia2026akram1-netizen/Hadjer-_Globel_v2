@@ -17,6 +17,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { formatPrice } from "@/lib/catalog";
 import { registerPendingShop } from "@/lib/commerce.functions";
 import { ADMIN_WHATSAPP_DISPLAY, type ShopPackageType } from "@/lib/commerce-shared";
+import { PRIVACY_VERSION, TERMS_VERSION } from "@/lib/legal-texts";
 import {
   MALL_PAVILIONS,
   RENTAL_PLANS,
@@ -80,6 +81,7 @@ export function OpenShopDialog({
   const [password, setPassword] = useState("");
   const [recoveryCode, setRecoveryCode] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const [acceptedLegal, setAcceptedLegal] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [createdShop, setCreatedShop] = useState<SubmittedShopSummary | null>(null);
@@ -109,6 +111,7 @@ export function OpenShopDialog({
       setError("");
       setCreatedShop(null);
       setShowPassword(false);
+      setAcceptedLegal(false);
       setRecoveryCode("");
       setCopiedCode(false);
     }
@@ -230,13 +233,15 @@ export function OpenShopDialog({
       planId,
       username: normalizedUsername,
       password,
+      termsVersion: TERMS_VERSION,
+      privacyVersion: PRIVACY_VERSION,
       ...(trimmedRec ? { recoveryCode: trimmedRec } : {}),
     };
   };
 
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault();
-    if (submitting) return;
+    if (submitting || !acceptedLegal) return;
     setError("");
     const payload = validateFields();
     if (!payload) return;
@@ -1050,6 +1055,37 @@ export function OpenShopDialog({
                   {t("openShopPasswordHint")}
                 </p>
 
+                <label className="mt-4 flex cursor-pointer items-start gap-2.5 rounded-xl border border-[#C8A24A]/35 bg-white px-3 py-2.5 text-xs leading-5 text-[#0B132B]">
+                  <input
+                    type="checkbox"
+                    checked={acceptedLegal}
+                    onChange={(e) => setAcceptedLegal(e.target.checked)}
+                    data-testid="open-shop-legal-checkbox"
+                    className="mt-0.5 size-4 shrink-0 cursor-pointer accent-[#0B132B]"
+                    required
+                  />
+                  <span>
+                    قرأت وأوافق على{" "}
+                    <a
+                      href="/terms"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="font-bold text-[#8C6D1F] underline underline-offset-2 hover:text-[#0B132B]"
+                    >
+                      شروط الاستخدام
+                    </a>{" "}
+                    و{" "}
+                    <a
+                      href="/privacy"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="font-bold text-[#8C6D1F] underline underline-offset-2 hover:text-[#0B132B]"
+                    >
+                      سياسة الخصوصية
+                    </a>
+                  </span>
+                </label>
+
                 {error && (
                   <p
                     role="alert"
@@ -1063,7 +1099,7 @@ export function OpenShopDialog({
                   <Button
                     type="submit"
                     size="lg"
-                    disabled={submitting}
+                    disabled={submitting || !acceptedLegal}
                     data-testid="open-shop-whatsapp-btn"
                     className="inline-flex min-h-12 h-auto w-full flex-1 items-center justify-center gap-2 rounded-full border border-gold/60 bg-ink px-4 py-2.5 text-center text-sm font-extrabold leading-snug whitespace-normal break-words text-champagne shadow-lg shadow-black/15 transition hover:bg-ink/90 active:scale-[0.99]"
                   >

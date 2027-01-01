@@ -203,7 +203,22 @@ export function SiteFooter() {
       <div className="border-t">
         <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-3 px-5 py-5 text-xs text-muted-foreground sm:flex-row sm:px-8">
           <p>{t("rights")}</p>
-          <div className="flex flex-wrap items-center justify-center gap-2.5">
+          <div className="flex flex-wrap items-center justify-center gap-3">
+            <Link
+              to="/terms"
+              className="text-xs text-muted-foreground transition-colors hover:text-gold"
+            >
+              شروط الاستخدام
+            </Link>
+            <span aria-hidden="true" className="text-muted-foreground/40">
+              ·
+            </span>
+            <Link
+              to="/privacy"
+              className="text-xs text-muted-foreground transition-colors hover:text-gold"
+            >
+              سياسة الخصوصية
+            </Link>
             <Link
               to="/merchant"
               data-testid="footer-merchant-login-link"

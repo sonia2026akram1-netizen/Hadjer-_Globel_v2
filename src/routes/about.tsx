@@ -1,49 +1,56 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { Building2, Compass, ShieldCheck, Sparkles } from "lucide-react";
+import { ArrowLeft, ArrowRight, Compass, ShieldCheck, Sparkles } from "lucide-react";
+import { CommercePanels } from "@/components/commerce-panels";
 import { useLanguage } from "@/components/language-provider";
-import { PublicInfoLayout } from "@/components/public-info-layout";
+import { SiteHeader } from "@/components/site-header";
+import { SiteFooter } from "@/components/store-sections";
 
 export const Route = createFileRoute("/about")({
   component: AboutPage,
 });
 
 function AboutPage() {
-  const { locale, t } = useLanguage();
+  const { dir, locale, t } = useLanguage();
+  const BackIcon = dir === "rtl" ? ArrowRight : ArrowLeft;
 
   return (
-    <PublicInfoLayout eyebrow={t("aboutEyebrow")} title={t("aboutTitle")}>
-      <div className="space-y-6">
-        {/* Hero Banner / Vision Statement */}
-        <div className="relative overflow-hidden rounded-3xl border border-gold/40 bg-gradient-to-br from-ink via-[#132047] to-ink p-8 text-champagne shadow-xl sm:p-10">
-          <div className="absolute -end-10 -top-10 size-48 rounded-full bg-gold/10 blur-3xl pointer-events-none" />
-          <div className="relative z-10 max-w-3xl">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-gold/40 bg-gold/15 px-3 py-1 text-xs font-extrabold text-gold">
-              <Building2 className="size-3.5" />
-              <span>
+    <div dir={dir} className="storefront flex min-h-screen flex-col overflow-x-clip bg-[#FAF8F5]">
+      <SiteHeader />
+      <main className="mx-auto w-full max-w-4xl flex-1 px-4 pb-12 pt-5 sm:px-6 sm:pt-7 lg:px-8">
+        <div className="space-y-8">
+          {/* Quiet back link + Editorial Header */}
+          <div className="space-y-4">
+            <a
+              href="/"
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0B132B]/70 transition-colors hover:text-[#0B132B]"
+            >
+              <BackIcon className="size-3.5 text-[#C8A24A]" aria-hidden="true" />
+              <span>{t("infoBackToMall")}</span>
+            </a>
+
+            <header className="border-b border-[#C8A24A]/20 pb-5">
+              <h1 className="text-2xl font-extrabold tracking-tight text-[#0B132B] sm:text-3xl">
+                {t("aboutTitle")}
+              </h1>
+              <div className="mt-2.5 h-[2px] w-14 rounded-full bg-[#C8A24A]" aria-hidden="true" />
+            </header>
+          </div>
+
+          {/* Editorial Narrative */}
+          <article className="max-w-3xl space-y-8">
+            <section className="space-y-2.5">
+              <h2 className="text-lg font-extrabold tracking-tight text-[#0B132B] sm:text-xl">
                 {locale === "fr"
-                  ? "Destination d'Excellence"
+                  ? "Notre mission"
                   : locale === "en"
-                    ? "Global Excellence Destination"
+                    ? "Our Mission"
                     : locale === "tr"
-                      ? "Küresel Mükemmeliyet"
+                      ? "Misyonumuz"
                       : locale === "zh"
-                        ? "全球卓越商城"
-                        : "منصة التجارة الدولية الرائدة"}
-              </span>
-            </span>
-            <h2 className="mt-4 text-xl font-extrabold tracking-tight text-champagne sm:text-2xl">
-              {locale === "fr"
-                ? "Connecter les meilleurs marchands internationaux et acheteurs exigeants"
-                : locale === "en"
-                  ? "Connecting premier international merchants and discerning buyers"
-                  : locale === "tr"
-                    ? "Seçkin uluslararası satıcıları ve alıcıları buluşturan adres"
-                    : locale === "zh"
-                      ? "连结全球顶尖商户与追求品质的尊贵买家"
-                      : "بوابة التجارة العالمية العابرة للحدود لتألق المتاجر والبراندات"}
-            </h2>
-            <div className="mt-3 space-y-3 text-xs leading-7 text-champagne/85 sm:text-sm">
-              <p>
+                        ? "我们的使命"
+                        : "رسالتنا"}
+              </h2>
+              <p className="text-[15px] leading-relaxed text-[#0B132B]/80 sm:text-base">
                 {locale === "fr"
                   ? "Hajer-Mall est le premier complexe commercial numérique qui réunit les commerçants et les clients algériens en Algérie et à l'étranger sous un même toit, pour offrir à tous une expérience d'achat internationale à l'âme algérienne."
                   : locale === "en"
@@ -54,7 +61,21 @@ function AboutPage() {
                         ? "Hajer-Mall 是首个将海内外阿尔及利亚商户与消费者汇聚于同一屋檐下的数字商城，为所有人带来蕴含阿尔及利亚精神的全球购物体验。"
                         : "هاجر مول العالمي (Hajer-Mall) هو أول صرح تجاري رقمي يجمع التجار والزبائن الجزائريين في الداخل والخارج تحت سقف واحد، ليمنح الجميع تجربة تسوق عالمية بروح جزائرية."}
               </p>
-              <p>
+            </section>
+
+            <section className="space-y-2.5">
+              <h2 className="text-lg font-extrabold tracking-tight text-[#0B132B] sm:text-xl">
+                {locale === "fr"
+                  ? "L'expérience client et les 5 pavillons"
+                  : locale === "en"
+                    ? "Shopper Experience & Five Pavilions"
+                    : locale === "tr"
+                      ? "Müşteri Deneyimi ve 5 Pavilyon"
+                      : locale === "zh"
+                        ? "购物体验与五大展馆"
+                        : "تجربة الزبون والأجنحة الخمسة"}
+              </h2>
+              <p className="text-[15px] leading-relaxed text-[#0B132B]/80 sm:text-base">
                 {locale === "fr"
                   ? "À travers 5 pavillons internationaux (Algérie, France, Tunisie, Turquie, Chine), nous relions le client algérien où qu'il réside aux marchés mondiaux : la diaspora peut acquérir des produits authentiques du pays ou acheter auprès des commerçants de la communauté locale, tandis que les clients en Algérie commandent depuis les pavillons internationaux en dinar algérien."
                   : locale === "en"
@@ -65,7 +86,21 @@ function AboutPage() {
                         ? "通过 5 大国际展馆（阿尔及利亚、法国、突尼斯、土耳其、中国），我们将身处世界各地的阿尔及利亚消费者与全球市场紧密相连：海外侨胞既可购买地道家乡商品，也可向当地社区商户选购；阿尔及利亚境内消费者则可从国际展馆购物并以阿尔及利亚第纳尔结算。"
                         : "من خلال 5 أجنحة دولية (الجزائر، فرنسا، تونس، تركيا، الصين)، نربط الزبون الجزائري أينما أقام بأسواق العالم؛ حيث يمكن للزبون في المهجر اقتناء منتجات الوطن الأصيلة أو التسوق من تجار الجالية في بلد إقامته، بينما يتسوق الزبون داخل الجزائر من الأجنحة الدولية وتصله طلباته بالدينار الجزائري."}
               </p>
-              <p>
+            </section>
+
+            <section className="space-y-2.5">
+              <h2 className="text-lg font-extrabold tracking-tight text-[#0B132B] sm:text-xl">
+                {locale === "fr"
+                  ? "L'opportunité pour les commerçants"
+                  : locale === "en"
+                    ? "Merchant Opportunity"
+                    : locale === "tr"
+                      ? "Satıcılar İçin Fırsat"
+                      : locale === "zh"
+                        ? "商户机遇"
+                        : "فرصة التاجر والمستورد"}
+              </h2>
+              <p className="text-[15px] leading-relaxed text-[#0B132B]/80 sm:text-base">
                 {locale === "fr"
                   ? "En parallèle, nous ouvrons aux commerçants et importateurs algériens les portes de la visibilité et de l'exportation grâce à un écosystème complet offrant des boutiques en ligne intelligentes et des outils marketing intégrés qui rendent leurs produits visibles en Algérie et dans le monde entier."
                   : locale === "en"
@@ -76,170 +111,196 @@ function AboutPage() {
                         ? "与此同时，我们通过集智能网店与内置营销工具于一体的综合生态，为阿尔及利亚商户和进口商打开推广与出口之门，让他们的商品在阿尔及利亚乃至全球被看见。"
                         : "وفي الوقت ذاته، نفتح للتاجر الجزائري والمستورد أبواب الانتشار والتصدير عبر منظومة متكاملة توفر محلات إلكترونية ذكية وأدوات تسويق مدمجة تجعل بضاعته مرئية في الجزائر وكل العالم."}
               </p>
+            </section>
+
+            <div className="pt-1">
+              <a
+                href="/#mall-shops"
+                className="inline-flex items-center justify-center rounded-full bg-[#0B132B] px-7 py-3 text-sm font-bold text-[#F5D77F] shadow-xs transition-colors hover:bg-[#162447]"
+              >
+                {locale === "fr"
+                  ? "Parcourir les boutiques"
+                  : locale === "en"
+                    ? "Browse shops"
+                    : locale === "tr"
+                      ? "Mağazaları keşfet"
+                      : locale === "zh"
+                        ? "浏览店铺"
+                        : "تصفّح المحلات"}
+              </a>
             </div>
-          </div>
+          </article>
+
+          {/* Lightweight Feature Cards */}
+          <section className="space-y-4 border-t border-[#C8A24A]/20 pt-8">
+            <h2 className="text-lg font-extrabold tracking-tight text-[#0B132B]">
+              {locale === "fr"
+                ? "Les piliers de la plateforme"
+                : locale === "en"
+                  ? "Platform Pillars"
+                  : locale === "tr"
+                    ? "Platformun Temelleri"
+                    : locale === "zh"
+                      ? "平台核心优势"
+                      : "ركائز ومميزات المنصة"}
+            </h2>
+            <div className="grid gap-4 sm:grid-cols-3">
+              <div className="rounded-2xl border border-[#C8A24A]/20 bg-white p-5 shadow-[0_1px_4px_rgba(11,19,43,0.04)]">
+                <Compass className="size-5 text-[#C8A24A]" aria-hidden="true" />
+                <h3 className="mt-3 text-sm font-extrabold text-[#0B132B]">
+                  {locale === "fr"
+                    ? "Vision Internationale"
+                    : locale === "en"
+                      ? "Global Vision"
+                      : locale === "tr"
+                        ? "Küresel Vizyon"
+                        : locale === "zh"
+                          ? "全球视野"
+                          : "رؤية دولية طموحة"}
+                </h3>
+                <p className="mt-1.5 text-xs leading-relaxed text-[#0B132B]/70">
+                  {locale === "fr"
+                    ? "Faciliter l'expansion numérique des marchands et offrir aux clients un accès direct à des produits authentiques de qualité supérieure."
+                    : locale === "en"
+                      ? "Empowering merchant digital growth while providing shoppers direct access to premium authentic goods across borders."
+                      : locale === "tr"
+                        ? "Satıcıların dijital büyümesini desteklerken, müşterilere sınırsız ve güvenilir alışveriş deneyimi sunmak."
+                        : locale === "zh"
+                          ? "赋能商户数字化增长，为全球消费者提供跨越国界的优质正品直达体验。"
+                          : "تمكين المتاجر من توسيع نطاق وصولها الرقمي، ومنح المتسوقين تجربة وصول مباشر لبضائع أصلية ومميزة بكل سهولة."}
+                </p>
+              </div>
+
+              <div className="rounded-2xl border border-[#C8A24A]/20 bg-white p-5 shadow-[0_1px_4px_rgba(11,19,43,0.04)]">
+                <ShieldCheck className="size-5 text-[#C8A24A]" aria-hidden="true" />
+                <h3 className="mt-3 text-sm font-extrabold text-[#0B132B]">
+                  {locale === "fr"
+                    ? "Sécurité et Confiance"
+                    : locale === "en"
+                      ? "Security & Trust"
+                      : locale === "tr"
+                        ? "Güvenilirlik"
+                        : locale === "zh"
+                          ? "安全与信赖"
+                          : "ثقة وموثوقية عالية"}
+                </h3>
+                <p className="mt-1.5 text-xs leading-relaxed text-[#0B132B]/70">
+                  {locale === "fr"
+                    ? "Des boutiques vérifiées, des transactions protégées et un suivi rigoureux des commandes et des livraisons."
+                    : locale === "en"
+                      ? "Verified storefronts, protected transactions, and rigorous end-to-end delivery tracking."
+                      : locale === "tr"
+                        ? "Doğrulanmış mağazalar, güvenli işlemler ve titiz sipariş takibi."
+                        : locale === "zh"
+                          ? "严选认证店铺、交易全程保障、订单与物流实时追踪。"
+                          : "متاجر موثقة ومعتمدة، معاملات محمية بالكامل، ومتابعة دقيقة لمسار الطلبات والطرود حتى الاستلام."}
+                </p>
+              </div>
+
+              <div className="rounded-2xl border border-[#C8A24A]/20 bg-white p-5 shadow-[0_1px_4px_rgba(11,19,43,0.04)]">
+                <Sparkles className="size-5 text-[#C8A24A]" aria-hidden="true" />
+                <h3 className="mt-3 text-sm font-extrabold text-[#0B132B]">
+                  {locale === "fr"
+                    ? "Innovation Continue"
+                    : locale === "en"
+                      ? "Continuous Innovation"
+                      : locale === "tr"
+                        ? "Sürekli İnovasyon"
+                        : locale === "zh"
+                          ? "持续创新"
+                          : "ابتكار تقني مستمر"}
+                </h3>
+                <p className="mt-1.5 text-xs leading-relaxed text-[#0B132B]/70">
+                  {locale === "fr"
+                    ? "Intégration d'outils intelligents (IA, POS rapide, multi-devises) pour simplifier la gestion quotidienne des commerçants."
+                    : locale === "en"
+                      ? "Integrating smart tools (AI listings, fast POS, multi-currency) to streamline merchant operations."
+                      : locale === "tr"
+                        ? "Satıcı operasyonlarını kolaylaştırmak için akıllı araçlar (Yapay zeka, hızlı POS, çoklu para birimi)."
+                        : locale === "zh"
+                          ? "集成智能工具（AI上架、快速POS、多币种结算），全面简化商户日常运营。"
+                          : "دمج أحدث الأدوات الذكية (مساعد الذكاء الاصطناعي، الكاسة السريعة POS، العملات المتعددة) لخدمة التجار والعملاء."}
+                </p>
+              </div>
+            </div>
+          </section>
+
+          {/* Minimal Stats Row */}
+          <section className="space-y-4">
+            <h2 className="text-xs font-extrabold tracking-wide text-[#C8A24A]">
+              {locale === "fr"
+                ? "HADJER GLOBAL MALL EN CHIFFRES"
+                : locale === "en"
+                  ? "HADJER GLOBAL MALL AT A GLANCE"
+                  : locale === "tr"
+                    ? "RAKAMLARLA HADJER GLOBAL MALL"
+                    : locale === "zh"
+                      ? "商城概览与规模"
+                      : "هاجر مول العالمي في أرقام"}
+            </h2>
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-4">
+              <div className="rounded-2xl border border-[#C8A24A]/20 bg-white px-4 py-4 text-center shadow-[0_1px_4px_rgba(11,19,43,0.03)]">
+                <p className="text-2xl font-black text-[#0B132B] tabular-nums">5</p>
+                <p className="mt-1 text-[11px] font-semibold text-[#0B132B]/65">
+                  {locale === "fr"
+                    ? "Pavillons internationaux"
+                    : locale === "en"
+                      ? "International Pavilions"
+                      : locale === "tr"
+                        ? "Uluslararası Pavilyon"
+                        : locale === "zh"
+                          ? "国际展馆"
+                          : "أجنحة دولية"}
+                </p>
+              </div>
+              <div className="rounded-2xl border border-[#C8A24A]/20 bg-white px-4 py-4 text-center shadow-[0_1px_4px_rgba(11,19,43,0.03)]">
+                <p className="text-2xl font-black text-[#0B132B] tabular-nums">69+</p>
+                <p className="mt-1 text-[11px] font-semibold text-[#0B132B]/65">
+                  {locale === "fr"
+                    ? "Wilayas desservies (DZ)"
+                    : locale === "en"
+                      ? "Wilayas Covered (DZ)"
+                      : locale === "tr"
+                        ? "Kapsanan Bölgeler"
+                        : locale === "zh"
+                          ? "服务覆盖区域"
+                          : "ولاية جزائرية"}
+                </p>
+              </div>
+              <div className="rounded-2xl border border-[#C8A24A]/20 bg-white px-4 py-4 text-center shadow-[0_1px_4px_rgba(11,19,43,0.03)]">
+                <p className="text-2xl font-black text-[#0B132B] tabular-nums">100%</p>
+                <p className="mt-1 text-[11px] font-semibold text-[#0B132B]/65">
+                  {locale === "fr"
+                    ? "Sécurisé et Protégé"
+                    : locale === "en"
+                      ? "Secure & Protected"
+                      : locale === "tr"
+                        ? "Güvenli ve Korumalı"
+                        : locale === "zh"
+                          ? "安全防护"
+                          : "متاجر موثقة"}
+                </p>
+              </div>
+              <div className="rounded-2xl border border-[#C8A24A]/20 bg-white px-4 py-4 text-center shadow-[0_1px_4px_rgba(11,19,43,0.03)]">
+                <p className="text-2xl font-black text-[#0B132B] tabular-nums">24/7</p>
+                <p className="mt-1 text-[11px] font-semibold text-[#0B132B]/65">
+                  {locale === "fr"
+                    ? "Support et Commandes"
+                    : locale === "en"
+                      ? "Support & Ordering"
+                      : locale === "tr"
+                        ? "Destek ve Sipariş"
+                        : locale === "zh"
+                          ? "全天候支持"
+                          : "دعم متواصل"}
+                </p>
+              </div>
+            </div>
+          </section>
         </div>
-
-        {/* Core Pillars */}
-        <div className="grid gap-4 sm:grid-cols-3">
-          <div className="rounded-3xl border border-gold/30 bg-card p-6 shadow-sm transition-all hover:border-gold/60">
-            <span className="grid size-12 place-items-center rounded-2xl border border-gold/40 bg-champagne/20 text-gold">
-              <Compass className="size-6" />
-            </span>
-            <h3 className="mt-4 text-base font-extrabold text-ink">
-              {locale === "fr"
-                ? "Vision Internationale"
-                : locale === "en"
-                  ? "Global Vision"
-                  : locale === "tr"
-                    ? "Küresel Vizyon"
-                    : locale === "zh"
-                      ? "全球视野"
-                      : "رؤية دولية طموحة"}
-            </h3>
-            <p className="mt-2 text-xs leading-6 text-muted-foreground">
-              {locale === "fr"
-                ? "Faciliter l'expansion numérique des marchands et offrir aux clients un accès direct à des produits authentiques de qualité supérieure."
-                : locale === "en"
-                  ? "Empowering merchant digital growth while providing shoppers direct access to premium authentic goods across borders."
-                  : locale === "tr"
-                    ? "Satıcıların dijital büyümesini desteklerken, müşterilere sınırsız ve güvenilir alışveriş deneyimi sunmak."
-                    : locale === "zh"
-                      ? "赋能商户数字化增长，为全球消费者提供跨越国界的优质正品直达体验。"
-                      : "تمكين المتاجر من توسيع نطاق وصولها الرقمي، ومنح المتسوقين تجربة وصول مباشر لبضائع أصلية ومميزة بكل سهولة."}
-            </p>
-          </div>
-
-          <div className="rounded-3xl border border-gold/30 bg-card p-6 shadow-sm transition-all hover:border-gold/60">
-            <span className="grid size-12 place-items-center rounded-2xl border border-gold/40 bg-champagne/20 text-gold">
-              <ShieldCheck className="size-6" />
-            </span>
-            <h3 className="mt-4 text-base font-extrabold text-ink">
-              {locale === "fr"
-                ? "Sécurité et Confiance"
-                : locale === "en"
-                  ? "Security & Trust"
-                  : locale === "tr"
-                    ? "Güvenilirlik"
-                    : locale === "zh"
-                      ? "安全与信赖"
-                      : "ثقة وموثوقية عالية"}
-            </h3>
-            <p className="mt-2 text-xs leading-6 text-muted-foreground">
-              {locale === "fr"
-                ? "Des boutiques vérifiées, des transactions protégées et un suivi rigoureux des commandes et des livraisons."
-                : locale === "en"
-                  ? "Verified storefronts, protected transactions, and rigorous end-to-end delivery tracking."
-                  : locale === "tr"
-                    ? "Doğrulanmış mağazalar, güvenli işlemler ve titiz sipariş takibi."
-                    : locale === "zh"
-                      ? "严选认证店铺、交易全程保障、订单与物流实时追踪。"
-                      : "متاجر موثقة ومعتمدة، معاملات محمية بالكامل، ومتابعة دقيقة لمسار الطلبات والطرود حتى الاستلام."}
-            </p>
-          </div>
-
-          <div className="rounded-3xl border border-gold/30 bg-card p-6 shadow-sm transition-all hover:border-gold/60">
-            <span className="grid size-12 place-items-center rounded-2xl border border-gold/40 bg-champagne/20 text-gold">
-              <Sparkles className="size-6" />
-            </span>
-            <h3 className="mt-4 text-base font-extrabold text-ink">
-              {locale === "fr"
-                ? "Innovation Continue"
-                : locale === "en"
-                  ? "Continuous Innovation"
-                  : locale === "tr"
-                    ? "Sürekli İnovasyon"
-                    : locale === "zh"
-                      ? "持续创新"
-                      : "ابتكار تقني مستمر"}
-            </h3>
-            <p className="mt-2 text-xs leading-6 text-muted-foreground">
-              {locale === "fr"
-                ? "Intégration d'outils intelligents (IA, POS rapide, multi-devises) pour simplifier la gestion quotidienne des commerçants."
-                : locale === "en"
-                  ? "Integrating smart tools (AI listings, fast POS, multi-currency) to streamline merchant operations."
-                  : locale === "tr"
-                    ? "Satıcı operasyonlarını kolaylaştırmak için akıllı araçlar (Yapay zeka, hızlı POS, çoklu para birimi)."
-                    : locale === "zh"
-                      ? "集成智能工具（AI上架、快速POS、多币种结算），全面简化商户日常运营。"
-                      : "دمج أحدث الأدوات الذكية (مساعد الذكاء الاصطناعي، الكاسة السريعة POS، العملات المتعددة) لخدمة التجار والعملاء."}
-            </p>
-          </div>
-        </div>
-
-        {/* Global Stats / Highlights */}
-        <div className="rounded-3xl border border-gold/35 bg-champagne/20 p-6 text-center sm:p-8">
-          <h3 className="text-sm font-extrabold tracking-wide text-gold">
-            {locale === "fr"
-              ? "HADJER GLOBAL MALL EN CHIFFRES"
-              : locale === "en"
-                ? "HADJER GLOBAL MALL AT A GLANCE"
-                : locale === "tr"
-                  ? "RAKAMLARLA HADJER GLOBAL MALL"
-                  : locale === "zh"
-                    ? "商城概览与规模"
-                    : "هاجر مول العالمي في أرقام"}
-          </h3>
-          <div className="mt-6 grid grid-cols-2 gap-4 sm:grid-cols-4">
-            <div className="rounded-2xl border border-gold/25 bg-background p-4 shadow-2xs">
-              <p className="text-2xl font-black text-ink">5</p>
-              <p className="mt-1 text-[11px] font-bold text-muted-foreground">
-                {locale === "fr"
-                  ? "Pavillons internationaux"
-                  : locale === "en"
-                    ? "International Pavilions"
-                    : locale === "tr"
-                      ? "Uluslararası Pavilyon"
-                      : locale === "zh"
-                        ? "国际展馆"
-                        : "أجنحة دولية"}
-              </p>
-            </div>
-            <div className="rounded-2xl border border-gold/25 bg-background p-4 shadow-2xs">
-              <p className="text-2xl font-black text-ink">69+</p>
-              <p className="mt-1 text-[11px] font-bold text-muted-foreground">
-                {locale === "fr"
-                  ? "Wilayas desservies (DZ)"
-                  : locale === "en"
-                    ? "Wilayas Covered (DZ)"
-                    : locale === "tr"
-                      ? "Kapsanan Bölgeler"
-                      : locale === "zh"
-                        ? "服务覆盖区域"
-                        : "ولاية جزائرية"}
-              </p>
-            </div>
-            <div className="rounded-2xl border border-gold/25 bg-background p-4 shadow-2xs">
-              <p className="text-2xl font-black text-ink">100%</p>
-              <p className="mt-1 text-[11px] font-bold text-muted-foreground">
-                {locale === "fr"
-                  ? "Sécurisé et Protégé"
-                  : locale === "en"
-                    ? "Secure & Protected"
-                    : locale === "tr"
-                      ? "Güvenli ve Korumalı"
-                      : locale === "zh"
-                        ? "安全防护"
-                        : "متاجر موثقة"}
-              </p>
-            </div>
-            <div className="rounded-2xl border border-gold/25 bg-background p-4 shadow-2xs">
-              <p className="text-2xl font-black text-ink">24/7</p>
-              <p className="mt-1 text-[11px] font-bold text-muted-foreground">
-                {locale === "fr"
-                  ? "Support et Commandes"
-                  : locale === "en"
-                    ? "Support & Ordering"
-                    : locale === "tr"
-                      ? "Destek ve Sipariş"
-                      : locale === "zh"
-                        ? "全天候支持"
-                        : "دعم متواصل"}
-              </p>
-            </div>
-          </div>
-        </div>
-      </div>
-    </PublicInfoLayout>
+      </main>
+      <SiteFooter />
+      <CommercePanels />
+    </div>
   );
 }

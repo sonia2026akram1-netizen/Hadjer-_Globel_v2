@@ -47,6 +47,8 @@ import {
   type StaffRole,
 } from "./commerce-shared";
 import { INITIAL_MALL_SHOPS, RENTAL_PLANS, getProductShop, type MallPavilionKey } from "./mall";
+import { recordLegalConsent } from "./legal-consents.server";
+import { PRIVACY_VERSION, TERMS_VERSION } from "./legal-texts";
 import { hasSupabaseAdminEnv } from "./mock-store.server";
 import { normalizePhoneKey } from "./phone";
 import { validateSheetsWebhookUrl } from "./sheets.server";
@@ -249,6 +251,8 @@ export const registerPendingShopSchema = z.object({
     .min(8, "الرمز السري للاسترجاع يجب أن يكون 8 أحرف على الأقل")
     .max(64)
     .optional(),
+  termsVersion: z.string().trim().min(1).max(40).optional(),
+  privacyVersion: z.string().trim().min(1).max(40).optional(),
 });
 
 export const resetStaffPasswordSchema = z.object({
@@ -1188,8 +1192,9 @@ class HybridCommerceRepository implements CommerceRepository {
         data: shopData,
       });
 
+      let insertedAccountId = "";
       try {
-        await supabaseShopsDal.insertStaffAccount({
+        const insertedStaff = await supabaseShopsDal.insertStaffAccount({
           shop_id: id,
           username,
           display_name: input.ownerName,
@@ -1197,9 +1202,20 @@ class HybridCommerceRepository implements CommerceRepository {
           password_hash: hashStaffPassword(input.password),
           is_active: false,
         });
+        insertedAccountId = insertedStaff.id;
       } catch (err) {
         await supabaseShopsDal.deleteShop(id).catch(() => {});
         throw err;
+      }
+
+      if (insertedAccountId) {
+        await recordLegalConsent({
+          accountId: insertedAccountId,
+          username,
+          shopId: insertedShop.id,
+          termsVersion: input.termsVersion ?? TERMS_VERSION,
+          privacyVersion: input.privacyVersion ?? PRIVACY_VERSION,
+        }).catch(() => {});
       }
 
       this.shopExtraMeta.set(id, {
@@ -1269,6 +1285,7 @@ class HybridCommerceRepository implements CommerceRepository {
     };
 
     this.fallbackShops.set(id, shop);
+    let fallbackAccountId = "";
     try {
       const ownerRecord: StaffAccountRecord = {
         id: crypto.randomUUID(),
@@ -1283,9 +1300,20 @@ class HybridCommerceRepository implements CommerceRepository {
         updatedAt: now,
       };
       this.fallbackStaff.set(ownerRecord.id, ownerRecord);
+      fallbackAccountId = ownerRecord.id;
     } catch (err) {
       this.fallbackShops.delete(id);
       throw err;
+    }
+
+    if (fallbackAccountId) {
+      await recordLegalConsent({
+        accountId: fallbackAccountId,
+        username,
+        shopId: shop.id,
+        termsVersion: input.termsVersion ?? TERMS_VERSION,
+        privacyVersion: input.privacyVersion ?? PRIVACY_VERSION,
+      }).catch(() => {});
     }
 
     return {

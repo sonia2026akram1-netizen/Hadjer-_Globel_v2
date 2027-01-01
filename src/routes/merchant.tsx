@@ -21,11 +21,29 @@ import {
   restoreCommerceSession,
 } from "@/lib/commerce.functions";
 import type { PublicSessionInfo } from "@/lib/commerce-shared";
+import {
+  acceptMerchantLegalTerms,
+  getMerchantLegalConsentStatus,
+} from "@/lib/legal-consents.functions";
+import type { LegalConsentRecord } from "@/lib/legal-consents.server";
+import {
+  PRIVACY_DOCUMENT,
+  PRIVACY_VERSION,
+  TERMS_DOCUMENT,
+  TERMS_VERSION,
+} from "@/lib/legal-texts";
 import { setPendingMallOwnerSession } from "@/lib/session-handoff";
 import { AdminDashboard } from "@/components/admin-dashboard";
 import { LanguageMenuButton } from "@/components/language-menu-button";
 import { useLanguage } from "@/components/language-provider";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
@@ -60,15 +78,41 @@ function MerchantPortalPage() {
   const [resetSuccess, setResetSuccess] = useState("");
   const [resetError, setResetError] = useState("");
 
+  const [consentChecked, setConsentChecked] = useState(false);
+  const [consentRequired, setConsentRequired] = useState(false);
+  const [consentAccepting, setConsentAccepting] = useState(false);
+  const [latestConsent, setLatestConsent] = useState<LegalConsentRecord | null>(null);
+
   const loginFn = useServerFn(loginStaffAccount);
   const logoutFn = useServerFn(logoutCommerceSession);
   const restoreFn = useServerFn(restoreCommerceSession);
   const resetFn = useServerFn(resetMerchantPassword);
+  const consentStatusFn = useServerFn(getMerchantLegalConsentStatus);
+  const acceptConsentFn = useServerFn(acceptMerchantLegalTerms);
+
+  const verifyConsentForSession = async (nextSession: PublicSessionInfo) => {
+    if (nextSession.role === "mall_owner") {
+      setConsentRequired(false);
+      setConsentChecked(true);
+      return;
+    }
+    try {
+      const status = await consentStatusFn({ data: { token: nextSession.token } });
+      setLatestConsent(status.latestConsent);
+      setConsentRequired(!status.acceptedCurrentVersion);
+    } catch {
+      // Fail gracefully by requiring confirmation without crashing
+      setLatestConsent(null);
+      setConsentRequired(true);
+    } finally {
+      setConsentChecked(true);
+    }
+  };
 
   useEffect(() => {
     let active = true;
     void restoreFn()
-      .then((res) => {
+      .then(async (res) => {
         if (!active || !res.session) return;
         if (res.session.role === "mall_owner") {
           setPendingMallOwnerSession(res.session);
@@ -77,6 +121,7 @@ function MerchantPortalPage() {
         }
         setSession(res.session);
         setProducts(res.products);
+        await verifyConsentForSession(res.session);
       })
       .catch(() => {
         // Ignore missing/expired cookie and show clean login form
@@ -89,15 +134,17 @@ function MerchantPortalPage() {
 
   const loginMutation = useMutation({
     mutationFn: loginFn,
-    onSuccess: (res) => {
+    onSuccess: async (res) => {
       setPassword("");
       if (res.session.role === "mall_owner") {
         setPendingMallOwnerSession(res.session);
         void navigate({ to: "/admin" });
         return;
       }
+      setConsentChecked(false);
       setSession(res.session);
       setProducts(res.products);
+      await verifyConsentForSession(res.session);
     },
   });
 
@@ -125,10 +172,128 @@ function MerchantPortalPage() {
     setSession(null);
     setProducts([]);
     setPassword("");
+    setConsentChecked(false);
+    setConsentRequired(false);
+    setLatestConsent(null);
+  };
+
+  const handleAcceptTerms = async () => {
+    if (!session || consentAccepting) return;
+    setConsentAccepting(true);
+    try {
+      const res = await acceptConsentFn({ data: { token: session.token } });
+      if (res.record) {
+        setLatestConsent(res.record);
+      } else {
+        setLatestConsent({
+          termsVersion: TERMS_VERSION,
+          privacyVersion: PRIVACY_VERSION,
+          acceptedAt: new Date().toISOString(),
+        });
+      }
+      setConsentRequired(false);
+    } catch {
+      // Allow retry without crashing
+    } finally {
+      setConsentAccepting(false);
+    }
   };
 
   if (session) {
-    return <AdminDashboard initialProducts={products} session={session} onLogout={handleLogout} />;
+    if (!consentChecked) {
+      return (
+        <main
+          dir={dir}
+          className="flex min-h-screen items-center justify-center bg-[#FAF8F5] text-[#0B132B]"
+        >
+          <LoaderCircle className="size-7 animate-spin text-[#C8A24A]" aria-label="جاري التحقق" />
+        </main>
+      );
+    }
+
+    if (consentRequired && session.role !== "mall_owner") {
+      return (
+        <main dir={dir} className="min-h-screen bg-[#FAF8F5]">
+          <Dialog open onOpenChange={() => {}}>
+            <DialogContent
+              dir={dir}
+              data-testid="merchant-legal-consent-dialog"
+              onEscapeKeyDown={(event) => event.preventDefault()}
+              onPointerDownOutside={(event) => event.preventDefault()}
+              className="mx-auto w-[calc(100vw-2rem)] max-w-[420px] rounded-3xl border border-[#C8A24A]/55 bg-[#FAF8F5] p-6 text-[#0B132B] shadow-2xl [&>button]:hidden"
+            >
+              <DialogHeader className="text-start">
+                <DialogTitle className="flex items-center gap-2 text-lg font-extrabold text-[#0B132B]">
+                  <ShieldCheck className="size-5 shrink-0 text-[#C8A24A]" />
+                  <span>تحديث الشروط</span>
+                </DialogTitle>
+                <DialogDescription className="pt-1 text-xs leading-relaxed text-[#0B132B]/75">
+                  قبل الدخول إلى لوحة التاجر، يرجى الاطلاع والموافقة على النسخة الحالية من شروط
+                  الاستخدام وسياسة الخصوصية ({TERMS_VERSION}).
+                </DialogDescription>
+              </DialogHeader>
+
+              <div className="mt-2 space-y-2 rounded-2xl border border-[#C8A24A]/25 bg-white p-3.5 text-xs leading-relaxed text-[#0B132B]/80">
+                <p>{TERMS_DOCUMENT.summary}</p>
+                <p>{PRIVACY_DOCUMENT.summary}</p>
+              </div>
+
+              <div className="mt-2 flex flex-wrap items-center gap-4 text-xs font-bold">
+                <a
+                  href="/terms"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-[#8C6D1F] underline underline-offset-2 hover:text-[#0B132B]"
+                >
+                  قراءة الشروط
+                </a>
+                <a
+                  href="/privacy"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-[#8C6D1F] underline underline-offset-2 hover:text-[#0B132B]"
+                >
+                  قراءة سياسة الخصوصية
+                </a>
+              </div>
+
+              <div className="mt-4 flex flex-col gap-2">
+                <Button
+                  type="button"
+                  disabled={consentAccepting}
+                  data-testid="merchant-accept-legal-btn"
+                  onClick={() => void handleAcceptTerms()}
+                  className="h-11 w-full rounded-full border border-[#C8A24A] bg-[#0B132B] text-sm font-bold text-[#F5D77F] hover:bg-[#162447]"
+                >
+                  {consentAccepting ? (
+                    <LoaderCircle className="size-4 animate-spin text-[#F5D77F]" />
+                  ) : (
+                    "أوافق على الشروط"
+                  )}
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={handleLogout}
+                  className="h-9 w-full rounded-full text-xs text-muted-foreground hover:text-destructive"
+                >
+                  تسجيل الخروج
+                </Button>
+              </div>
+            </DialogContent>
+          </Dialog>
+        </main>
+      );
+    }
+
+    return (
+      <AdminDashboard
+        initialProducts={products}
+        session={session}
+        onLogout={handleLogout}
+        legalConsent={latestConsent}
+      />
+    );
   }
 
   const submitLogin = (event: FormEvent) => {

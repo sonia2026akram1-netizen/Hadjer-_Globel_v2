@@ -178,10 +178,12 @@ export function AdminDashboard({
   initialProducts,
   session,
   onLogout,
+  legalConsent,
 }: {
   initialProducts: Product[];
   session: PublicSessionInfo;
   onLogout: () => void;
+  legalConsent?: { termsVersion: string; privacyVersion: string; acceptedAt: string } | null;
 }) {
   const { locale, dir, t } = useLanguage();
   const ui = ADMIN_UI_COPY[locale];
@@ -853,6 +855,32 @@ export function AdminDashboard({
         )}
 
         {activeTab === "staff" && canManageStaff && <StaffAccountsPanel token={session.token} />}
+
+        <div
+          data-testid="merchant-legal-consent-status"
+          className="mt-8 flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-4 text-[11px] text-muted-foreground"
+        >
+          <span className="tabular-nums">
+            آخر موافقة على الشروط:{" "}
+            {legalConsent?.acceptedAt
+              ? new Date(legalConsent.acceptedAt).toLocaleDateString("ar-DZ")
+              : "غير مسجّل"}
+            {legalConsent?.termsVersion ? ` (${legalConsent.termsVersion})` : ""}
+          </span>
+          <span className="inline-flex items-center gap-3">
+            <a href="/terms" target="_blank" rel="noopener noreferrer" className="hover:text-gold">
+              شروط الاستخدام
+            </a>
+            <a
+              href="/privacy"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="hover:text-gold"
+            >
+              سياسة الخصوصية
+            </a>
+          </span>
+        </div>
       </main>
 
       {canManageOperations && (
